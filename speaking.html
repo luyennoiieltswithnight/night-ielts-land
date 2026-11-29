@@ -1192,7 +1192,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     asrModel2: 'whisper-large-v3-turbo',   // lần nhận dạng thứ 2 (không nhắc) để so sánh
     // Câu "mồi" cho Whisper: viết theo kiểu nói có um/uh, lặp từ, ngắt câu -> Whisper bắt chước, giữ lại các hiện tượng đó.
     // CỐ Ý không có lỗi ngữ pháp trong câu mồi, để không khiến Whisper tự "bịa" thêm lỗi.
-    verbatimPrompt: 'Um, well, I I think, uh, the the main reason is... I mean, it is, like, really useful, you know. So, er, I went, I went there last year.',
+    verbatimPrompt: 'Um, uh, er, hmm.',   // V22: CHỈ tiếng ngập ngừng — câu mồi có nội dung khiến Whisper chép / bịa theo
     llmModelDefault: 'openai/gpt-oss-120b',
     intentModel: 'openai/gpt-oss-20b',   // dựng lại 'ý học sinh muốn nói' — model nhỏ, giới hạn lượt/phút riêng với model chấm
     llmFallback: 'openai/gpt-oss-20b',   // dự phòng khi model chính quá tải / bị cắt giữa chừng
@@ -2616,7 +2616,7 @@ Is it better to read a physical book or an e-book?"></textarea>
   // speakingAttempts, mỗi mảnh ≤ AUDIO_CHUNK_CHARS ký tự base64 — nên file dài bao nhiêu cũng giữ lại
   // đủ. Mảnh có cùng studentId/packageId/expiresAt với lần làm nên được tải và tự xoá cùng lúc.
   const REC_MAX_SECONDS = 300;                                // 5 phút — Part 2 tối đa 2 phút nên rất dư
-  const REC_AUDIO_BITS_PER_SECOND = 24000;
+  const REC_AUDIO_BITS_PER_SECOND = 40000;   // V22: rõ hơn cho máy nghe (24k hơi thấp)
   const AUDIO_CHUNK_CHARS = 700000;
   const PROGRESS_LOG_TTL_MS = 365 * 24 * 60 * 60 * 1000;     // giống hệt index.html
 
@@ -2799,6 +2799,61 @@ Is it better to read a physical book or an e-book?"></textarea>
 
   // Whisper (Groq): xin thêm mốc thời gian từng từ + độ tin cậy từng đoạn (verbose_json) để làm
   // karaoke, đo ngập ngừng và nhận ra đoạn ASR nghe không chắc. Trả {text, words:[{w,s,e}], segments}.
+  /* V22: CHỐNG NGHE SAI / BỊA Ở BÀI DÀI
+     Whisper nghe theo cửa sổ 30 giây và đoán nối tiếp -> bài dài dễ trôi, lặp, bịa chữ ở chỗ im lặng.
+     Bài > 28 giây: cắt thành khúc ≤ 25 giây NGAY CHỖ NGỪNG (đo trên âm thanh), nghe từng khúc riêng, ghép lại theo thời gian.
+     Sau đó bỏ đoạn chữ rơi vào chỗ im lặng / lặp y hệt / câu bịa quen thuộc của Whisper. */
+  function wav16(samples, from, to) {
+    const n = Math.max(0, to - from), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const W = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    W(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); W(8, 'WAVE'); W(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); W(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, samples[from + i] || 0)); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+  function chunkPlan(dur, speech, maxLen) {
+    // điểm cắt = giữa các khoảng lặng; mỗi khúc ≤ maxLen giây, cắt ở khoảng lặng muộn nhất còn trong giới hạn
+    const gaps = []; for (let i = 1; i < speech.length; i++) { const a = speech[i - 1].end, b = speech[i].start; if (b - a >= 0.25) gaps.push({ t: (a + b) / 2, len: b - a }); }
+    const cuts = []; let start = 0;
+    while (dur - start > maxLen) {
+      const cand = gaps.filter(g => g.t > start + 6 && g.t <= start + maxLen);
+      let t = cand.length ? cand.reduce((best, g) => (g.len >= 0.5 && g.t > best.t - 4) || g.len > best.len * 1.5 ? g : best, cand[cand.length - 1]).t : start + maxLen;
+      if (cand.length) { const late = cand.filter(g => g.t > start + maxLen * 0.6); if (late.length) t = late.reduce((b, g) => g.len > b.len ? g : b, late[0]).t; }
+      cuts.push(t); start = t;
+    }
+    const out = []; let a = 0; cuts.concat([dur]).forEach(b => { out.push([a, b]); a = b; }); return out;
+  }
+  async function transcribeLong(x16, speech, model, prompt) {
+    const dur = x16.length / 16000, plan = chunkPlan(dur, speech || [], 25);
+    const res = new Array(plan.length); let next = 0;
+    const worker = async () => { while (next < plan.length) { const k = next++, c = plan[k]; const pad = 0.15, f = Math.max(0, Math.round((c[0] - (k ? pad : 0)) * 16000)), t = Math.min(x16.length, Math.round((c[1] + pad) * 16000)); res[k] = { off: f / 16000, r: await callGroqTranscribe(wav16(x16, f, t), model, prompt) }; } };
+    await Promise.all([worker(), worker()]);
+    const words = [], segments = [], texts = [];
+    res.forEach(x => {
+      texts.push(x.r.text);
+      x.r.words.forEach(w => words.push({ w: w.w, s: +(w.s + x.off).toFixed(2), e: +(w.e + x.off).toFixed(2) }));
+      x.r.segments.forEach(g => segments.push(Object.assign({}, g, { start: +(g.start + x.off).toFixed(2), end: +(g.end + x.off).toFixed(2) })));
+    });
+    return { text: texts.join(' ').replace(/\s+/g, ' ').trim(), words: words, segments: segments, chunks: plan.length };
+  }
+  const HALLU_RE = /\b(thanks? (you )?for watching|please subscribe|subscribe to (my|the|our) channel|like and subscribe|subtitles? by|transcri(bed|ption) by|see you (in the )?next (video|time)|amara\.org)\b|[♪♫]/i;
+  function cleanHallucinations(asr, speech) {
+    if (!asr || !Array.isArray(asr.segments) || !asr.segments.length) return null;
+    const ov = (a, b) => (speech || []).reduce((t, sp) => t + Math.max(0, Math.min(b, sp.end) - Math.max(a, sp.start)), 0);
+    const norm = t => String(t || '').toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const keep = [], removed = []; let prev = '';
+    asr.segments.forEach(g => {
+      const t = norm(g.text), nw = t ? t.split(' ').length : 0, len = Math.max(0.01, g.end - g.start);
+      const silent = speech && speech.length && ov(g.start, g.end) < Math.min(0.3, len * 0.15);
+      const loop = nw >= 3 && t === prev && speech && speech.length && ov(g.start, g.end) < len * 0.6;   // lặp y hệt mà phần lớn rơi vào chỗ không nói
+      const bad = HALLU_RE.test(g.text) || silent || loop || (g.noSpeechProb > 0.75 && g.avgLogprob < -1);
+      if (bad && nw) removed.push(g.text); else if (nw) keep.push(g);
+      if (nw) prev = t;
+    });
+    if (!removed.length || !keep.length) return null;
+    const inKeep = w => keep.some(g => w.s >= g.start - 0.2 && w.e <= g.end + 0.2);
+    return { text: keep.map(g => g.text).join(' ').replace(/\s+/g, ' ').trim(), words: (asr.words || []).filter(inKeep), segments: keep, removed: removed };
+  }
   async function callGroqTranscribe(blob, model, prompt) {
     const cfg = getGroqConfig();
     if (!cfg.apiKey && !(window.NightPlan && (NightPlan.freeOK() || NightPlan.proxyOK()))) { const e = new Error('Chưa cấu hình Groq API Key.'); e.code = 'NO_KEY'; throw e; }
@@ -4907,7 +4962,21 @@ Is it better to read a physical book or an e-book?"></textarea>
       // Chấm lại CÙNG 1 file ghi âm (lỗi AI bận ở bước sau) -> dùng lại kết quả nghe & phát âm đã có, không gọi AI lại từ đầu
       const cache = __asrCache.get(recBlob) || {}; __asrCache.set(recBlob, cache);
       if (cache.asr && isFree) window.__aiChargeNext = true;
-      const asrP = cache.asr ? Promise.resolve(cache.asr) : callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt).then(r => { lap('asr', tA); cache.asr = r; return r; });
+      const decP = decodeRecording(recBlob).then(p => ({ pcm: p, audio: SPCore.analyzePcm(p.samples, p.rate) })).catch(e => ({ err: e }));
+      const asrP = cache.asr ? Promise.resolve(cache.asr) : (async () => {
+        let r = null;
+        const d = await decP;
+        // V22: bài dài -> nghe từng khúc ≤ 25 giây, cắt ở chỗ ngừng
+        if (d && d.pcm && d.audio && d.audio.duration > 28) {
+          try { r = await transcribeLong(SPCore.resampleLinear(d.pcm.samples, d.pcm.rate, 16000), d.audio.segments, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt); }
+          catch (e) { console.warn('Nghe từng khúc lỗi, nghe cả bài:', e); r = null; }
+        }
+        if (!r || !r.text) r = await callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt);
+        // V22: bỏ đoạn chữ rơi vào chỗ im lặng / lặp y hệt / câu bịa quen thuộc
+        const cl = d && d.audio ? cleanHallucinations(r, d.audio.segments) : null;
+        if (cl) { console.info('Bỏ đoạn máy nghe bịa:', cl.removed); r = Object.assign({}, r, { text: cl.text, words: cl.words, segments: cl.segments, removedHallu: cl.removed }); }
+        lap('asr', tA); cache.asr = r; return r;
+      })();
       // Lần nghe thứ 2 (để so) bỏ qua khi chấm ngầm bài thi thử -> bớt 1 lần gọi AI mỗi câu
       const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(() => callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2)) : callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2)).then(r => { cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
       // Phát âm từng âm (máy chấm riêng): chạy song song ngay khi có lời nói, không chặn các bước khác
@@ -4939,8 +5008,8 @@ Is it better to read a physical book or an e-book?"></textarea>
       let pcm = null, audio = null, quality;
       const tD = performance.now();
       try {
-        pcm = await decodeRecording(recBlob);
-        audio = SPCore.analyzePcm(pcm.samples, pcm.rate);
+        const dd = await decP; if (dd.err) throw dd.err;
+        pcm = dd.pcm; audio = dd.audio;
         quality = SPCore.qualityCheck(audio, { minSpeechSec: part === '2' ? 8 : 3 });
       } catch (e) {
         console.warn('Không giải mã được âm thanh trên trình duyệt:', e);
