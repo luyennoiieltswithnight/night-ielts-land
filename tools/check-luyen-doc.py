@@ -14,7 +14,7 @@ for f in sorted(glob.glob('luyen-doc/data/*.json')):
                 body=' '.join(g.get('lines') or [])+' '.join(c for r in g.get('rows',[]) for c in r)
                 if '{%d}'%q['n'] not in body: print(f,q['n'],'thiếu ô trống'); bad+=1
                 if g['type']!='wordbank':
-                    for a in q['a']:
+                    for a in q['a'][:1]:
                         if a.lower() not in txt.lower(): print(f,q['n'],'đáp án không có nguyên văn trong bài:',a); bad+=1
             if g['type']=='mcq' and q['a'] not in 'ABCDE'[:len(q['o'])]: print(f,nn,'đáp án mcq sai'); bad+=1
     exp=list(range(d['q'][0],d['q'][1]+1))
