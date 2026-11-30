@@ -22,8 +22,14 @@ header a{text-decoration:none;color:#24242A;background:#fff;border-radius:999px;
 .flt button.on{background:#24242A;color:#fff}
 .bk{margin:22px 0 10px;font-size:13px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#6C70DC}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.test{background:#fff;border-radius:20px;padding:14px;box-shadow:0 0 0 1px #EEEEF4,0 14px 30px -24px rgba(36,36,42,.4)}
-.test h3{margin:0 0 10px;font-size:15px}
+.test{background:#fff;border-radius:22px;padding:14px;box-shadow:0 0 0 1px #EEEEF4,0 14px 30px -24px rgba(36,36,42,.4);display:flex;flex-direction:column;gap:10px}
+.test h3{margin:0;font-size:16px}
+.full{display:flex;align-items:center;gap:12px;text-decoration:none;color:#fff;border-radius:16px;padding:12px 14px;background:linear-gradient(135deg,#24242A,#3A3D9C);box-shadow:0 10px 22px -14px rgba(58,61,156,.9);transition:transform .15s}
+.full:hover{transform:translateY(-2px)}.full .ti{flex:none;width:40px;height:40px;border-radius:12px;background:#FF9E5E;color:#24242A;display:grid;place-items:center;font-weight:900;font-size:13px}
+.full .fx{flex:1;min-width:0}.full b{display:block;font-size:14px}.full small{display:block;font-size:11.5px;color:#C9CBF5;font-weight:600;margin-top:2px}
+.full .fb{flex:none;font-weight:900;font-size:12px;background:#fff;color:#24242A;border-radius:999px;padding:4px 9px}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:16px}
+.modes div{background:rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;font-size:13px;line-height:1.5;color:#E0E1FF}.modes b{color:#fff;display:block;font-size:14px;margin-bottom:2px}
 .ps{display:flex;flex-direction:column;gap:6px}
 .p{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;border-radius:14px;padding:10px 12px;background:#F7F7FB}
 .p:hover{background:#EEF0FF}
@@ -40,7 +46,8 @@ header a{text-decoration:none;color:#24242A;background:#fff;border-radius:999px;
 <div class="frame">
   <header><a href="../index.html">← Trang chủ</a></header>
   <div class="body">
-    <section class="hero"><h1>Luyện Reading từng passage</h1><p>Bộ bài đọc <b>Night IELTS Inspired</b>: chủ đề, độ dài, độ khó và tổ hợp dạng câu hỏi bám sát đề thi hiện nay. Làm từng passage 20 phút, nộp bài là có đáp án, giải thích tiếng Việt và chỉ ra câu chứa đáp án trong bài.</p></section>
+    <section class="hero"><h1>Luyện Reading: full test và từng passage</h1><p>Bộ bài đọc <b>Night IELTS Inspired</b>: chủ đề, độ dài, độ khó và tổ hợp dạng câu hỏi bám sát đề thi hiện nay. Giao diện làm bài giống đề thi trên máy: kéo thả heading, tô sáng, ghi chú, dịch nhanh, sổ từ vựng.</p>
+      <div class="modes"><div><b>Luyện từng passage</b>Chọn một passage, làm xong chấm ngay, có giải thích tiếng Việt và chỉ vị trí đáp án trong bài.</div><div><b>Thi thử full test</b>3 passage, 40 câu, đếm ngược 60 phút như thi thật, nộp bài ra band điểm.</div></div></section>
     <div class="flt" id="flt"></div>
     <div id="list">Đang tải…</div>
     <p class="note"><b>Ai làm được gì?</b> Passage 1 của mọi đề: miễn phí. Passage 2 và 3: tài khoản Astra và học sinh lớp Night IELTS. Bài mới được thêm dần mỗi tuần.</p>
@@ -73,15 +80,23 @@ header a{text-decoration:none;color:#24242A;background:#fff;border-radius:999px;
     order.sort(function (a, b) { var ra = has(groups[a]), rb = has(groups[b]); return rb - ra; });
     var h = order.map(function (bk) {
       return '<div class="bk">' + bk + '</div><div class="grid">' + Object.keys(groups[bk]).map(function (t) {
-        return '<div class="test"><h3>Đề ' + t + '</h3><div class="ps">' + groups[bk][t].map(card).join('') + '</div></div>';
+        return '<div class="test"><h3>Đề ' + t + '</h3>' + fullCard(groups[bk][t]) + '<div class="ps">' + groups[bk][t].map(card).join('') + '</div></div>';
       }).join('') + '</div>';
     }).join('');
     document.getElementById('list').innerHTML = h || '<p>Chưa có bài nào cho dạng này.</p>';
   }
   function has(g) { return Object.keys(g).some(function (t) { return g[t].some(function (x) { return x.avail; }); }) ? 1 : 0; }
+  function tid(x) { return x.id.replace(/p\d+$/, ''); }
+  function full(t) { try { return JSON.parse(localStorage.getItem('ndoc:' + t + ':full') || 'null'); } catch (e) { return null; } }
+  function fullCard(items) {
+    if (items.length < 3 || !items.every(function (x) { return x.avail; })) return '';
+    var t = tid(items[0]), f = full(t);
+    return '<a class="full" href="de/' + t + '.html?mode=exam"><span class="ti">60&#8242;</span><span class="fx"><b>Thi thử full test</b><small>3 passage · 40 câu · ra band như thi thật</small></span>' +
+      (f ? '<span class="fb">Band ' + esc(f.b) + '</span>' : '') + '</a>';
+  }
   function card(x) {
     var b = best(x.id), tg = x.types.map(function (t) { return LAB[t] ? '<span>' + LAB[t] + '</span>' : ''; }).join('');
-    return '<a class="p' + (x.avail ? '' : ' soon') + '" href="lam.html?id=' + x.id + '"><span class="no">P' + x.part + '</span><span class="in"><b>' + (x.avail ? esc(x.title) : 'Sắp có') + '</b><span class="tg">' + tg + '</span></span>' +
+    return '<a class="p' + (x.avail ? '' : ' soon') + '" href="de/' + tid(x) + '.html?p=' + x.part + '"><span class="no">P' + x.part + '</span><span class="in"><b>' + (x.avail ? esc(x.title) : 'Sắp có') + '</b><span class="tg">' + tg + '</span></span>' +
       (b ? '<span class="sc">' + b.s + '/' + b.t + '</span>' : (x.part > 1 && x.avail && window.PXI ? '<span class="lk" title="Astra">' + PXI.html('lock', 16) + '</span>' : '')) + '</a>';
   }
 })();
