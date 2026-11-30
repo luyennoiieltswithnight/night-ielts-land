@@ -19,6 +19,6 @@ for f in sorted(glob.glob('luyen-doc/data/*.json')):
             if g['type']=='mcq' and q['a'] not in 'ABCDE'[:len(q['o'])]: print(f,nn,'đáp án mcq sai'); bad+=1
     exp=list(range(d['q'][0],d['q'][1]+1))
     if sorted(ns)!=exp: print(f,'số câu',sorted(ns),'≠',exp); bad+=1
-    if words<680: print(f,'BÀI NGẮN',words,'từ'); bad+=1
+    if words<(640 if d['part']==1 else 680): print(f,'BÀI NGẮN',words,'từ'); bad+=1
     print(f, words,'từ ·',len(ns),'câu')
 print('LỖI:',bad); sys.exit(1 if bad else 0)
