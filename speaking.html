@@ -4927,13 +4927,13 @@ Is it better to read a physical book or an e-book?"></textarea>
   }
 
   // ---- Phát âm (chỉ Groq + sóng âm): luôn trả bằng chứng để Phát âm LUÔN có điểm ----
-  async function assessPronunciation(pcm, audio, asr, second, quality, findings, q) {
+  async function assessPronunciation(pcm, audio, asr, second, quality, findings, q, pre) {
     let intended = '', intentError = null;
     // V11: bỏ qua lần gọi AI "đoán ý" khi 2 lần nghe ĐỘC LẬP khớp nhau và Whisper tự tin ở mọi đoạn
     // (không còn chỗ nào để đoán) -> nhanh hơn, ít token. Khớp nhau KHÔNG chứng minh phát âm chuẩn (chỉ là dễ nghe).
     const intentSkipped = SPCore.decodesAgree(asr, second, findings);
     if (!intentSkipped) {
-      try { intended = await reconstructIntended(q.text, asr.text, second ? second.text : ''); }
+      try { intended = (pre && pre.text === asr.text) ? await pre.p : await reconstructIntended(q.text, asr.text, second ? second.text : ''); }
       catch (e) { intentError = String(e.message || e).slice(0, 120); console.warn('Không dựng lại được ý học sinh:', e); }
     }
     const diffs = intended ? SPCore.pronDiffs(asr.words, intended, { findings: findings, segments: asr.segments }) : [];
@@ -5064,14 +5064,26 @@ Is it better to read a physical book or an e-book?"></textarea>
       const asr = await asrP;
       const asr2 = await asr2P;
       let transcript = asr.text;
+      // Tăng tốc 01/12: gọi AI "đoán ý" (cho Phát âm) NGAY khi có 2 lần nghe, chạy song song với lúc đợi máy nghe từng âm.
+      // Nếu sau đó bản nghe bị bỏ bớt đoạn bịa thì assessPronunciation tự gọi lại cho đúng bản mới.
+      let intentPre = null;
+      try {
+        if (!cache.pron) {
+          const f0 = SPCore.speechFindings({ A: asr.words, B: asr2 ? asr2.words : [], x16: null, noiseDb: 0, audio: audio });
+          if (!SPCore.decodesAgree(asr, asr2, f0)) { intentPre = { text: asr.text, p: reconstructIntended(q.text, asr.text, asr2 ? asr2.text : '') }; intentPre.p.catch(() => {}); }
+        }
+      } catch (e) { intentPre = null; }
       // V21: đối chiếu với máy nghe từng âm. Đoạn từ 3 chữ liền nhau trở lên mà không có tiếng nào khớp
       // = máy chuyển giọng nói thành chữ đã "bịa" ra -> bỏ khỏi bài trước khi chấm, để không bị trừ điểm oan
       try {
-        const ph = await Promise.race([phonP, new Promise(r => setTimeout(() => r(null), 7000))]);
+        const ph = await Promise.race([phonP, new Promise(r => setTimeout(() => r(null), 4000))]);   // 01/12: chờ tối đa 4 giây (trước 7)
         const cut = ph && ph.words ? dropUnheard(transcript, asr.words, ph.words) : null;
         if (cut) { console.info('Bỏ đoạn máy ghi bịa:', cut.removed); transcript = asr.text = cut.text; asr.words = cut.words; }
       } catch (e) { console.warn('Không đối chiếu được với máy nghe từng âm:', e); }
       if (!transcript) throw Object.assign(new Error('x'), { quality: { status: 'reject', issues: [{ code: 'no_text', level: 'reject', msg: 'Không nhận ra lời nói nào. Hãy nói rõ hơn và ghi lại.' }] } });
+      // 01/12: lượt sửa lỗi + bản nâng cấp chỉ cần câu hỏi + bài nói -> gọi luôn, chạy song song với phần phát âm và phần chấm
+      const fixP = callGroqChatJson([{ role: 'system', content: GRAMMAR_FIX_PROMPT }, { role: 'user', content: 'Question: ' + q.text + '\n\nTranscript:\n' + transcript }],
+        { temperature: 0, maxTokens: 4000, json: true, reasoning: 'low', noRetry: true, max429: 1, timeoutMs: 70000 }).catch(e => { console.warn('Lượt sửa lỗi lỗi:', e); return null; });
 
       // 3) Số đo trôi chảy tính bằng code từ âm thanh + mốc thời gian
       const tokens = SPCore.alignWords(transcript, asr.words);
@@ -5088,7 +5100,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       // 4) Phát âm: số đo từ âm thanh
       spinnerMsg.textContent = 'Đang phân tích phát âm, ngữ điệu, nối âm...';
       const tP = performance.now();
-      const pron = cache.pron || await assessPronunciation(pcm, audio, asr, asr2, quality, findings, q);
+      const pron = cache.pron || await assessPronunciation(pcm, audio, asr, asr2, quality, findings, q, intentPre);
       if (!pron.intentError) cache.pron = pron;
       lap('pron', tP);
       const pronAvailable = true;   // Phát âm luôn được chấm; độ tin cậy theo mức bằng chứng
@@ -5140,8 +5152,6 @@ Is it better to read a physical book or an e-book?"></textarea>
         errors: (prevRec.edits || []).filter(e => e.status !== 'uncertain').slice(0, 10).map(e => e.find + ' -> ' + e.replace)
       };
       const userMsg = { role: 'user', content: 'Assess this response. All evidence is below as JSON.\n\n' + JSON.stringify(evidence) };
-      const fixP = callGroqChatJson([{ role: 'system', content: GRAMMAR_FIX_PROMPT }, { role: 'user', content: 'Question: ' + q.text + '\n\nTranscript:\n' + transcript }],
-        { temperature: 0, maxTokens: 4000, json: true, reasoning: 'low', noRetry: true, max429: 1, timeoutMs: 70000 }).catch(e => { console.warn('Lượt sửa lỗi lỗi:', e); return null; });
       let usedModel = model;
       try {
         parsed = await callGroqChatJson([{ role: 'system', content: SCORING_SYSTEM_PROMPT }, userMsg],
@@ -5698,6 +5708,18 @@ Is it better to read a physical book or an e-book?"></textarea>
     __viewingAttemptId = record.id || null;
     window.__spCurRecord = record;   // để phần đánh dấu áp dụng chỗ giáo viên đã đánh dấu
     paintTeacherReview(record);
+    // 01/12: giáo viên xem được mỗi bước chấm mất bao lâu (để dò chỗ chậm)
+    try {
+      let tl = document.getElementById('spTimingLine'); if (tl) tl.remove();
+      const T = record.timing;
+      if (window.__spRole === 'admin' && T && T.total) {
+        const L = { decode: 'giải mã', asr: 'nghe', pron: 'phát âm', llm: 'AI chấm', saveAudio: 'lưu ghi âm', total: 'tổng' };
+        tl = document.createElement('p'); tl.id = 'spTimingLine';
+        tl.style.cssText = 'margin:6px 0 0;font-size:12px;color:#6B7280';
+        tl.textContent = 'Thời gian chấm (chỉ giáo viên thấy): ' + Object.keys(L).filter(k => T[k] != null).map(k => L[k] + ' ' + T[k] + 's').join(' · ');
+        document.getElementById('resultBox').prepend(tl);
+      }
+    } catch (e) {}
     const edits = record.edits || [];
     __res = { record: record, filter: 'all', view: edits.length ? 'marked' : 'flow' };
     document.getElementById('recSection').classList.add('hidden');
