@@ -127,12 +127,14 @@ function render() {
 }
 async function teacherPicker() {
   try {
-    const snap = await getDocs(query(collection(db, 'users'), where('role', 'in', ['student', 'pro', 'user'])));
+    const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'student')));
     const L = []; snap.forEach(d => L.push({ id: d.id, n: d.data().name || d.data().email || d.id, r: d.data().role }));
     L.sort((a, b) => a.n.localeCompare(b.n, 'vi'));
     $('#who').innerHTML = `<select id="pick" aria-label="Xem lịch sử của"><option value="${S.me.uid}">Của tôi (giáo viên)</option>${L.map(x => `<option value="${x.id}">${esc(x.n)}${x.r === 'student' ? '' : x.r === 'pro' ? ' · Pro' : ' · User'}</option>`).join('')}</select>`;
     $('#pick').onchange = e => { const o = e.target.selectedOptions[0]; $('#heroT').textContent = e.target.value === S.me.uid ? 'Nhìn lại hành trình làm đề' : 'Lịch sử của ' + o.textContent.replace(/ · .*/, ''); load(e.target.value); };
-    const q = new URLSearchParams(location.search).get('uid'); if (q) { $('#pick').value = q; $('#pick').onchange({ target: $('#pick') }); }
+    const q = new URLSearchParams(location.search).get('uid');
+    if (q && !L.some(x => x.id === q) && q !== S.me.uid) $('#pick').insertAdjacentHTML('beforeend', `<option value="${esc(q)}">Tài khoản khác</option>`);   // mở từ link riêng (vd. trang quản lý) vẫn xem được
+    if (q) { $('#pick').value = q; $('#pick').onchange({ target: $('#pick') }); }
   } catch (e) {}
 }
 A.onAuthStateChanged(auth, async u => {
