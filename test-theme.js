@@ -346,42 +346,69 @@
   } catch (e) {}
 })();
 
-/* Floating toolbars (chọn chữ): giữ kích cỡ cố định khi zoom + tự căn vào vùng nhìn thấy (giống night-engine) */
+/* Floating toolbars (chọn chữ): giữ kích cỡ cố định khi zoom + nằm trong vùng nhìn thấy.
+   01/12 (iPad): bản cũ chạy lại mỗi lần vùng nhìn cuộn / bàn phím bật -> hộp note, thanh tô màu nhảy theo, giật.
+   Giờ: hộp đứng yên tại chỗ chữ đã chọn (cuộn theo bài như chữ), chỉ căn lại khi VỪA HIỆN hoặc khi ĐỔI MỨC ZOOM
+   (đợi zoom xong mới căn), và đứng im hoàn toàn lúc đang gõ note (bàn phím bật / tắt không kéo hộp đi). */
 (function () {
   try {
     var vv = window.visualViewport;
-    if (!vv) return;
     var IDS = ['annot-toolbar', 'note-input-box', 'note-delete-box', 'trans-box'];
+    // iPad tự phóng to cả trang khi bấm vào ô nhập có chữ < 16px -> đó là cú "nhảy khung hình" lúc mở bàn phím.
+    var st = document.createElement('style');
+    // (kể cả iPad gắn bàn phím có trackpad -> không dựa vào pointer:coarse, mà xem máy có màn cảm ứng không)
+    if (navigator.maxTouchPoints > 0 || 'ontouchstart' in window) st.textContent = '#note-input-field,#note-input-box input,#note-input-box textarea,#trans-box input,#trans-box textarea{font-size:16px!important}';
+    (document.head || document.documentElement).appendChild(st);
+    var typing = function (el) { var a = document.activeElement; return !!(a && el.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName)); };
     function init(el) {
-      var mine = null, busy = false, mo;
-      function place() {
-        if (busy) return;
-        var cs = getComputedStyle(el);
-        if (cs.display === 'none') return;
+      var anchor = null, busy = false, mo, lastScale = vv ? vv.scale || 1 : 1, tm = 0;
+      function place(clamp) {
+        if (busy || !vv) return;
+        if (getComputedStyle(el).display === 'none') { anchor = null; return; }
         var l = el.style.left, t = el.style.top;
-        if (!mine || l !== mine.l || t !== mine.t) { mine = { ol: parseFloat(l) || 0, ot: parseFloat(t) || 0 }; }
+        // trang vừa đặt vị trí mới (mở hộp cho vùng chọn mới) -> đó là điểm neo
+        if (!anchor || l !== anchor.l || t !== anchor.t) { anchor = { ol: parseFloat(l) || 0, ot: parseFloat(t) || 0 }; clamp = true; }
+        if (!clamp || typing(el)) { anchor.l = l; anchor.t = t; return; }
         busy = true; mo.disconnect();
         var s = vv.scale || 1, pad = 8;
         el.style.transformOrigin = '0 0';
-        el.style.transform = s > 1.01 || s < 0.99 ? 'scale(' + (1 / s) + ')' : '';
+        el.style.transform = Math.abs(s - 1) > 0.01 ? 'scale(' + (1 / s) + ')' : '';
         el.style.maxWidth = Math.max(160, (vv.width - pad * 2) * s) + 'px';
-        el.style.left = (vv.pageLeft + pad) + 'px';
-        var w = el.offsetWidth / s, h = el.offsetHeight / s;
-        var vl = vv.pageLeft, vt = vv.pageTop;
-        var x = mine.ol, y = mine.ot;
-        x = Math.max(vl + pad, Math.min(x, vl + vv.width - pad - w));
-        y = Math.max(vt + pad, Math.min(y, vt + vv.height - pad - h));
+        var w = el.offsetWidth / s, h = el.offsetHeight / s, vl = vv.pageLeft, vt = vv.pageTop;
+        var x = Math.max(vl + pad, Math.min(anchor.ol, vl + vv.width - pad - w));
+        var y = Math.max(vt + pad, Math.min(anchor.ot, vt + vv.height - pad - h));
         el.style.left = x + 'px'; el.style.top = y + 'px';
-        mine.l = el.style.left; mine.t = el.style.top;
+        anchor.l = el.style.left; anchor.t = el.style.top;
         busy = false; mo.observe(el, { attributes: true, attributeFilter: ['style'] });
       }
-      mo = new MutationObserver(place);
+      mo = new MutationObserver(function () { place(false); });
       mo.observe(el, { attributes: true, attributeFilter: ['style'] });
-      vv.addEventListener('resize', place);
-      vv.addEventListener('scroll', place);
-      place();
+      if (vv) vv.addEventListener('resize', function () {
+        var s = vv.scale || 1;
+        if (Math.abs(s - lastScale) < 0.01) return;       // chỉ bàn phím bật/tắt -> mặc kệ, hộp đứng yên
+        lastScale = s; clearTimeout(tm);
+        tm = setTimeout(function () { if (anchor) { anchor.l = null; } place(true); }, 160);   // đợi ngón tay zoom xong
+      });
+      place(true);
     }
-    function go() { IDS.forEach(function (id) { var e = document.getElementById(id); if (e && !e.__vvf) { e.__vvf = 1; init(e); } }); }
+    function go() {
+      IDS.forEach(function (id) { var e = document.getElementById(id); if (e && !e.__vvf) { e.__vvf = 1; init(e); } });
+      // Ô gõ note: không cho trình duyệt tự cuộn trang khi mở bàn phím; gõ xong (Enter / đóng) trả trang về đúng chỗ cũ.
+      var f = document.getElementById('note-input-field');
+      if (f && !f.__nvKeep) {
+        f.__nvKeep = 1;
+        var nat = HTMLElement.prototype.focus, keep = null;
+        f.focus = function () { try { nat.call(f, { preventScroll: true }); } catch (e) { nat.call(f); } };
+        f.addEventListener('focus', function () { keep = { x: window.scrollX, y: window.scrollY }; });
+        f.addEventListener('blur', function () {
+          var k = keep; keep = null; if (!k) return;
+          setTimeout(function () {   // đợi bàn phím đóng hẳn
+            if (document.activeElement === f) return;
+            if (Math.abs(window.scrollY - k.y) > 30 || Math.abs(window.scrollX - k.x) > 30) window.scrollTo(k.x, k.y);
+          }, 350);
+        });
+      }
+    }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
   } catch (e) {}
 })();
