@@ -2823,10 +2823,35 @@ Is it better to read a physical book or an e-book?"></textarea>
     }
     const out = []; let a = 0; cuts.concat([dur]).forEach(b => { out.push([a, b]); a = b; }); return out;
   }
+  // 01/12: nén từng khúc thành MP3 40kbps (~5 KB/giây, nhẹ hơn WAV ~6 lần) trong luồng phụ (Web Worker) để
+  // không làm đứng màn hình. Thư viện lamejs (vendor/lame.min.js) chỉ tải khi cần. Lỗi gì cũng trả null.
+  let __mp3W = null, __mp3Id = 0; const __mp3Cb = {};
+  function encodeMp3(pcm) {
+    return new Promise(resolve => {
+      try {
+        if (!__mp3W) {
+          const lib = new URL('vendor/lame.min.js?v=1', location.href).href;
+          const src = "importScripts(" + JSON.stringify(lib) + ");onmessage=function(m){var d=m.data;try{var x=d.pcm,i16=new Int16Array(x.length);for(var i=0;i<x.length;i++){var v=x[i]>1?1:x[i]<-1?-1:x[i];i16[i]=v<0?v*32768:v*32767;}var e=new lamejs.Mp3Encoder(1,16000,40),o=[],B=11520;for(var j=0;j<i16.length;j+=B){var b=e.encodeBuffer(i16.subarray(j,j+B));if(b.length)o.push(b);}var f=e.flush();if(f.length)o.push(f);postMessage({id:d.id,parts:o});}catch(err){postMessage({id:d.id,err:String(err)});}};";
+          __mp3W = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+          __mp3W.onmessage = m => { const cb = __mp3Cb[m.data.id]; if (cb) cb(m.data); };
+          __mp3W.onerror = () => { Object.keys(__mp3Cb).forEach(k => __mp3Cb[k]({ err: 'worker' })); __mp3W = null; };
+        }
+        const id = ++__mp3Id, copy = new Float32Array(pcm);
+        const done = d => { delete __mp3Cb[id]; clearTimeout(tm); resolve(d && d.parts && !d.err ? new Blob(d.parts, { type: 'audio/mpeg' }) : null); };
+        const tm = setTimeout(() => done(null), 20000);
+        __mp3Cb[id] = done;
+        __mp3W.postMessage({ id: id, pcm: copy }, [copy.buffer]);
+      } catch (e) { resolve(null); }
+    });
+  }
   async function transcribeLong(x16, speech, model, prompt) {
+    const direct = !!getGroqConfig().apiKey;
     const dur = x16.length / 16000, plan = chunkPlan(dur, speech || [], 25);
     const res = new Array(plan.length); let next = 0;
-    const worker = async () => { while (next < plan.length) { const k = next++, c = plan[k]; const pad = 0.15, f = Math.max(0, Math.round((c[0] - (k ? pad : 0)) * 16000)), t = Math.min(x16.length, Math.round((c[1] + pad) * 16000)); res[k] = { off: f / 16000, r: await callGroqTranscribe(wav16(x16, f, t), model, prompt) }; } };
+    const worker = async () => { while (next < plan.length) { const k = next++, c = plan[k]; const pad = 0.15, f = Math.max(0, Math.round((c[0] - (k ? pad : 0)) * 16000)), t = Math.min(x16.length, Math.round((c[1] + pad) * 16000)); const mp3 = await encodeMp3(x16.subarray(f, t));
+      // học sinh đi qua máy chủ AI: không nén được thì KHÔNG gửi WAV nặng -> báo lỗi để nghe cả bài (file gốc đã nén)
+      if (!mp3 && !direct) throw new Error('mp3_unavailable');
+      res[k] = { off: f / 16000, r: await callGroqTranscribe(mp3 || wav16(x16, f, t), model, prompt) }; } };
     await Promise.all([worker(), worker()]);
     const words = [], segments = [], texts = [];
     res.forEach(x => {
@@ -5007,12 +5032,14 @@ Is it better to read a physical book or an e-book?"></textarea>
         let r = null;
         const d = await decP;
         // V22: bài dài -> nghe từng khúc ≤ 25 giây, cắt ở chỗ ngừng
-        // 01/12: CHỈ khi gọi thẳng Groq bằng key riêng (máy giáo viên). Học sinh đi qua máy chủ AI: mỗi khúc là file WAV
-        // không nén (~1 MB / 25 giây, nặng gấp ~8 lần file gốc) -> tải lên bằng mạng điện thoại rất lâu, nhiều khúc dồn vào
-        // máy chủ -> quay mãi rồi báo "Nhận dạng giọng nói quá lâu". Học sinh gửi nguyên file ghi âm gốc (đã nén) như trước.
-        if (getGroqConfig().apiKey && d && d.pcm && d.audio && d.audio.duration > 28) {
+        // Bài dài: nghe từng khúc <=25 giây cho chính xác (không sót, không lặp). 01/12: khúc được nén MP3 trước khi
+        // gửi (trước đây gửi WAV nặng gấp ~8 lần -> học sinh mạng điện thoại quay mãi rồi báo "quá lâu").
+        if (d && d.pcm && d.audio && d.audio.duration > 28) {
           try { r = await transcribeLong(SPCore.resampleLinear(d.pcm.samples, d.pcm.rate, 16000), d.audio.segments, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt); }
-          catch (e) { console.warn('Nghe từng khúc lỗi, nghe cả bài:', e); r = null; }
+          catch (e) {
+            if (/quá tải hoặc mạng chậm/.test(e && e.message || '')) throw e;   // mạng đã chậm thì gửi lại cả bài cũng chậm -> báo luôn, không bắt chờ thêm
+            console.warn('Nghe từng khúc lỗi, nghe cả bài:', e); r = null;
+          }
         }
         if (!r || !r.text) r = await callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt);
         // V22: bỏ đoạn chữ rơi vào chỗ im lặng / lặp y hệt / câu bịa quen thuộc
