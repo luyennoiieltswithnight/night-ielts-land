@@ -475,12 +475,16 @@
         if ((seg === 'stu') !== isStu(u)) return false;
         return !q || ((u.name || '') + ' ' + (u.email || '')).toLowerCase().indexOf(q) >= 0;
       }).sort(function (a, b) { return rank(a) - rank(b) || (rank(a) === 1 ? (b.proUntil || 0) - (a.proUntil || 0) : 0) || (b.createdAt || 0) - (a.createdAt || 0); });
-      box.innerHTML = list.length ? list.slice(0, shown).map(rowHtml).join('') +
+      // 01/12: hồ sơ không ghi vai trò (tạo dở do lỗi cũ) bị tính nhầm là Học sinh -> nút chuyển hết sang User.
+      // Giữ lại ai có dấu hiệu là học sinh thật (được giao link tài liệu / bài tập, hoặc được thêm vào khoá học).
+      var orphan = seg === 'stu' ? users.filter(function (u) { return !u.role && !u.docUrl && !u.hwDocUrl && !((u.courses || []).length); }) : [];
+      var bulk = orphan.length ? '<div class="npl-note" style="background:#FFF7ED;border:1px solid #FED7AA;border-radius:14px;padding:10px 12px;margin:0 0 10px"><b>' + orphan.length + ' tài khoản</b> đang bị tính nhầm là Học sinh (hồ sơ không ghi vai trò, không được giao bài / thêm vào khoá học).<br><button class="npl-btn sm gold" data-orphan style="margin-top:8px">Chuyển hết ' + orphan.length + ' tài khoản này sang User</button></div>' : '';
+      box.innerHTML = bulk + (list.length ? list.slice(0, shown).map(rowHtml).join('') +
         (list.length > shown ? '<button class="npl-btn ghost" data-more style="width:100%">Hiện thêm (' + (list.length - shown) + ' tài khoản nữa)</button>' : '')
         : (q ? (function () {
             var other = users.filter(function (u) { return (seg === 'stu') === !isStu(u) && ((u.name || '') + ' ' + (u.email || '')).toLowerCase().indexOf(q) >= 0; }).length;
             return '<p class="npl-note">Không có tài khoản nào khớp “<b>' + esc(q) + '</b>” trong nhóm ' + (seg === 'stu' ? 'Học sinh' : 'User') + (other ? ' (có ' + other + ' ở nhóm ' + (seg === 'stu' ? 'User' : 'Học sinh') + ')' : '') + '.</p><button class="npl-btn ghost" data-clearq>Xoá ô tìm kiếm</button>';
-          })() : '<p class="npl-note">' + (seg === 'stu' ? 'Chưa có học sinh nào.' : 'Chưa có User nào.') + '</p>');
+          })() : '<p class="npl-note">' + (seg === 'stu' ? 'Chưa có học sinh nào.' : 'Chưa có User nào.') + '</p>'));
     }
     function paint() {
       if (tab === 'req') {
@@ -559,6 +563,19 @@
       if (sg) { seg = sg.dataset.seg; shown = PAGE; q = ''; paint(); return; }
       if (e.target.closest('[data-clearq]')) { q = ''; shown = PAGE; paint(); return; }
       if (e.target.closest('[data-more]')) { shown += PAGE; paintList(); return; }
+      var ob = e.target.closest('[data-orphan]');
+      if (ob) {
+        var ids = users.filter(function (u) { return !u.role && !u.docUrl && !u.hwDocUrl && !((u.courses || []).length); }).map(function (u) { return u.uid; });
+        if (!ids.length || !confirm('Chuyển ' + ids.length + ' tài khoản sang User? Họ sẽ thấy nút Nâng cấp và dùng theo quyền tài khoản miễn phí.')) return;
+        ob.disabled = true; var done = 0, fail = 0;
+        var step = function () {
+          if (!ids.length) { paint(); pill('👤 Đã chuyển ' + done + ' tài khoản sang User' + (fail ? ' (' + fail + ' lỗi, bấm lại để thử tiếp)' : ''), 3500); return; }
+          var batch = ids.splice(0, 10);
+          Promise.all(batch.map(function (id) { return setRole(id, 'user', 0).then(function () { done++; }, function () { fail++; }); }))
+            .then(function () { ob.textContent = 'Đang chuyển… ' + done; step(); });
+        };
+        step(); return;
+      }
       var row = e.target.closest('.npl-row'); if (!row) return;
       var uid = row.dataset.uid, d = e.target.closest('[data-d]'), plus = e.target.closest('[data-plus]');
       if (d) { d.disabled = true; decide(uid, d.dataset.d).catch(function (er) { d.disabled = false; alert('Lỗi: ' + (er.code || er.message)); }); }
