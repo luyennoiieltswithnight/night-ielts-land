@@ -2876,8 +2876,9 @@ Is it better to read a physical book or an e-book?"></textarea>
       if (verbose) { fd.append('response_format', 'verbose_json'); fd.append('timestamp_granularities[]', 'word'); fd.append('timestamp_granularities[]', 'segment'); }
       return (window.NightPlan ? NightPlan.groqFetch : fetch)('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { 'Authorization': 'Bearer ' + cfg.apiKey }, body: fd }, 'speaking');
     };
-    let res = await withTimeout(send(true), 120000, 'Nhận dạng giọng nói quá lâu (mạng chậm?).');
-    if (res.status === 400) res = await withTimeout(send(false), 120000, 'Nhận dạng giọng nói quá lâu (mạng chậm?).');   // API không nhận verbose_json -> vẫn lấy chữ
+    const SLOW = 'Máy nghe giọng đang quá tải hoặc mạng chậm. Bạn chờ 1 phút rồi bấm "Chấm" lại nhé (bài ghi âm vẫn được giữ).';
+    let res = await withTimeout(send(true), 75000, SLOW);
+    if (res.status === 400) res = await withTimeout(send(false), 75000, SLOW);   // API không nhận verbose_json -> vẫn lấy chữ
     if (!res.ok) {
       const t = await res.text().catch(() => '');
       { console.warn('AI HTTP', res.status, t.slice(0, 300)); throw new Error('AI đang gặp sự cố tạm thời, bạn chờ khoảng 1 phút rồi thử lại nhé.'); }
@@ -5006,7 +5007,10 @@ Is it better to read a physical book or an e-book?"></textarea>
         let r = null;
         const d = await decP;
         // V22: bài dài -> nghe từng khúc ≤ 25 giây, cắt ở chỗ ngừng
-        if (d && d.pcm && d.audio && d.audio.duration > 28) {
+        // 01/12: CHỈ khi gọi thẳng Groq bằng key riêng (máy giáo viên). Học sinh đi qua máy chủ AI: mỗi khúc là file WAV
+        // không nén (~1 MB / 25 giây, nặng gấp ~8 lần file gốc) -> tải lên bằng mạng điện thoại rất lâu, nhiều khúc dồn vào
+        // máy chủ -> quay mãi rồi báo "Nhận dạng giọng nói quá lâu". Học sinh gửi nguyên file ghi âm gốc (đã nén) như trước.
+        if (getGroqConfig().apiKey && d && d.pcm && d.audio && d.audio.duration > 28) {
           try { r = await transcribeLong(SPCore.resampleLinear(d.pcm.samples, d.pcm.rate, 16000), d.audio.segments, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt); }
           catch (e) { console.warn('Nghe từng khúc lỗi, nghe cả bài:', e); r = null; }
         }
