@@ -67,6 +67,28 @@ html,body{margin:0;background:var(--page);color:var(--ink);font-family:'Plus Jak
 .view-center{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;}
 .ni-panel{background:var(--sheet);border:1px solid var(--rule);border-radius:16px;}
 .ni-panel-label{font-size:13px;font-weight:700;color:var(--ink-2);margin-bottom:10px;}
+/* Bộ câu hỏi của tôi (01/12) */
+.my-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.my-add{border:0;border-radius:999px;padding:8px 14px;font:800 13px "Plus Jakarta Sans",system-ui,sans-serif;background:#24242A;color:#fff;cursor:pointer}
+.my-empty{display:flex;align-items:center;gap:14px;padding:16px;border-radius:18px;background:#F5F3FF;border:2px dashed #C4B5FD;color:#4C1D95;font-size:13.5px;line-height:1.55;cursor:pointer}
+.my-empty b{display:block;font-size:15px;margin-bottom:2px}
+.my-wrap{position:relative}.my-acts{position:absolute;top:10px;right:10px;display:flex;gap:4px}
+.my-acts button{border:0;border-radius:10px;padding:4px 8px;font:800 11px "Plus Jakarta Sans",system-ui,sans-serif;background:rgba(255,255,255,.9);color:#334155;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.my-acts button.del{color:#B91C1C}
+.my-ov{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}
+.my-box{width:100%;max-width:560px;background:#fff;border-radius:24px;padding:20px;box-shadow:0 30px 60px -20px rgba(0,0,0,.4);color:#1E293B}
+.my-box h3{margin:0 0 4px;font-size:19px;font-weight:900}.my-box .sub{margin:0 0 14px;font-size:13px;color:#64748B;line-height:1.5}
+.my-box label{display:block;font-size:12.5px;font-weight:800;margin:12px 0 5px;color:#334155}
+.my-box input,.my-box textarea{width:100%;box-sizing:border-box;border:2px solid #E2E8F0;border-radius:14px;padding:10px 12px;font:600 14px "Plus Jakarta Sans",system-ui,sans-serif;color:#1E293B;background:#F8FAFC;outline:none}
+.my-box input:focus,.my-box textarea:focus{border-color:#6366F1;background:#fff}
+.my-box textarea{min-height:120px;resize:vertical;line-height:1.5}
+.my-parts{display:flex;gap:6px}.my-parts button{flex:1;border:2px solid #E2E8F0;border-radius:14px;padding:10px;font:800 13.5px "Plus Jakarta Sans",system-ui,sans-serif;background:#fff;color:#475569;cursor:pointer}
+.my-parts button.on{border-color:#4F46E5;background:#EEF2FF;color:#3730A3}.my-parts button.on.p23{border-color:#EA580C;background:#FFF7ED;color:#9A3412}
+.my-hint{font-size:11.5px;color:#94A3B8;margin-top:4px}
+.my-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.my-btns button{border:0;border-radius:999px;padding:10px 18px;font:800 14px "Plus Jakarta Sans",system-ui,sans-serif;cursor:pointer}
+.my-btns .ok{background:#4F46E5;color:#fff}.my-btns .ok:disabled{opacity:.5}.my-btns .no{background:#F1F5F9;color:#475569}
+.my-err{color:#B91C1C;font-size:13px;font-weight:700;margin-top:10px;min-height:1em}
 .ni-card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;color:inherit;text-decoration:none;transition:border-color .15s;}
 .ni-card:hover{border-color:#d9d2e3;}
 .ni-instruction{color:var(--ink-2);padding:2px 0 2px 12px;border-left:2px solid var(--rule);font-size:13.5px;}
@@ -856,6 +878,9 @@ Is it better to read a physical book or an e-book?"></textarea>
 
       <div class="ni-panel-label px-1">Bài được giao</div>
       <div id="spAssignedList" class="mb-6"><p class="font-semibold text-center py-6" style="color:var(--border-color);opacity:.6;">Đang tải...</p></div>
+
+      <div class="my-head"><div class="ni-panel-label px-1" style="margin:0">Bộ câu hỏi của tôi</div><button type="button" class="my-add" onclick="myEdit()">+ Thêm bộ câu hỏi</button></div>
+      <div id="spMyList" class="mb-6"></div>
 
       <div class="ni-panel-label px-1">Tất cả bộ câu hỏi (luyện tự do)</div>
       <div id="spAllPkgList"><p class="font-semibold text-center py-6" style="color:var(--border-color);opacity:.6;">Đang tải...</p></div>
@@ -3638,6 +3663,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     let assigned = null;
     const paint = () => paintStudentHome(assigned || []);
     const pA = loadAllPackages(paint).catch(() => {});
+    myLoad(uid);
     loadMockHistory(uid);
     // Tiến độ: mỗi bộ đã làm bao nhiêu câu (đếm theo câu khác nhau đã có ít nhất 1 lần làm)
     __spDoneByPkg = {};
@@ -4135,8 +4161,112 @@ Is it better to read a physical book or an e-book?"></textarea>
         })();
 
     paintFcHub('fcHub');
+    myPaint();
     showOnly('studentHomeView');
   }
+
+  // ==========================================
+  // BỘ CÂU HỎI CỦA TÔI (01/12): mỗi người tự thêm bộ câu hỏi riêng, CHỈ người đó thấy và luyện được.
+  // Lưu ở collection riêng "speakingMine" (uid = chủ bộ), KHÔNG trộn vào "speakingPackages" (bộ chung) để người
+  // khác không tải về. Id bộ khi luyện = "my_" + id tài liệu -> dùng chung mọi thứ: chấm AI, lịch sử, tiến độ.
+  // ==========================================
+  const MY_MAX_SETS = 30, MY_MAX_Q = 40, MY_MAX_LEN = 600;
+  let __myPkgs = null, __myUid = '';
+  const myLS = (v) => { try { const k = 'nightSpMine_' + __myUid; if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
+  const myFromDoc = (id, x) => ({ id: 'my_' + id, docId: id, title: String(x.title || 'Bộ câu hỏi của tôi'), part: x.part === '1' ? '1' : '2-3', questions: Array.isArray(x.questions) ? x.questions : [], createdAt: x.createdAt || 0 });
+  async function myLoad(uid) {
+    __myUid = uid;
+    const c = myLS(); if (c && !__myPkgs) { __myPkgs = c; myPaint(); }
+    try {
+      await authReady;
+      const sn = await withTimeout(getDocs(query(collection(db, 'speakingMine'), where('uid', '==', uid))), 20000, NET_SLOW_MSG);
+      const list = []; sn.forEach(d => list.push(myFromDoc(d.id, d.data())));
+      list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      __myPkgs = list; myLS(list);
+    } catch (e) { console.warn('Bộ câu hỏi của tôi:', e); if (!__myPkgs) __myPkgs = []; }
+    myPaint();
+  }
+  function myPaint() {
+    const el = document.getElementById('spMyList'); if (!el || __myPkgs === null) return;
+    if (!__myPkgs.length) {
+      el.innerHTML = '<div class="my-empty" onclick="myEdit()"><img src="/khoahoc/img/ira/interview_1103.webp" alt="" style="width:54px;height:54px;object-fit:contain;flex:none"><span><b>Tự thêm câu hỏi bạn muốn luyện</b>Câu hỏi thầy cô ra trên lớp, đề bạn bè vừa thi, chủ đề bạn còn yếu… Thêm vào đây để AI chấm như mọi bộ khác. Chỉ mình bạn thấy bộ này.</span></div>';
+      return;
+    }
+    const tile = (p, k) => '<div class="my-wrap">' + spTile('speaking.html?packageId=' + p.id, k, p.title, p.questions.length + ' câu hỏi', spDoneCount(p), p.questions.length) +
+      '<div class="my-acts"><button type="button" onclick="myEdit(\'' + p.docId + '\')">Sửa</button><button type="button" class="del" onclick="myDel(\'' + p.docId + '\')">Xoá</button></div></div>';
+    const { part1, part23 } = splitPackagesByPart(__myPkgs);
+    el.innerHTML = spStudentTabs(part1, part23, tile);
+  }
+  const myLines = (t) => String(t || '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  window.myEdit = function (docId) {
+    const cur = docId && __myPkgs ? __myPkgs.find(p => p.docId === docId) : null;
+    if (!cur && __myPkgs && __myPkgs.length >= MY_MAX_SETS) { alert('Bạn đã có ' + MY_MAX_SETS + ' bộ. Xoá bớt bộ cũ rồi thêm bộ mới nhé.'); return; }
+    let part = cur ? cur.part : '1';
+    const qs = cur ? cur.questions : [];
+    const p1 = qs.filter(q => q.part === '1').map(q => q.text).join('\n');
+    const cue = (qs.find(q => q.part === '2') || {}).text || '';
+    const p3 = qs.filter(q => q.part === '3').map(q => q.text).join('\n');
+    const ov = document.createElement('div'); ov.className = 'my-ov'; ov.id = 'myOv';
+    ov.innerHTML = '<div class="my-box"><h3>' + (cur ? 'Sửa bộ câu hỏi' : 'Thêm bộ câu hỏi của tôi') + '</h3><p class="sub">Chỉ mình bạn thấy và luyện được bộ này. AI chấm như các bộ khác.</p>' +
+      '<label>Tên bộ</label><input id="myTitle" maxlength="80" placeholder="Ví dụ: Hometown, Đề thi thật tháng 12…" value="' + escapeHtml(cur ? cur.title : '') + '">' +
+      '<label>Phần thi</label><div class="my-parts"><button type="button" data-p="1">Part 1</button><button type="button" data-p="2-3" class="p23">Part 2 + 3</button></div>' +
+      '<div id="myF1"><label>Câu hỏi Part 1 (mỗi dòng 1 câu)</label><textarea id="myQ1" placeholder="Do you work or are you a student?\nWhat do you like about your hometown?">' + escapeHtml(p1) + '</textarea></div>' +
+      '<div id="myF23"><label>Cue card Part 2</label><textarea id="myCue" style="min-height:90px" placeholder="Describe a place you visited recently. You should say: where it is, when you went there, what you did there, and explain how you felt about it.">' + escapeHtml(cue) + '</textarea><div class="my-hint">Dán cả đề kèm các ý "You should say" trên cùng 1 đoạn.</div>' +
+      '<label>Câu hỏi Part 3 (mỗi dòng 1 câu, có thể để trống)</label><textarea id="myQ3" placeholder="Why do people like to travel?\nHow has tourism changed in your country?">' + escapeHtml(p3) + '</textarea></div>' +
+      '<div class="my-err" id="myErr"></div><div class="my-btns"><button type="button" class="no" onclick="myClose()">Huỷ</button><button type="button" class="ok" id="mySave">' + (cur ? 'Lưu thay đổi' : 'Tạo bộ') + '</button></div></div>';
+    document.body.appendChild(ov);
+    const setPart = (v) => { part = v; ov.querySelectorAll('.my-parts button').forEach(b => b.classList.toggle('on', b.dataset.p === v)); ov.querySelector('#myF1').style.display = v === '1' ? '' : 'none'; ov.querySelector('#myF23').style.display = v === '1' ? 'none' : ''; };
+    ov.querySelectorAll('.my-parts button').forEach(b => { b.onclick = () => setPart(b.dataset.p); });
+    setPart(part);
+    ov.addEventListener('click', e => { if (e.target === ov) myClose(); });
+    ov.querySelector('#mySave').onclick = () => mySave(cur, part);
+    setTimeout(() => { const t = ov.querySelector('#myTitle'); if (t && !cur) t.focus(); }, 50);
+  };
+  window.myClose = function () { const o = document.getElementById('myOv'); if (o) o.remove(); };
+  async function mySave(cur, part) {
+    const err = document.getElementById('myErr'), btn = document.getElementById('mySave');
+    const title = document.getElementById('myTitle').value.replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!title) { err.textContent = 'Bạn đặt tên cho bộ câu hỏi nhé.'; return; }
+    let raw = [];
+    if (part === '1') raw = myLines(document.getElementById('myQ1').value).map(t => ({ part: '1', text: t }));
+    else {
+      const cue = document.getElementById('myCue').value.replace(/\s+/g, ' ').trim();
+      if (cue) raw.push({ part: '2', text: cue });
+      raw = raw.concat(myLines(document.getElementById('myQ3').value).map(t => ({ part: '3', text: t })));
+    }
+    if (!raw.length) { err.textContent = part === '1' ? 'Bạn nhập ít nhất 1 câu hỏi nhé.' : 'Bạn nhập cue card hoặc ít nhất 1 câu Part 3 nhé.'; return; }
+    if (raw.length > MY_MAX_Q) { err.textContent = 'Mỗi bộ tối đa ' + MY_MAX_Q + ' câu. Bạn tách thành 2 bộ nhé.'; return; }
+    if (raw.some(q => q.text.length > MY_MAX_LEN)) { err.textContent = 'Có câu dài quá ' + MY_MAX_LEN + ' ký tự. Bạn rút gọn lại nhé.'; return; }
+    // giữ nguyên id câu cũ (cùng nội dung) để không mất lịch sử điểm khi sửa bộ
+    const old = cur ? cur.questions : [], used = new Set();
+    let next = old.reduce((m, q) => Math.max(m, parseInt(String(q.id).slice(1), 10) + 1 || 0), 0);
+    const questions = raw.map(q => {
+      const o = old.find(x => !used.has(x.id) && x.text === q.text && x.part === q.part);
+      const id = o ? o.id : 'q' + (next++); used.add(id);
+      return { id: id, part: q.part, text: q.text, tipHtml: '' };
+    });
+    btn.disabled = true; btn.textContent = 'Đang lưu…'; err.textContent = '';
+    try {
+      await authReady;
+      const data = { uid: window.__currentUid, title: title, part: part, questions: questions };
+      if (cur) await withTimeout(updateDoc(doc(db, 'speakingMine', cur.docId), data), 20000, NET_SLOW_MSG);
+      else { data.createdAt = Date.now(); const r = await withTimeout(addDoc(collection(db, 'speakingMine'), data), 20000, NET_SLOW_MSG); cur = { docId: r.id, createdAt: data.createdAt }; }
+      const item = myFromDoc(cur.docId, Object.assign({ createdAt: cur.createdAt }, data));
+      __myPkgs = [item].concat((__myPkgs || []).filter(p => p.docId !== cur.docId)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      myLS(__myPkgs); myClose(); myPaint();
+      if (part !== '1') spSetPart('23'); else spSetPart('1');
+    } catch (e) {
+      console.warn('Lưu bộ câu hỏi:', e);
+      err.textContent = /permission|insufficient/i.test(e && (e.code || e.message) || '') ? 'Chưa lưu được (máy chủ chưa mở tính năng này). Bạn thử lại sau nhé.' : 'Chưa lưu được, bạn kiểm tra mạng rồi thử lại nhé.';
+      btn.disabled = false; btn.textContent = 'Thử lại';
+    }
+  }
+  window.myDel = async function (docId) {
+    const p = (__myPkgs || []).find(x => x.docId === docId); if (!p) return;
+    if (!confirm('Xoá bộ "' + p.title + '"? Điểm các lần đã luyện vẫn còn trong lịch sử.')) return;
+    try { await deleteDoc(doc(db, 'speakingMine', docId)); __myPkgs = __myPkgs.filter(x => x.docId !== docId); myLS(__myPkgs); myPaint(); }
+    catch (e) { alert('Chưa xoá được, bạn thử lại sau nhé.'); }
+  };
 
   // ==========================================
   // ĐỀ DỰ ĐOÁN (FORECAST): bộ đề theo quý, dựng sẵn từ speaking-forecast.js — không cần lưu lên máy chủ.
@@ -4374,7 +4504,12 @@ Is it better to read a physical book or an e-book?"></textarea>
 
   async function enterPracticeView(uid, role) {
     let snap = null, connErr = false;
-    const fcP = fcPkg(packageId);
+    const isMy = /^my_/.test(packageId || '');
+    let fcP = fcPkg(packageId);
+    if (isMy) {
+      try { const sn = await cacheFirstDoc(doc(db, 'speakingMine', packageId.slice(3))); if (sn.exists()) fcP = myFromDoc(sn.id, sn.data()); } catch (e) { connErr = true; console.warn(e); }
+      if (!fcP) { showError(connErr ? 'Không mở được bộ câu hỏi này. Bộ của riêng mỗi bạn, chỉ chủ bộ mới luyện được. Kiểm tra lại mạng hoặc tài khoản đang đăng nhập.' : 'Bộ câu hỏi không tồn tại hoặc đã bị xoá.'); return; }
+    }
     if (!fcP) { try { snap = await cacheFirstDoc(doc(db, 'speakingPackages', packageId)); } catch (e) { connErr = true; } }
     if (fcP) {
       __pkg = fcP;
