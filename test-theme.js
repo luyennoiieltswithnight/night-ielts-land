@@ -625,15 +625,16 @@
   var ICON_PEN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z"/><path d="M14 7l3 3"/></svg>';
   var ICON_X = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ICON_UNDO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
-  var COLOR = '#FFE14D';   // 1 màu vàng neon (01/12: thầy chỉ cần 1 màu)
+  var COLORS = ['#FFE14D', '#4DE8FF', '#FF5CC8', '#7CFF6B', '#FFFFFF'], COLOR = COLORS[0];
+  try { if (COLORS.indexOf(localStorage.getItem('nvBoardColor')) >= 0) COLOR = localStorage.getItem('nvBoardColor'); } catch (e) {}
   var css = '#nv-board{position:fixed;inset:0;z-index:2147482000;touch-action:none;cursor:crosshair;background:rgba(15,15,30,.04)}' +
     '#nv-board canvas{position:absolute;inset:0;width:100%;height:100%}' +
     '#nv-pen-boot{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147482001;width:52px;height:52px;border-radius:999px;border:0;background:#fff;color:#6C70DC;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 28px -8px rgba(36,36,42,.45);touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '#nv-pen-boot.on{background:#24242A;color:#fff;box-shadow:0 0 0 3px rgba(108,112,220,.55),0 10px 28px -8px rgba(36,36,42,.6)}' +
     '#nv-pen-bar{position:fixed;left:78px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:2147482001;display:none;align-items:center;gap:8px;background:#24242A;border-radius:999px;padding:6px 10px;box-shadow:0 10px 28px -10px rgba(0,0,0,.6)}' +
     '#nv-pen-bar.on{display:flex}#nv-pen-bar button{width:32px;height:32px;border-radius:999px;border:0;cursor:pointer;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
-    '#nv-pen-bar .u{background:#3A3A44;color:#fff;display:flex;align-items:center;justify-content:center;margin-left:4px}' +
-    '#nv-pen-bar .dot{width:30px;height:30px;display:flex;align-items:center;justify-content:center;flex:none}#nv-pen-bar .dot i{display:block;border-radius:50%;background:#FFE14D;box-shadow:0 0 10px #FFE14D}' +
+    '#nv-pen-bar .c.sel{outline:3px solid #fff;outline-offset:2px}#nv-pen-bar .u{background:#3A3A44;color:#fff;display:flex;align-items:center;justify-content:center;margin-left:4px}' +
+    '#nv-pen-bar .dot{width:30px;height:30px;display:flex;align-items:center;justify-content:center;flex:none}#nv-pen-bar .dot i{display:block;border-radius:50%}' +
     '#nv-pen-bar input[type=range]{width:130px;height:30px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;touch-action:none}' +
     '#nv-pen-bar input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:#4A4A57}#nv-pen-bar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#FFE14D;margin-top:-9px;box-shadow:0 0 8px #FFE14D}' +
     'html.nv-board-on,html.nv-board-on body{overscroll-behavior:none}';
@@ -713,13 +714,19 @@
     btn.setAttribute('data-nv-nopin', '1');
     btn.onclick = function () { if (on) close(); else open(); };
     bar = document.createElement('div'); bar.id = 'nv-pen-bar';
-    bar.innerHTML = '<span class="dot"><i></i></span><input type="range" min="1" max="12" step="0.5" aria-label="Cỡ nét" value="' + penW + '">' +
+    bar.innerHTML = COLORS.map(function (c) { return '<button type="button" class="c' + (c === COLOR ? ' sel' : '') + '" data-c="' + c + '" style="background:' + c + ';box-shadow:0 0 10px ' + c + '" aria-label="Màu"></button>'; }).join('') +
+      '<span class="dot"><i></i></span><input type="range" min="1" max="12" step="0.5" aria-label="Cỡ nét" value="' + penW + '">' +
       '<button type="button" class="u" aria-label="Hoàn tác">' + ICON_UNDO + '</button>';
     var dot = bar.querySelector('.dot i'), rng = bar.querySelector('input');
-    var paintDot = function () { var d = Math.max(4, Math.min(26, penW * 2.2)); dot.style.width = dot.style.height = d + 'px'; };
+    var paintDot = function () { var d = Math.max(4, Math.min(26, penW * 2.2)); dot.style.width = dot.style.height = d + 'px'; dot.style.background = COLOR; dot.style.boxShadow = '0 0 10px ' + COLOR; };
     paintDot();
     rng.addEventListener('input', function () { penW = parseFloat(rng.value) || 3; paintDot(); try { localStorage.setItem('nvBoardSize', penW); } catch (er) {} });
-    bar.addEventListener('click', function (e) { if (e.target.closest('.u')) undo(); });
+    bar.addEventListener('click', function (e) {
+      if (e.target.closest('.u')) return undo();
+      var b = e.target.closest('.c'); if (!b) return;
+      COLOR = b.dataset.c; try { localStorage.setItem('nvBoardColor', COLOR); } catch (er) {}
+      bar.querySelectorAll('.c').forEach(function (x) { x.classList.toggle('sel', x === b); }); paintDot();
+    });
     document.body.appendChild(bar); document.body.appendChild(btn);
     window.addEventListener('resize', function () { if (on) size(); });
     /* đang zoom trang: nút vẫn ở góc trái dưới phần đang nhìn, đúng cỡ */
