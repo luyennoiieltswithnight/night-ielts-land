@@ -1054,8 +1054,7 @@
     'html.nt-touch .tab-btn,html.nt-touch .section-quick-jump button{min-height:40px!important;padding:8px 14px!important;font-size:14px!important}',
     'html.nt-touch .panel-resizer{width:30px!important}html.nt-touch .panel-resizer::after{width:8px!important;height:90px!important}',
     /* cỡ chữ */
-    'html.nt-touch .passage-text{font-size:calc(17px * var(--nt-fs))!important}',
-    'html.nt-touch #questions-container,html.nt-touch .questions-block{zoom:var(--nt-fs)}',
+    /* cỡ chữ: chỉnh bằng JS (applyFs) cho từng chữ trong đề + câu hỏi -> chữ đề, câu hỏi, đáp án to nhỏ đều nhau */
     /* hộp chỉnh cỡ chữ */
     '.nt-fsbox{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:150;display:flex;align-items:center;gap:2px;background:#24242A;border-radius:999px;padding:4px;box-shadow:0 10px 24px -10px rgba(0,0,0,.5)}',
     '.nt-fsbox button{border:0;background:transparent;color:#fff;font:800 17px "Plus Jakarta Sans",system-ui,sans-serif;width:46px;height:46px;border-radius:999px;cursor:pointer}',
@@ -1081,6 +1080,20 @@
     '.nt-dock.mini{width:auto;padding:8px;border-radius:999px;left:auto;right:max(12px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));transform:none}',
     '.nt-dock.mini .seek,.nt-dock.mini .row>*:not(.pp),.nt-dock.mini .exam{display:none!important}.nt-dock.mini .row{display:flex!important}.nt-dock.mini .pp{width:60px;height:60px;min-width:60px}.nt-dock.mini .min{right:-6px;top:-10px}',
     'html.nt-touch body.nt-has-dock.nt-mini{padding-bottom:calc(90px + env(safe-area-inset-bottom))!important}',
+    /* tay nắm kéo thanh audio sang trái / phải (dựng dọc) hoặc về đáy (nằm ngang) */
+    '.nt-dock .grip{position:absolute;top:4px;left:50%;transform:translateX(-50%);width:46px;height:14px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none}.nt-dock .grip::after{content:"";width:36px;height:5px;border-radius:5px;background:#5A5A66}',
+    '.nt-dock{touch-action:none}.nt-dock input[type=range]{touch-action:none}.nt-dock.nt-drag{transition:none;opacity:.92;cursor:grabbing}.nt-dock.nt-drag *{pointer-events:none}',
+    '.nt-dock.side-l,.nt-dock.side-r{width:auto;bottom:auto;top:50%;transform:translateY(-50%);padding:30px 8px 10px;border-radius:26px}',
+    '.nt-dock.side-l{left:max(10px,env(safe-area-inset-left))}.nt-dock.side-r{left:auto;right:max(10px,env(safe-area-inset-right))}',
+    '.nt-dock.side-l .row,.nt-dock.side-r .row{flex-direction:column;gap:8px}',
+    '.nt-dock.side-l button:not(.min),.nt-dock.side-r button:not(.min){min-width:54px;height:46px}.nt-dock.side-l .pp,.nt-dock.side-r .pp{width:62px;height:62px;min-width:62px}',
+    '.nt-dock.side-l .seek,.nt-dock.side-r .seek{flex-direction:column;gap:4px;margin:0 0 8px;font-size:11.5px}',
+    '.nt-dock .seek .rw{flex:1;display:flex}',
+    '.nt-dock.side-l .seek .rw,.nt-dock.side-r .seek .rw{flex:none;display:block;width:30px;height:150px;position:relative}',
+    '.nt-dock.side-l .min,.nt-dock.side-r .min{top:-12px;right:-14px}',
+    '.nt-dock.side-l .seek input[type=range],.nt-dock.side-r .seek input[type=range]{position:absolute;width:150px;height:30px;left:-60px;top:60px;transform:rotate(90deg)}',
+    'html.nt-touch body.nt-has-dock.nt-side{padding-bottom:calc(20px + env(safe-area-inset-bottom))!important}',
+    '@media(max-height:620px){.nt-dock.side-l .b10,.nt-dock.side-r .b10{display:none}.nt-dock.side-l .seek .rw,.nt-dock.side-r .seek .rw{height:100px}.nt-dock.side-l .seek input[type=range],.nt-dock.side-r .seek input[type=range]{width:100px;left:-35px;top:35px}}',
     '@media(max-width:1100px){body.nt-has-dock:not(.nt-mini) .nt-fsbox{bottom:calc(168px + env(safe-area-inset-bottom))}}',
     '@media(max-width:700px){.nt-dock{width:calc(100vw - 20px);bottom:calc(70px + env(safe-area-inset-bottom))}.nt-dock button{min-width:48px;height:48px}.nt-dock .pp{width:62px;height:62px;min-width:62px}.nt-dock .b10{display:none}}'
   ].join('\n');
@@ -1090,19 +1103,51 @@
     if (document.querySelector('.passage-text,#questions-container,.questions-block')) {
       var box = document.createElement('div'); box.className = 'nt-fsbox';
       box.innerHTML = '<button type="button" class="s" data-d="-1" aria-label="Chữ nhỏ hơn">A−</button><span id="nt-fsv"></span><button type="button" data-d="1" aria-label="Chữ to hơn">A+</button>';
-      var paint = function () { document.documentElement.style.setProperty('--nt-fs', fs); document.getElementById('nt-fsv').textContent = Math.round(fs * 100) + '%'; };
+      var paint = function () { document.documentElement.style.setProperty('--nt-fs', fs); document.getElementById('nt-fsv').textContent = Math.round(fs * 100) + '%'; applyFs(); };
       box.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) return;
         fs = Math.max(.8, Math.min(1.6, Math.round((fs + (+b.dataset.d) * .1) * 10) / 10)); LS('nt-fs', fs); paint();
       });
       document.body.appendChild(box); paint();
+      // nội dung đổi (chuyển passage / section, hiện lời giải…) -> chỉnh lại cỡ chữ cho phần mới
+      var fsT = 0, mo = new MutationObserver(function (ms) {
+        if (Math.abs(fs - 1) < 0.01) return;
+        // chỉ khi có KHỐI MỚI chèn vào trong đề / câu hỏi (đồng hồ, sóng âm đổi chữ mỗi giây thì bỏ qua, khỏi giật)
+        var hit = ms.some(function (m) {
+          if (!m.target.closest || m.target.closest('.nt-fsbox,.nt-dock,#annot-toolbar,#note-input-box,#trans-box,.user-annotation')) return false;
+          if (![].some.call(m.addedNodes, function (n) { return n.nodeType === 1 && !(n.classList && n.classList.contains('user-annotation')); })) return false;
+          return !!m.target.closest('#questions-container,.questions-block,.passage-text') || [].some.call(m.addedNodes, function (n) { return n.nodeType === 1 && n.querySelector && (n.matches('#questions-container,.questions-block,.passage-text') || n.querySelector('.questions-block,.passage-text')); });
+        });
+        if (!hit) return;
+        clearTimeout(fsT); fsT = setTimeout(applyFs, 120);
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    }
+    /* Cỡ chữ cho MỌI chữ trong bài đọc + câu hỏi + ô đáp án theo đúng tỉ lệ gốc (01/12: trước dùng zoom chỉ to ô đáp án
+       trên iPad, chữ đề và câu hỏi đứng yên). Mỗi lần: trả về cỡ gốc -> đo -> nhân hệ số. */
+    function applyFs() {
+      var roots = [].slice.call(document.querySelectorAll('#questions-container,.questions-block,.passage-text'));
+      roots = roots.filter(function (r) { return !roots.some(function (o) { return o !== r && o.contains(r); }); });
+      var els = [];
+      roots.forEach(function (r) { els.push(r); [].push.apply(els, r.querySelectorAll('*')); });
+      els = els.filter(function (e) { return !(e instanceof SVGElement) && !/^(BR|SCRIPT|STYLE|IMG|AUDIO|VIDEO|CANVAS)$/.test(e.tagName); });
+      els.forEach(function (e) { if (e.__ntfs) { e.style.setProperty('font-size', e.__ntfs.v, e.__ntfs.p); e.__ntfs = null; } });
+      if (Math.abs(fs - 1) < 0.01) return;
+      var base = els.map(function (e) { return parseFloat(getComputedStyle(e).fontSize) || 0; });
+      els.forEach(function (e, i) {
+        if (!base[i]) return;
+        e.__ntfs = { v: e.style.getPropertyValue('font-size'), p: e.style.getPropertyPriority('font-size') };
+        var v = base[i] * fs;
+        if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) v = Math.max(16, v);   // < 16px thì iPad tự phóng to trang khi chạm ô
+        e.style.setProperty('font-size', v.toFixed(2) + 'px', 'important');
+      });
     }
     /* --- thanh audio nổi (Listening) --- */
     var au = document.getElementById('global-audio'); if (!au) return;
     var dock = document.createElement('div'); dock.className = 'nt-dock';
     var mini = LS('nt-dock-mini') === '1';
-    dock.innerHTML = '<button type="button" class="min" aria-label="Thu gọn">' + I.down + '</button>' +
-      '<div class="seek"><span id="nt-cur">0:00</span><input type="range" id="nt-seek" min="0" max="1000" value="0" aria-label="Tua"><span id="nt-dur">0:00</span></div>' +
+    dock.innerHTML = '<span class="grip" aria-label="Kéo để đổi chỗ"></span><button type="button" class="min" aria-label="Thu gọn">' + I.down + '</button>' +
+      '<div class="seek"><span id="nt-cur">0:00</span><span class="rw"><input type="range" id="nt-seek" min="0" max="1000" value="0" aria-label="Tua"></span><span id="nt-dur">0:00</span></div>' +
       '<div class="row"><button type="button" class="b10" data-s="-10">' + I.back + '10</button><button type="button" data-s="-5">' + I.back + '5</button>' +
       '<button type="button" class="pp" aria-label="Phát / dừng">' + I.play + '</button>' +
       '<button type="button" data-s="5">5' + I.fwd + '</button><button type="button" class="b10" data-s="10">10' + I.fwd + '</button>' +
@@ -1110,8 +1155,42 @@
       '<div class="exam">Thi thật: audio phát liên tục, không dừng / tua được</div>';
     document.body.appendChild(dock); document.body.classList.add('nt-has-dock');
     var pp = dock.querySelector('.pp'), seek = dock.querySelector('#nt-seek'), spd = dock.querySelector('.spd'), minB = dock.querySelector('.min');
-    var setMini = function (v) { mini = v; dock.classList.toggle('mini', v); document.body.classList.toggle('nt-mini', v); minB.innerHTML = v ? I.up : I.down; minB.setAttribute('aria-label', v ? 'Mở rộng' : 'Thu gọn'); LS('nt-dock-mini', v ? '1' : '0'); };
+    /* Kéo thanh sang mép trái / phải -> dựng dọc sát mép; kéo về giữa -> nằm ngang ở đáy như cũ (nhớ cho lần sau) */
+    var side = LS('nt-dock-side') || '';
+    var paintSide = function () {
+      var sd = mini ? '' : side;
+      dock.classList.toggle('side-l', sd === 'l'); dock.classList.toggle('side-r', sd === 'r');
+      document.body.classList.toggle('nt-side', !!sd);
+    };
+    var setMini = function (v) { mini = v; dock.classList.toggle('mini', v); document.body.classList.toggle('nt-mini', v); minB.innerHTML = v ? I.up : I.down; minB.setAttribute('aria-label', v ? 'Mở rộng' : 'Thu gọn'); LS('nt-dock-mini', v ? '1' : '0'); paintSide(); };
     setMini(mini);
+    (function () {
+      var dn = null;
+      dock.addEventListener('pointerdown', function (e) {
+        if (mini || e.target.closest('button,input')) return;   // bấm nút / kéo thanh tua thì không kéo cả thanh
+        var r = dock.getBoundingClientRect();
+        dn = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+        e.preventDefault();   // không để trình duyệt chọn chữ / cuộn trang khi bắt đầu kéo
+      });
+      window.addEventListener('pointermove', function (e) {
+        if (!dn || e.pointerId !== dn.id) return;
+        if (!dn.moved && Math.hypot(e.clientX - dn.x, e.clientY - dn.y) < 8) return;
+        if (!dn.moved) { dn.moved = true; try { dock.setPointerCapture(e.pointerId); } catch (er) {} var r = dock.getBoundingClientRect(); dock.classList.add('nt-drag'); dock.style.width = r.width + 'px'; }
+        e.preventDefault();
+        dock.style.left = (e.clientX - dn.dx) + 'px'; dock.style.top = (e.clientY - dn.dy) + 'px';
+        dock.style.right = 'auto'; dock.style.bottom = 'auto'; dock.style.transform = 'none';
+      });
+      var end = function (e) {
+        if (!dn || e.pointerId !== dn.id) return;
+        var d = dn; dn = null; if (!d.moved) return;
+        var W = window.innerWidth, x = e.clientX;
+        side = x < W * 0.25 ? 'l' : x > W * 0.75 ? 'r' : '';
+        LS('nt-dock-side', side);
+        ['left', 'top', 'right', 'bottom', 'transform', 'width'].forEach(function (k) { dock.style[k] = ''; });
+        dock.classList.remove('nt-drag'); paintSide();
+      };
+      window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    })();
     minB.onclick = function () { setMini(!mini); };
     var fmt = function (t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
     var dragging = false;
