@@ -631,6 +631,7 @@
   }
   /* Thay cho fetch() tới api.groq.com. Có key riêng → gọi thẳng Groq như cũ.
      Không có key + tài khoản User → đi qua máy chủ AI của giáo viên (có giới hạn). */
+  var __chargeP = null;
   function groqFetch(url, init, skill) {
     if (!ONE_KEY && hasRealKey(init)) return _fetch(url, init);
     skill = skill === 'writing' ? 'writing' : 'speaking';
@@ -672,9 +673,20 @@
         if (!r.ok) throw new Error('AI đang bận, bạn chờ khoảng 1 phút rồi thử lại nhé.');
         return r.json();
       }); };
-      return post().then(function (j) {
-        // Lần chấm chưa được mở vé (lần gọi trừ lượt trước đó bị lỗi mạng / gọi lại) mà vẫn còn lượt -> trừ lượt ngay ở lần gọi này
-        if (j.error === 'QUOTA' && !req.charge && req.skill === 'speaking' && j.quota && j.quota.used < j.quota.limit) { req.charge = true; return post(); }
+      /* 01/12: lần gọi TRỪ LƯỢT phải xong (máy chủ mở "vé") rồi các lần gọi khác của cùng lần chấm mới được gửi.
+         Trước đây chạy song song: lần gọi kia tới máy chủ khi chưa có vé -> cũng tự trừ lượt -> 1 lần chấm mất 2 lượt. */
+      var charged = function () {
+        var p = post(); __chargeP = p;
+        p.then(function () { if (__chargeP === p) __chargeP = null; }, function () { if (__chargeP === p) __chargeP = null; });
+        return p;
+      };
+      var first = req.charge ? charged() : (__chargeP ? __chargeP.then(post, post) : post());
+      return first.then(function (j) {
+        // Chưa có vé (vé cũ hết hạn / lần trừ lượt trước lỗi) mà vẫn còn lượt -> trừ lượt ở lần gọi này (chỉ 1 lần gọi được trừ)
+        if (j.error === 'QUOTA' && !req.charge && req.skill === 'speaking' && j.quota && j.quota.used < j.quota.limit) {
+          if (__chargeP) return __chargeP.then(post, post);
+          req.charge = true; return charged();
+        }
         return j;
       });
     }).then(function (j) {

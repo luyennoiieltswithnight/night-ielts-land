@@ -2687,6 +2687,9 @@ Is it better to read a physical book or an e-book?"></textarea>
   function getGroqConfig() {
     try { return JSON.parse(localStorage.getItem('nightIeltsGroqCfg') || '{}'); } catch (e) { return {}; }
   }
+  // 01/12: tài khoản không phải admin được ghi "key giả" (night-ai) để trang thấy AI sẵn sàng; gọi thật đi qua máy chủ.
+  // Muốn biết có KEY RIÊNG thật (gọi thẳng, không tính lượt) thì phải loại key giả này ra.
+  function ownGroqKey() { const k = getGroqConfig().apiKey; return !!k && k !== 'night-ai'; }
   function hasGroqAI() { return !!(getGroqConfig().apiKey || (window.NightPlan && (NightPlan.freeOK() || NightPlan.proxyOK()))); }
   window.hasGroqAI = hasGroqAI;
   function saveGroqConfig(cfg) {
@@ -2870,7 +2873,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     });
   }
   async function transcribeLong(x16, speech, model, prompt) {
-    const direct = !!getGroqConfig().apiKey;
+    const direct = ownGroqKey();
     const dur = x16.length / 16000, plan = chunkPlan(dur, speech || [], 25);
     const res = new Array(plan.length); let next = 0;
     const worker = async () => { while (next < plan.length) { const k = next++, c = plan[k]; const pad = 0.15, f = Math.max(0, Math.round((c[0] - (k ? pad : 0)) * 16000)), t = Math.min(x16.length, Math.round((c[1] + pad) * 16000)); const mp3 = await encodeMp3(x16.subarray(f, t));
@@ -3752,7 +3755,7 @@ Is it better to read a physical book or an e-book?"></textarea>
   }
   window.openMockTest = function (fc) {
     window.__mkSrc = fc === true ? fcPackages() : null;
-    if (!getGroqConfig().apiKey && window.NightPlan && NightPlan.freeOK()) { NightPlan.openUpgrade('Thi thử full test (15 câu, chấm đủ 4 tiêu chí) dành cho tài khoản ⭐ Pro / 🌟 Astra.', 'pro'); return; }
+    if (!ownGroqKey() && window.NightPlan && NightPlan.freeOK()) { NightPlan.openUpgrade('Thi thử full test (15 câu, chấm đủ 4 tiêu chí) dành cho tài khoản ⭐ Pro / 🌟 Astra.', 'pro'); return; }
     if (!hasGroqAI()) { alert('Cần có AI chấm trước khi thi thử (biểu tượng ⚙️ góc trên).'); return; }
     const qs = buildMockQuestions();
     if (!qs) { alert('Chưa đủ bộ câu hỏi Part 1 và Part 2 + 3 để tạo đề thi thử.'); return; }
@@ -5157,11 +5160,15 @@ Is it better to read a physical book or an e-book?"></textarea>
       spinnerMsg.textContent = 'Đang nghe và phân tích bài nói...';
       const tA = performance.now();
       // Tài khoản miễn phí: lần gọi đầu tiên trừ 1 lượt/ngày (máy chủ mở vé cho các lần gọi còn lại của lần chấm này)
-      const isFree = !getGroqConfig().apiKey && window.NightPlan && NightPlan.freeOK();
-      if (isFree) window.__aiChargeNext = true;
+      // 01/12: trước dùng getGroqConfig().apiKey -> tài khoản miễn phí có "key giả" nên bị coi là KHÔNG miễn phí: không
+      // đánh dấu lần gọi trừ lượt, các lần gọi chạy song song cùng tự trừ lượt -> 1 lần chấm ăn 2 lượt, lần sau báo hết lượt.
+      const isFree = !ownGroqKey() && window.NightPlan && NightPlan.freeOK();
+      const cache0 = __asrCache.get(recBlob);
+      if (isFree && !(cache0 && cache0.asr)) window.__aiChargeNext = true;
       // Chấm lại CÙNG 1 file ghi âm (lỗi AI bận ở bước sau) -> dùng lại kết quả nghe & phát âm đã có, không gọi AI lại từ đầu
       const cache = __asrCache.get(recBlob) || {}; __asrCache.set(recBlob, cache);
-      if (cache.asr && isFree) window.__aiChargeNext = true;
+      // Chấm lại cùng bài (lỗi AI bận ở bước sau): KHÔNG trừ thêm lượt, dùng tiếp "vé" của lần chấm trước
+      // (máy chủ hết vé mà còn lượt thì tự trừ 1 lượt).
       const decP = decodeRecording(recBlob).then(p => ({ pcm: p, audio: SPCore.analyzePcm(p.samples, p.rate) })).catch(e => ({ err: e }));
       const asrP = cache.asr ? Promise.resolve(cache.asr) : (async () => {
         let r = null;

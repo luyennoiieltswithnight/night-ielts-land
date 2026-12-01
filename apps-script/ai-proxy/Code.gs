@@ -289,7 +289,7 @@ function doPost(e) {
       delete payload.stream;
       resp = chat_(payload, skill);
     }
-    daily_(true);
+    if (!paid) daily_(true);   // 01/12: chỉ đếm lần gọi của tài khoản miễn phí (trước đếm cả Học sinh / Pro -> tối User bị báo "hết lượt hôm nay" oan)
     if (!paid && req.charge && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); }   // lỗi ngay bước đầu -> trả lại lượt
     return out_({ status: resp.getResponseCode(), body: resp.getContentText(), quota: !paid && req.charge ? (skill === 'writing' ? writingQuota_(user.uid) : dailyQuota_(user.uid)) : null });
   } catch (err) {
