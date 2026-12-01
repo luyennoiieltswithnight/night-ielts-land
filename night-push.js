@@ -9,7 +9,7 @@
  */
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { getFirestore, doc, setDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getFirestore, doc, setDoc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js";
 
 // Firebase Console → Project settings → Cloud Messaging → Web Push certificates → "Key pair"
@@ -75,7 +75,10 @@ async function registerAndSave(uid, messaging, db) {
   const token = await getToken(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
   if (!token) return false;
   if (lsGet(TOKEN_KEY) !== uid + ':' + token) {
-    await setDoc(doc(db, 'users', uid), { fcmTokens: arrayUnion(token), pushUpdatedAt: Date.now() }, { merge: true });
+    // 01/12: chỉ CẬP NHẬT hồ sơ đã có. Trước đây setDoc+merge tạo hồ sơ thiếu "role" cho tài khoản mới -> web hiểu nhầm
+    // là Học sinh (mở hết quyền, mất nút Nâng cấp). Hồ sơ chưa có thì để trang chủ tạo (role User), lần sau đăng ký lại.
+    try { await updateDoc(doc(db, 'users', uid), { fcmTokens: arrayUnion(token), pushUpdatedAt: Date.now() }); }
+    catch (e) { if (e && e.code === 'not-found') return false; throw e; }
     lsSet(TOKEN_KEY, uid + ':' + token);
   }
   return true;
