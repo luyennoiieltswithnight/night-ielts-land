@@ -1,7 +1,8 @@
 """Night IELTS - máy chấm phát âm từng âm (phoneme).
 POST /score  (multipart): audio = file ghi âm (webm/m4a/wav...), text = lời học sinh nói (bản AI nghe ra)
 Trả về: điểm tổng + từng chữ + từng âm (đúng / gần đúng / sai thành âm khác / thiếu) + âm thừa.
-Mô hình nhận dạng âm: facebook/wav2vec2-lv-60-espeak-cv-ft ; phiên âm chuẩn: espeak-ng (en-us)."""
+Mô hình nhận dạng âm: facebook/wav2vec2-lv-60-espeak-cv-ft ; phiên âm chuẩn: espeak-ng giọng Mỹ (en-us) VÀ giọng Anh (en-gb):
+mỗi chữ chấm theo giọng nào học sinh nói gần hơn (01/12), nên đọc kiểu Anh (car /kɑː/, hot /hɒt/, go /ɡəʊ/) không bị trừ."""
 import os, re, subprocess, tempfile, time, threading
 from functools import lru_cache
 
@@ -27,6 +28,7 @@ app.add_middleware(
 _proc = _model = None
 _lock = threading.Lock()
 _espeak = EspeakBackend("en-us", with_stress=False, language_switch="remove-flags")
+_espeak_gb = EspeakBackend("en-gb", with_stress=False, language_switch="remove-flags")
 SEP = Separator(phone=" ", word="|")
 
 
@@ -48,8 +50,8 @@ def _warm():
 
 # ---------- phiên âm chuẩn ----------
 @lru_cache(maxsize=20000)
-def ref_phones(word):
-    out = _espeak.phonemize([word], separator=SEP, strip=True)[0]
+def ref_phones(word, gb=False):
+    out = (_espeak_gb if gb else _espeak).phonemize([word], separator=SEP, strip=True)[0]
     return tuple(p for p in out.replace("|", " ").split() if p)
 
 
@@ -60,8 +62,8 @@ def norm(p):
 
 
 REDUCED = {"ə", "ʌ", "ɪ", "ɜ", "ʊ", "ɛ"}
-VOWELS = REDUCED | {"i", "u", "æ", "ɑ", "ɔ", "a", "aɪ", "aʊ", "eɪ", "oʊ", "ɔɪ", "ɪɹ", "ɛɹ", "ʊɹ", "ɑɹ", "ɔɹ"}
-NEAR = [{"i", "ɪ"}, {"u", "ʊ"}, {"ɑ", "ɔ", "a"}, {"æ", "ɛ"}, {"t", "d"}, {"iə", "i", "ɪɹ", "ɪ"}, {"eə", "ɛɹ", "ɛ"}, {"ʊə", "ʊɹ", "ʊ"}, {"eɪ", "ɛ"}, {"oʊ", "ɔ"}, {"ɔɹ", "ɔ"}, {"ɑɹ", "ɑ"}, {"ɛɹ", "ɛ"}, {"ɪɹ", "ɪ"}, {"ʊɹ", "ʊ"}]
+VOWELS = REDUCED | {"i", "u", "æ", "ɑ", "ɔ", "a", "aɪ", "aʊ", "eɪ", "oʊ", "ɔɪ", "ɪɹ", "ɛɹ", "ʊɹ", "ɑɹ", "ɔɹ", "ɒ", "əʊ", "iə", "eə", "ʊə"}
+NEAR = [{"əʊ", "oʊ"}, {"ɒ", "ɑ", "ɔ"}, {"a", "æ"}, {"i", "ɪ"}, {"u", "ʊ"}, {"ɑ", "ɔ", "a"}, {"æ", "ɛ"}, {"t", "d"}, {"iə", "i", "ɪɹ", "ɪ"}, {"eə", "ɛɹ", "ɛ"}, {"ʊə", "ʊɹ", "ʊ"}, {"eɪ", "ɛ"}, {"oʊ", "ɔ"}, {"ɔɹ", "ɔ"}, {"ɑɹ", "ɑ"}, {"ɛɹ", "ɛ"}, {"ɪɹ", "ɪ"}, {"ʊɹ", "ʊ"}]
 FUNCTION = set("a an the to of and in on at is are was were be it its for that this with as by or but from i you he she we they my your our his her their me him us them do does did have has had not no so if than then there will can would could should".split())
 
 
@@ -76,7 +78,7 @@ def sub_cost(a, b, fn=False):
     return 1.0
 
 
-def align(ref, hyp, fnmask):
+def align(ref, hyp, fnmask, want_cost=False):
     """Levenshtein có trọng số: ref = âm chuẩn, hyp = âm nghe được. Trả về danh sách (i_ref|None, j_hyp|None)."""
     n, m = len(ref), len(hyp)
     D = np.zeros((n + 1, m + 1), dtype=np.float32)
@@ -107,7 +109,58 @@ def align(ref, hyp, fnmask):
             path.append((i - 1, None)); i -= 1
         else:
             path.append((None, j - 1)); j -= 1
-    return path[::-1]
+    return (path[::-1], float(D[n, m])) if want_cost else path[::-1]
+
+
+def pick_accent(words, hyp):
+    """Chấm mỗi chữ theo giọng Mỹ HOẶC giọng Anh, lấy giọng học sinh nói gần hơn.
+    B1: so cả câu theo giọng Mỹ -> biết mỗi chữ ứng với đoạn âm nghe được nào.
+    B2: chữ nào giọng Anh viết khác giọng Mỹ thì so riêng đoạn âm đó với cả 2 cách, cách nào khớp hơn thì dùng.
+    Trả về (ref, owner, fn, disp, path, acc) cho cả câu."""
+    var = []
+    for w in words:
+        us, gb = ref_phones(w.lower()), ref_phones(w.lower(), True)
+        var.append((us, gb if [norm(p) for p in gb] != [norm(p) for p in us] else None))
+    fnw = [w.lower() in FUNCTION for w in words]
+    ref, owner, fn = [], [], []
+    for wi, (us, _) in enumerate(var):
+        for p in us:
+            ref.append(norm(p)); owner.append(wi); fn.append(fnw[wi])
+    path = align(ref, hyp, fn)
+    # cắt đường so thành từng đoạn theo chữ (âm thừa nằm sau âm cuối của chữ nào thì thuộc chữ đó)
+    pre, seg, cur = [], [[] for _ in words], None
+    for i, j in path:
+        if i is not None:
+            cur = owner[i]
+        (seg[cur] if cur is not None else pre).append((i, j))
+    base = [0] * len(words)
+    k = 0
+    for wi, (us, _) in enumerate(var):
+        base[wi] = k; k += len(us)
+    chosen, acc, newseg = [], [], []
+    for wi, (us, gb) in enumerate(var):
+        local = [((i - base[wi]) if i is not None else None, j) for i, j in seg[wi]]
+        js = [j for _, j in seg[wi] if j is not None]
+        use, a = us, ("us" if gb is not None else "same")   # same = 2 giọng đọc như nhau
+        if gb is not None and js:
+            j0, j1 = min(js), max(js) + 1
+            span = hyp[j0:j1]
+            r_us, r_gb = [norm(p) for p in us], [norm(p) for p in gb]
+            p_us, c_us = align(r_us, span, [fnw[wi]] * len(r_us), True)
+            p_gb, c_gb = align(r_gb, span, [fnw[wi]] * len(r_gb), True)
+            if c_gb < c_us - 1e-6:
+                use, a = gb, "gb"
+                local = [(i, (j + j0) if j is not None else None) for i, j in p_gb]
+            elif c_gb == c_us:
+                a = "both"
+        chosen.append(use); acc.append(a); newseg.append(local)
+    ref, owner, fn, disp, path, k = [], [], [], [], list(pre), 0
+    for wi, ph in enumerate(chosen):
+        for p in ph:
+            ref.append(norm(p)); owner.append(wi); fn.append(fnw[wi]); disp.append(p)
+        path += [((i + k) if i is not None else None, j) for i, j in newseg[wi]]
+        k += len(ph)
+    return ref, owner, fn, disp, path, acc
 
 
 def decode_audio(raw):
@@ -180,15 +233,9 @@ async def score(audio: UploadFile = File(...), text: str = Form(...)):
     heard, htimes = h2, tm2
     hyp = [norm(p) for p in heard]
 
-    ref, owner, fn, disp = [], [], [], []
-    for wi, w in enumerate(words):
-        ph = ref_phones(w.lower())
-        isfn = w.lower() in FUNCTION
-        for p in ph:
-            ref.append(norm(p)); owner.append(wi); fn.append(isfn); disp.append(p)
-    path = align(ref, hyp, fn)
+    ref, owner, fn, disp, path, acc = pick_accent(words, hyp)
 
-    W = [{"w": w, "ph": [], "extra": []} for w in words]
+    W = [{"w": w, "ph": [], "extra": [], "acc": acc[wi]} for wi, w in enumerate(words)]
     stat, gotl = [None] * len(ref), [""] * len(ref)
     extra_after = {}
     last_i = -1
@@ -252,5 +299,6 @@ async def score(audio: UploadFile = File(...), text: str = Form(...)):
             x["s"], x["e"] = round(x["s"], 2), round(x["e"], 2)
         wt = 0 if x["skip"] else 0.4 if x["fn"] else 1.0
         tot_w += wt * n; tot_s += wt * n * x["score"]
-    return {"ok": True, "score": round(tot_s / tot_w) if tot_w else 0, "skipped": sum(1 for x in W if x["skip"]), "words": W, "heard": " ".join(heard),
+    n_gb, n_us = acc.count("gb"), acc.count("us")
+    return {"ok": True, "accent": "gb" if n_gb > n_us else "us" if n_us > n_gb else "mix", "score": round(tot_s / tot_w) if tot_w else 0, "skipped": sum(1 for x in W if x["skip"]), "words": W, "heard": " ".join(heard),
             "sec": round(len(wav) / 16000, 1), "ms": int((time.time() - t0) * 1000), "ms_model": int((t2 - t1) * 1000)}

@@ -57,9 +57,15 @@
     'oɹ': ['/ɔr/', '"o" rồi cong lưỡi /r/.', 'more, four, important']
   };
   TIP['iə'] = ['/ɪə/', 'Trượt từ "i" sang "ơ" (giọng Mỹ: "i" rồi cong lưỡi /r/).', 'really, here, idea'];
+  // giọng Anh (01/12: máy chấm nhận cả giọng Anh lẫn giọng Mỹ)
+  TIP['ɒ'] = ['/ɒ/ (giọng Anh)', '"o" ngắn, tròn môi, mở miệng rộng, đọc dứt khoát.', 'hot, got, stop'];
+  TIP['əʊ'] = ['/əʊ/ (giọng Anh)', 'Trượt từ "ơ" sang "u": "âu", môi tròn dần.', 'go, home, know'];
+  TIP['eə'] = ['/eə/ (giọng Anh)', 'Trượt từ "e" sang "ơ", không cong lưỡi.', 'where, care, there'];
+  TIP['ʊə'] = ['/ʊə/ (giọng Anh)', 'Trượt từ "u" sang "ơ".', 'sure, tour, pure'];
+  TIP['a'] = ['/æ/ (giọng Anh)', 'Mở miệng rộng, "a" ngắn và sáng.', 'dance, cat, bad'];
   var key = function (p) { return String(p || '').replace(/[ˈˌːʲ]/g, ''); };
   var tipOf = function (p) { return TIP[key(p)] || ['/' + key(p) + '/', 'Nghe phát âm chuẩn rồi đọc lại chậm, phóng đại khẩu hình.', '']; };
-  var VOW = /^(i|ɪ|ɛ|e|æ|ʌ|ə|ɐ|ɑ|ɔ|o|ʊ|u|ɜ|ɚ|ɝ|ᵻ|a|eɪ|aɪ|ɔɪ|aʊ|oʊ|iə|ɪɹ|ɛɹ|ʊɹ|ɑɹ|ɔɹ|oɹ)$/;
+  var VOW = /^(i|ɪ|ɛ|e|æ|ʌ|ə|ɐ|ɑ|ɔ|o|ʊ|u|ɜ|ɚ|ɝ|ᵻ|a|eɪ|aɪ|ɔɪ|aʊ|oʊ|iə|ɪɹ|ɛɹ|ʊɹ|ɑɹ|ɔɹ|oɹ|ɒ|əʊ|eə|ʊə)$/;
   var colorOf = function (v) { return v >= 85 ? '#16A34A' : v >= 60 ? '#F59E0B' : '#DC2626'; };
 
   function css() {
@@ -143,10 +149,10 @@
       .then(function (j) { if (j.error) throw new Error(j.error); return j; });
   }
   function compact(j) {
-    return { v: 1, score: j.score, at: Date.now(), words: j.words.map(function (w) { return { w: w.w, score: w.score, fn: !!w.fn, k: w.skip ? 1 : 0, s: w.s != null ? w.s : null, e: w.e != null ? w.e : null, ph: w.ph.map(function (p) { return p.p + '|' + p.st + '|' + (p.got || ''); }).join(' '), x: (w.extra || []).join(' ') }; }) };   // Firestore không nhận mảng lồng nhau -> lưu dạng chuỗi
+    return { v: 1, score: j.score, at: Date.now(), words: j.words.map(function (w) { return { w: w.w, score: w.score, fn: !!w.fn, k: w.skip ? 1 : 0, a: w.acc === 'gb' ? 'gb' : '', s: w.s != null ? w.s : null, e: w.e != null ? w.e : null, ph: w.ph.map(function (p) { return p.p + '|' + p.st + '|' + (p.got || ''); }).join(' '), x: (w.extra || []).join(' ') }; }) };   // Firestore không nhận mảng lồng nhau -> lưu dạng chuỗi
   }
   function expand(c) {
-    return { score: c.score, words: c.words.map(function (w) { return { w: w.w, score: w.score, fn: w.fn, skip: !!w.k, s: w.s, e: w.e, ph: (typeof w.ph === 'string' ? w.ph.split(' ').filter(Boolean).map(function (t) { return t.split('|'); }) : w.ph).map(function (a) { return { p: a[0], st: a[1], got: a[2] || '' }; }), extra: typeof w.x === 'string' ? w.x.split(' ').filter(Boolean) : (w.x || []) }; }) };
+    return { score: c.score, words: c.words.map(function (w) { return { w: w.w, score: w.score, fn: w.fn, skip: !!w.k, acc: w.a || w.acc || '', s: w.s, e: w.e, ph: (typeof w.ph === 'string' ? w.ph.split(' ').filter(Boolean).map(function (t) { return t.split('|'); }) : w.ph).map(function (a) { return { p: a[0], st: a[1], got: a[2] || '' }; }), extra: typeof w.x === 'string' ? w.x.split(' ').filter(Boolean) : (w.x || []) }; }) };
   }
   function run(o) {
     var id = o.id || 'cur';
@@ -190,13 +196,13 @@
       return new Promise(function (r) { src.onended = r; });
     });
   }
-  function say(t, rate) {
+  function say(t, rate, gb) {
     stop();
     return new Promise(function (res) {
       try {
-        var u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.rate = rate;
-        var v = speechSynthesis.getVoices().filter(function (x) { return /en[-_]US/i.test(x.lang); });
-        var best = v.filter(function (x) { return /Samantha|Google US|Aria|Jenny|Natural/i.test(x.name); })[0] || v[0]; if (best) u.voice = best;
+        var u = new SpeechSynthesisUtterance(t); u.lang = gb ? 'en-GB' : 'en-US'; u.rate = rate;
+        var v = speechSynthesis.getVoices().filter(function (x) { return (gb ? /en[-_]GB/i : /en[-_]US/i).test(x.lang); });
+        var best = v.filter(function (x) { return (gb ? /Daniel|Google UK|Sonia|Libby|Ryan|Natural/i : /Samantha|Google US|Aria|Jenny|Natural/i).test(x.name); })[0] || v[0]; if (best) u.voice = best;
         u.onend = u.onerror = function () { res(); }; speechSynthesis.speak(u);
       } catch (e) { res(); }
     });
@@ -283,7 +289,7 @@
           if (w.skip) return '<button class="npd-w skip" data-i="' + i + '"><div class="t">' + esc(w.w) + ' <small>?</small></div><div class="npd-ph"><span class="npd-sk">không nghe thấy</span></div></button>';
           return '<button class="npd-w' + (w.fn ? ' fn' : '') + '" data-i="' + i + '" style="--c:' + colorOf(w.score) + '"><div class="t">' + esc(w.w) + ' <small>' + w.score + '</small></div><div class="npd-ph">' + phChips(w.ph, w.extra, false) + '</div></button>';
         }).join('') + '</div>' +
-        '<p class="npd-note">Chữ mờ là từ phụ (a, the, to…) nên đọc lướt, chấm nhẹ tay hơn. Chấm theo giọng Mỹ, có thể lệch ở chỗ máy nghe chưa rõ.</p>' +
+        '<p class="npd-note">Chữ mờ là từ phụ (a, the, to…) nên đọc lướt, chấm nhẹ tay hơn. Chấm theo cả giọng Mỹ và giọng Anh: chữ nào bạn đọc kiểu Anh thì chấm theo giọng Anh. Có thể lệch ở chỗ máy nghe chưa rõ.</p>' +
         '</div><div class="npd-side" id="npdDet"></div></div>';
       var pick = function (i) {
         var w = R.words[i]; if (!w) return;
@@ -292,7 +298,7 @@
         var hasT = w.s != null && isFinite(w.s) && w.e > w.s, fx = fixList(w);
         if (w.skip) fx = '<div class="npd-fix nat"><b class="h">Máy không nghe thấy chữ này</b><div class="how">Trong bài ghi âm không có tiếng nào khớp với chữ này. Có thể máy chuyển giọng nói thành chữ đã ghi nhầm (thêm vào chữ bạn không nói), hoặc bạn đọc bỏ sót. Chữ này không tính vào điểm phát âm.</div></div>';
         var det = body.querySelector('#npdDet');
-        det.innerHTML = '<div class="npd-card"><p class="npd-sec">Chữ đang xem · <span style="color:' + colorOf(w.score) + '">' + w.score + '% âm đúng</span></p><h4>' + esc(w.w) + ' <span>/' + esc(w.ph.map(function (p) { return key(p.p); }).join('')) + '/</span></h4>' +
+        det.innerHTML = '<div class="npd-card"><p class="npd-sec">Chữ đang xem · <span style="color:' + colorOf(w.score) + '">' + w.score + '% âm đúng</span></p><h4>' + esc(w.w) + ' <span>/' + esc(w.ph.map(function (p) { return key(p.p); }).join('')) + '/</span>' + (w.acc === 'gb' ? ' <small style="font-size:11px;font-weight:800;background:#E0F2FE;color:#075985;border-radius:999px;padding:2px 8px;vertical-align:middle">chấm theo giọng Anh</small>' : '') + '</h4>' +
           '<div class="npd-big">' + phChips(w.ph, w.extra, true) + '</div>' +
           '<div class="npd-btns"><button class="npd-b" data-a="std">' + IC.spk + 'Nghe chuẩn</button><button class="npd-b" data-a="slow">' + IC.slow + 'Nghe chậm</button>' +
           '<button class="npd-b me" data-a="me"' + (hasT ? '' : ' disabled title="Không tìm được chỗ chữ này trong file ghi âm"') + '>' + IC.mic + 'Giọng bạn</button>' +
@@ -304,7 +310,7 @@
             var a = b.dataset.a; [].forEach.call(det.querySelectorAll('[data-a]'), function (x) { x.classList.remove('on'); }); b.classList.add('on');
             var done = function () { b.classList.remove('on'); };
             var mine = function () { return getBlob().then(function (bl) { return playMine(bl, w.s, w.e); }); };
-            (a === 'std' ? say(w.w, .9) : a === 'slow' ? say(w.w, .5) : a === 'me' ? mine() : say(w.w, .85).then(function () { return new Promise(function (r) { setTimeout(r, 350); }); }).then(mine))
+            (a === 'std' ? say(w.w, .9, w.acc === 'gb') : a === 'slow' ? say(w.w, .5, w.acc === 'gb') : a === 'me' ? mine() : say(w.w, .85, w.acc === 'gb').then(function () { return new Promise(function (r) { setTimeout(r, 350); }); }).then(mine))
               .then(done, function () { done(); if (a === 'me' || a === 'cmp') { b.disabled = true; b.title = 'Không phát được file ghi âm trên máy này'; } });
           };
         });
