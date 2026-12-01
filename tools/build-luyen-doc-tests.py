@@ -158,7 +158,7 @@ def convert(d):
 
 
 GATE = r'''
-<script src="../../night-plan.js?v=20261201b"></script>
+<script src="../../night-plan.js?v=20261201c"></script>
 <script>
 /* ===== Luyện Reading (Night IELTS Inspired): phân quyền + nối với trang danh sách =====
    Passage 1 mọi đề: miễn phí. Passage 2, 3 và chế độ Thi Thật (full 3 passage): Astra, học sinh, giáo viên. */
