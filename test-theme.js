@@ -621,7 +621,7 @@
 (function () {
   if (!/\/(reading|listening)\//.test(location.pathname) || window.__nvPen) return;
   window.__nvPen = true;
-  var src; try { src = new URL('night-board.js?v=20261202b', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js').href; } catch (e) { src = '/night-board.js?v=20261202b'; }
+  var src; try { src = new URL('night-board.js?v=20261202c', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js').href; } catch (e) { src = '/night-board.js?v=20261202c'; }
   var sc = document.createElement('script'); sc.src = src;
   sc.onload = function () { if (window.NightBoard) window.NightBoard.setup({}); };
   (document.head || document.documentElement).appendChild(sc);

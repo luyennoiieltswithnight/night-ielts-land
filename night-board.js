@@ -11,7 +11,7 @@
   var ICON_UNDO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
   var COLORS = ['#FFE14D', '#4DE8FF', '#FF5CC8', '#7CFF6B', '#FFFFFF'], COLOR = COLORS[0];
   try { if (COLORS.indexOf(localStorage.getItem('nvBoardColor')) >= 0) COLOR = localStorage.getItem('nvBoardColor'); } catch (e) {}
-  function mkCss() { return '#nv-board{position:fixed;inset:0;z-index:' + C.z + ';touch-action:none;cursor:crosshair;background:rgba(15,15,30,.04)}' +
+  function mkCss() { return '#nv-board{position:fixed;inset:0;z-index:' + C.z + ';touch-action:pinch-zoom;cursor:crosshair;background:rgba(15,15,30,.04)}' +
     '#nv-board canvas{position:absolute;inset:0;width:100%;height:100%}' +
     '#nv-pen-boot{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:' + (C.z + 1) + ';width:52px;height:52px;border-radius:999px;border:0;background:#fff;color:#6C70DC;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 28px -8px rgba(36,36,42,.45);touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '#nv-pen-boot.on{background:#24242A;color:#fff;box-shadow:0 0 0 3px rgba(108,112,220,.55),0 10px 28px -8px rgba(36,36,42,.6)}' +
@@ -70,12 +70,13 @@
     c.save(); outline(c, st.pts, w * 2.6); c.fillStyle = st.c; c.globalAlpha = 0.85; c.shadowColor = st.c; c.shadowBlur = w * 5 * st.k; c.fill(); c.restore();
     c.save(); outline(c, st.pts, w); c.fillStyle = 'rgba(255,255,255,.95)'; c.shadowColor = st.c; c.shadowBlur = w * 1.6 * st.k; c.fill(); c.restore();
   }
-  function clear(c, el) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, el.width, el.height); c.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  var ox = 0, oy = 0;   // trang đã cuộn bao nhiêu (nét lưu theo toạ độ trang)
+  function clear(c, el) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, el.width, el.height); ox = window.scrollX || 0; oy = window.scrollY || 0; c.setTransform(dpr, 0, 0, dpr, -ox * dpr, -oy * dpr); }
   function redraw() { clear(ctx, cv); strokes.forEach(function (s) { if (s !== cur) paintStroke(ctx, s); }); }
   function live() { raf = 0; if (!lctx) return; clear(lctx, lv); if (cur) paintStroke(lctx, cur); }   // nét đang vẽ: vẽ lại cả nét mỗi khung hình -> liền, mượt
   /* Toạ độ: đo đúng khung bảng vẽ trên màn hình rồi quy đổi -> đang zoom (chụm 2 ngón) vẫn vẽ đúng chỗ ngón tay.
      (Trước: lấy kích cỡ cửa sổ, mà iPad đang zoom thì cửa sổ báo cỡ phần đang nhìn -> nét lệch.) */
-  function pt(e) { var r = board.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / (r.width || 1), y: (e.clientY - r.top) * H / (r.height || 1) }; }
+  function pt(e) { var r = board.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / (r.width || 1) + (window.scrollX || 0), y: (e.clientY - r.top) * H / (r.height || 1) + (window.scrollY || 0) }; }
   function zoomK() { var r = board.getBoundingClientRect(); return (r.width / (W || 1)) * ((window.visualViewport && window.visualViewport.scale) || 1); }
   function size() {
     if (!cv) return;
@@ -93,9 +94,14 @@
     ctx = cv.getContext('2d');
     try { lctx = lv.getContext('2d', { desynchronized: true }); } catch (e) { lctx = lv.getContext('2d'); }
     strokes = []; cur = null; size();
-    var pid = null;
+    var pid = null, downs = {};
     board.addEventListener('pointerdown', function (e) {
-      if (pid !== null) return;   // chỉ 1 ngón vẽ; ngón thứ 2 (tì tay) bỏ qua
+      downs[e.pointerId] = 1;
+      if (pid !== null) {   // ngón thứ 2 chạm: đang chụm 2 ngón để zoom -> bỏ nét vừa bắt đầu (nếu còn ngắn)
+        if (e.pointerType === 'touch' && cur && cur.pts.length < 25) { strokes.pop(); cur = null; pid = null; raw = sm = null; live(); }
+        return;
+      }
+      if (Object.keys(downs).length > 1) return;
       pid = e.pointerId; try { board.setPointerCapture(pid); } catch (er) {}
       e.preventDefault();
       var k = zoomK(), q = pt(e);
@@ -117,6 +123,7 @@
       if (!raf) raf = requestAnimationFrame(live);
     });
     var up = function (e) {
+      delete downs[e.pointerId];
       if (e.pointerId !== pid) return; pid = null; var st = cur; cur = null;
       if (st && raw && sm) {   // nét đuổi kịp chỗ nhấc tay, thon dần ở cuối
         var l = st.pts[st.pts.length - 1], d = Math.hypot(raw.x - l.x, raw.y - l.y), steps = Math.min(8, Math.ceil(d / 3));
@@ -126,11 +133,21 @@
       if (st) paintStroke(ctx, st); live();
     };
     board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
-    ['touchstart', 'touchmove', 'gesturestart', 'gesturechange'].forEach(function (t) { board.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
+    // 1 ngón: chặn cuộn / chọn chữ của trình duyệt; 2 ngón: để trình duyệt zoom
+    ['touchstart', 'touchmove'].forEach(function (t) { board.addEventListener(t, function (e) { if (e.touches && e.touches.length < 2) e.preventDefault(); }, { passive: false }); });
     document.documentElement.classList.add('nv-board-on');
     try { window.dispatchEvent(new CustomEvent('nightboard', { detail: { on: true } })); } catch (e) {}
     btn.classList.add('on'); btn.innerHTML = ICON_X; btn.setAttribute('aria-label', 'Tắt bảng vẽ, xoá nét');
     bar.classList.add('on');
+    anchorBar();
+  }
+  /* khoá học: thanh màu nằm ngay bên phải nút bút, thẳng hàng với nút (đo vị trí nút thật) */
+  function anchorBar() {
+    var a = C.anchor && document.querySelector(C.anchor); if (!a || (window.visualViewport && Math.abs((window.visualViewport.scale || 1) - 1) > 0.01)) return;
+    var r = a.getBoundingClientRect(), bh = bar.offsetHeight || 44;
+    if (!r.width) return;
+    C.barLeft = Math.round(r.right + 10); C.barBottom = Math.round(window.innerHeight - r.bottom + (r.height - bh) / 2);
+    bar.style.left = C.barLeft + 'px'; bar.style.bottom = C.barBottom + 'px';
   }
   function close() {
     if (!on) return; on = false;
@@ -166,13 +183,16 @@
     bar.setAttribute('data-nv-nopin', '1');
     document.body.appendChild(bar); if (C.button) document.body.appendChild(btn);
     window.addEventListener('resize', function () { if (on) size(); });
+    // zoom xong -> vẽ lại nét cho nét (độ phân giải theo mức zoom mới); trang cuộn -> vẽ lại đúng chỗ
+    var zt = 0; if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { if (!on) return; clearTimeout(zt); zt = setTimeout(size, 200); });
+    window.addEventListener('scroll', function () { if (on) { redraw(); live(); } }, { passive: true });
     /* đang zoom trang: nút vẫn ở góc trái dưới phần đang nhìn, đúng cỡ */
     var vv = window.visualViewport;
     if (vv) {
       var place = function () {
         var sc = vv.scale || 1;
         [btn, bar].forEach(function (el, k) {
-          if (Math.abs(sc - 1) < 0.01) { el.style.transform = ''; el.style.top = ''; el.style.bottom = ''; el.style.left = ''; return; }
+          if (Math.abs(sc - 1) < 0.01) { el.style.transform = ''; el.style.top = ''; el.style.bottom = ''; el.style.left = ''; if (k) anchorBar(); return; }
           el.style.bottom = 'auto'; el.style.top = '0px'; el.style.left = '0px'; el.style.transformOrigin = '0 0';
           el.style.transform = 'translate(' + (vv.offsetLeft + (k ? C.barLeft : 16) / sc) + 'px,' + (vv.offsetTop + vv.height - (k ? C.barBottom + 44 : 68) / sc) + 'px) scale(' + (1 / sc) + ')';
         });
