@@ -4642,10 +4642,14 @@
             E("button", { onClick: onClose, className: "rounded-full bg-panel px-5 py-3 text-sm font-bold text-slate-600" }, "Đóng")))));
   }
   function TeachBar({ t, set, present, onPresent, onClearAll, hasMarks }) {
+    const tbRef = useRef(null);
+    useEffect(() => nvPinPin(tbRef.current), []);
     const btn = (active, onClick, icon, label, key, extra = "") => h("button", { onClick, title: `${label} (phím ${key})`,
       className: `flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-sm font-semibold transition ${active ? "bg-primary text-white shadow-premium" : "bg-white text-slate-700 hover:bg-primary-light"} ${extra}` },
       h("span", { className: "w-5 text-center" }, icon), h("span", { className: "flex-1" }, label), h("kbd", { className: `rounded px-1.5 text-[10px] font-bold ${active ? "bg-white/20" : "bg-slate-100 text-slate-400"}` }, key));
-    return h("div", { className: "fixed z-[57] flex flex-col items-start gap-2", style: { left: "max(12px, env(safe-area-inset-left, 0px))", bottom: "calc(16px + env(safe-area-inset-bottom, 0px))" } },
+    /* 02/12: zoom trang (chụm 2 ngón) -> cụm nút (🎓, bút) vẫn ở đúng góc trái dưới phần đang nhìn, đúng cỡ, không bị khuất
+       (đặt theo vùng đang nhìn giống trang đề Reading/Listening, không dùng cách ghim chung) */
+    return h("div", { ref: tbRef, "data-nv-nopin": "1", className: "fixed z-[57] flex flex-col items-start gap-2", style: { left: "max(12px, env(safe-area-inset-left, 0px))", bottom: "calc(16px + env(safe-area-inset-bottom, 0px))" } },
       t.open && h("div", { className: "w-60 space-y-1.5 rounded-3xl border border-slate-200 bg-slate-50/95 p-2.5 shadow-floating backdrop-blur" },
         h("p", { className: "px-2 pt-1 text-[10px] font-bold uppercase tracking-widest text-slate-400" }, "Công cụ giảng dạy"),
         btn(t.draw, () => set({ draw: !t.draw }), "✏️", "Bút vẽ", "D"),
