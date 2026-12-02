@@ -4693,7 +4693,8 @@
     return () => { vv.removeEventListener("resize", place); vv.removeEventListener("scroll", place); window.removeEventListener("scroll", place); mo.disconnect(); };
   }
   function PenKit() {
-    const [t, setT] = useState({ draw: false, finger: false, tool: "pen", color: "red", cmd: null });
+    // trang đề Reading/Listening (02/12): giáo viên vẽ bằng ngón tay -> mặc định bật "vẽ bằng tay" (màn hình đứng yên khi bút bật)
+    const [t, setT] = useState({ draw: false, finger: !!window.NV_PEN_FINGER, tool: "pen", color: "red", cmd: null });
     const set = (p) => setT((o) => Object.assign({}, o, p));
     useEffect(() => {
       const k = (e) => {
