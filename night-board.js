@@ -11,7 +11,7 @@
   var ICON_UNDO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
   var COLORS = ['#FFE14D', '#4DE8FF', '#FF5CC8', '#7CFF6B', '#FFFFFF'], COLOR = COLORS[0];
   try { if (COLORS.indexOf(localStorage.getItem('nvBoardColor')) >= 0) COLOR = localStorage.getItem('nvBoardColor'); } catch (e) {}
-  function mkCss() { return '#nv-board{position:fixed;inset:0;z-index:' + C.z + ';touch-action:pinch-zoom;cursor:crosshair;background:rgba(15,15,30,.04)}' +
+  function mkCss() { return '#nv-board{position:fixed;inset:0;z-index:' + C.z + ';touch-action:none;cursor:crosshair;background:rgba(15,15,30,.04)}' +
     '#nv-board canvas{position:absolute;inset:0;width:100%;height:100%}' +
     '#nv-pen-boot{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:' + (C.z + 1) + ';width:52px;height:52px;border-radius:999px;border:0;background:#fff;color:#6C70DC;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 28px -8px rgba(36,36,42,.45);touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '#nv-pen-boot.on{background:#24242A;color:#fff;box-shadow:0 0 0 3px rgba(108,112,220,.55),0 10px 28px -8px rgba(36,36,42,.6)}' +
@@ -97,11 +97,7 @@
     var pid = null, downs = {};
     board.addEventListener('pointerdown', function (e) {
       downs[e.pointerId] = 1;
-      if (pid !== null) {   // ngón thứ 2 chạm: đang chụm 2 ngón để zoom -> bỏ nét vừa bắt đầu (nếu còn ngắn)
-        if (e.pointerType === 'touch' && cur && cur.pts.length < 25) { strokes.pop(); cur = null; pid = null; raw = sm = null; live(); }
-        return;
-      }
-      if (Object.keys(downs).length > 1) return;
+      if (pid !== null) return;   // chỉ 1 ngón vẽ; ngón thứ 2 (tì tay) bỏ qua
       pid = e.pointerId; try { board.setPointerCapture(pid); } catch (er) {}
       e.preventDefault();
       var k = zoomK(), q = pt(e);
@@ -133,8 +129,8 @@
       if (st) paintStroke(ctx, st); live();
     };
     board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
-    // 1 ngón: chặn cuộn / chọn chữ của trình duyệt; 2 ngón: để trình duyệt zoom
-    ['touchstart', 'touchmove'].forEach(function (t) { board.addEventListener(t, function (e) { if (e.touches && e.touches.length < 2) e.preventDefault(); }, { passive: false }); });
+    // bút bật: màn hình đứng yên hoàn toàn (không cuộn, không zoom) — muốn zoom thì zoom trước rồi mới bật bút
+    ['touchstart', 'touchmove', 'gesturestart', 'gesturechange'].forEach(function (t) { board.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
     document.documentElement.classList.add('nv-board-on');
     try { window.dispatchEvent(new CustomEvent('nightboard', { detail: { on: true } })); } catch (e) {}
     btn.classList.add('on'); btn.innerHTML = ICON_X; btn.setAttribute('aria-label', 'Tắt bảng vẽ, xoá nét');
