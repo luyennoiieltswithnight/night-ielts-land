@@ -4665,7 +4665,8 @@
         /* Nút bút nhanh: iPad không có bàn phím nên bấm 1 lần là bật/tắt bút */
         h("button", { onClick: () => set({ draw: !t.draw }), title: t.draw ? "Tắt bút vẽ (D)" : "Bật bút vẽ (D)", "aria-label": t.draw ? "Tắt bút vẽ" : "Bật bút vẽ", "aria-pressed": t.draw,
           className: `flex h-12 w-12 flex-none items-center justify-center rounded-full text-xl shadow-premium transition ${t.draw ? "bg-rose-500 text-white ring-4 ring-rose-200" : "bg-white text-primary hover:bg-primary-light"}` }, "✏️"),
-        t.draw && h("div", { className: "nv-noscroll flex min-w-0 items-center gap-1.5 overflow-x-auto rounded-full border border-slate-200 bg-white/95 px-2 py-1.5 shadow-floating backdrop-blur" },
+        /* 02/12: bút giờ là bảng vẽ bằng ngón tay (night-board.js, giống trang đề Reading/Listening) có thanh màu + cỡ nét riêng */
+        false && h("div", { className: "nv-noscroll flex min-w-0 items-center gap-1.5 overflow-x-auto rounded-full border border-slate-200 bg-white/95 px-2 py-1.5 shadow-floating backdrop-blur" },
           Object.entries(PEN).map(([k, c]) => h("button", { key: k, onClick: () => set({ tool: "pen", color: k }), "aria-label": "Bút " + k,
             className: `h-8 w-8 flex-none rounded-full ring-offset-2 ${t.tool === "pen" && t.color === k ? "ring-2 ring-slate-500" : ""}`, style: { background: c } })),
           h("button", { onClick: () => set({ tool: "hl" }), title: "Bút dạ quang", className: `h-8 flex-none rounded-full px-2.5 text-sm font-bold ${t.tool === "hl" ? "bg-yellow-300 ring-2 ring-slate-500 ring-offset-2" : "bg-yellow-200"}` }, "🖍"),
@@ -4822,6 +4823,20 @@
     // Công cụ giảng dạy — chỉ giữ trong bộ nhớ, không lưu
     const [t, setT] = useState({ open: false, draw: false, finger: false, tool: "pen", color: "red", cover: false, gen: 0, all: false, timer: false, cmd: null });
     const set = (patch) => setT((o) => ({ ...o, ...patch }));
+    /* 02/12: bút vẽ = bảng vẽ bằng ngón tay giống trang đề Reading/Listening (night-board.js): bật là màn hình đứng yên,
+       nét phát sáng, 5 màu, chỉnh cỡ nét (nhớ lại); tắt là xoá hết nét. */
+    useEffect(() => {
+      const go = () => window.NightBoard && window.NightBoard.setup({ button: false, z: 55, barLeft: 16, barBottom: 84, keys: false });
+      if (window.NightBoard) go();
+      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261202a", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
+      const f = (e) => setT((o) => (o.draw === e.detail.on ? o : { ...o, draw: e.detail.on }));
+      window.addEventListener("nightboard", f);
+      return () => window.removeEventListener("nightboard", f);
+    }, []);
+    useEffect(() => {
+      const B = window.NightBoard; if (!B) { if (t.draw) setTimeout(() => window.NightBoard && window.NightBoard.open(), 400); return; }
+      if (t.draw) B.open(); else B.close();
+    }, [t.draw]);
     const [present, setPresent] = useState(false);
     const [slide, setSlide] = useState(0);
 
@@ -4874,7 +4889,7 @@
       else if ((k === "n" || k === "N") && t.cover) revealNextCover();
       else if (k === "t" || k === "T") set({ timer: !t.timer });
       else if (k === "r" || k === "R") set({ race: !t.race });
-      else if ((k === "z" || k === "Z") && t.draw) set({ cmd: { t: "undo", n: Date.now() } });
+      else if ((k === "z" || k === "Z") && t.draw) { if (window.NightBoard) window.NightBoard.undo(); }
       else if (k === "Escape") { if (t.draw) set({ draw: false }); else if (present) setPresent(false); }
       else if (present && (k === "ArrowRight" || k === "PageDown")) { e.preventDefault(); go(1); }
       else if (present && (k === "ArrowLeft" || k === "PageUp")) { e.preventDefault(); go(-1); }
@@ -4915,7 +4930,7 @@
             h("button", { onClick: () => go(1), disabled: cur === slides.length - 1, "aria-label": "Phần sau", className: "rounded-full bg-primary px-4 py-2 text-lg font-bold text-white disabled:opacity-30" }, "→"),
             h("button", { onClick: fullscreen, title: "Toàn màn hình", className: "hidden rounded-full px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 sm:block" }, "⛶"),
             h("button", { onClick: () => setPresent(false), title: "Thoát trình chiếu (Esc)", className: "rounded-full px-3 py-2 text-sm font-bold text-slate-500 hover:bg-slate-100" }, "✕"))),
-        h(DrawLayer, { on: t.draw, tool: t.tool, color: t.color, pageKey: present ? "slide-" + cur : "page", cmd: t.cmd, finger: t.finger }),
+        h(DrawLayer, { on: false, tool: t.tool, color: t.color, pageKey: present ? "slide-" + cur : "page", cmd: t.cmd, finger: t.finger }),
         t.timer && h(TeachTimer, { onClose: () => set({ timer: false }) }),
         t.race && h(DuckRace, { onClose: () => set({ race: false }) }),
         h(TeachBar, { t, set, present, onPresent: togglePresent, onClearAll: clearAll })));
