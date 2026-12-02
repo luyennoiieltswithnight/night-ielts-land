@@ -3837,6 +3837,50 @@
       if (seen) go(); else alert(`Học buổi ${n - 1} trước rồi mới tải được PDF buổi ${n} nhé 📚`);
     });
   }
+  function nvNeedsPdfFile() {
+    const ua = navigator.userAgent || "";
+    if (/iPhone|iPod|Android.+Mobile/i.test(ua)) return true;
+    return !!(window.navigator.standalone && /iPhone|iPod/i.test(ua));
+  }
+  function nvLoadScript(src) {
+    return new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error("load")); document.head.appendChild(sc); });
+  }
+  async function nvMakePdf(sheet, landscape, lesson, btn) {
+    const label = btn.innerHTML; btn.disabled = true; btn.textContent = "Đang tạo PDF…";
+    try {
+      if (!window.html2pdf) await nvLoadScript("https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js");
+      const imgs = [...sheet.querySelectorAll("img")].filter((im) => !im.complete);
+      await Promise.race([Promise.all(imgs.map((im) => new Promise((r) => { im.onload = im.onerror = r; }))), new Promise((r) => setTimeout(r, 6000))]);
+      const name = String((lesson && (lesson.title || lesson.id)) || "Night IELTS").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) + ".pdf";
+      const blob = await window.html2pdf().set({
+        margin: 0, filename: name,
+        image: { type: "jpeg", quality: 0.92 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: sheet.scrollWidth, scrollX: 0, scrollY: 0 },
+        jsPDF: { unit: "mm", format: "a4", orientation: landscape ? "landscape" : "portrait" },
+        pagebreak: { mode: ["css", "legacy"], avoid: ["img", "tr", "h2", "h3", ".np-avoid"] }
+      }).from(sheet).outputPdf("blob");
+      // iPhone chỉ cho mở bảng Chia sẻ ngay lúc người dùng chạm -> hiện ô "PDF đã xong" để chạm thêm 1 lần
+      const file = new File([blob], name, { type: "application/pdf" }), url = URL.createObjectURL(blob);
+      const old = document.getElementById("np-pdf-ready"); if (old) old.remove();
+      const box = document.createElement("div"); box.id = "np-pdf-ready";
+      box.style.cssText = "position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:10001;background:#111827;color:#fff;border-radius:20px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6);font:700 14px 'Plus Jakarta Sans',system-ui,sans-serif;max-width:calc(100vw - 24px)";
+      const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+      box.innerHTML = '<span>PDF đã xong</span>' +
+        (canShare ? '<button type="button" data-k="share" style="border:0;border-radius:999px;padding:9px 14px;background:#4338ca;color:#fff;font:inherit;cursor:pointer">Lưu / Chia sẻ</button>' : '') +
+        '<a data-k="open" href="' + url + '" target="_blank" download="' + name.replace(/"/g, "") + '" style="border-radius:999px;padding:9px 14px;background:#fff;color:#111827;text-decoration:none">Mở PDF</a>' +
+        '<button type="button" data-k="x" aria-label="Đóng" style="border:0;background:transparent;color:#9CA3AF;font:inherit;font-size:18px;cursor:pointer;padding:0 4px">×</button>';
+      box.addEventListener("click", (e) => {
+        const k = e.target.closest("[data-k]"); if (!k) return;
+        if (k.dataset.k === "x") { box.remove(); return; }
+        if (k.dataset.k === "share") { navigator.share({ files: [file], title: name }).catch(() => {}); }
+      });
+      document.body.appendChild(box);
+      setTimeout(() => URL.revokeObjectURL(url), 10 * 60000);
+    } catch (e) {
+      console.warn("PDF:", e);
+      alert("Chưa tạo được file PDF, bạn kiểm tra mạng rồi bấm lại nhé.");
+    } finally { btn.disabled = false; btn.innerHTML = label; }
+  }
   function openPrintStudio(input, meta = {}) {
     if (!NV_ADMIN && !NV_PRINT_OK) { alert("Chỉ giáo viên mới in / lưu PDF được bài học này."); return; }
     if (document.getElementById("np-root")) return;
@@ -3928,6 +3972,10 @@
       else if (act.dataset.act === "print") {
         sheet.classList.remove("editing");
         const imgs = [...sheet.querySelectorAll("img")].filter((im) => !im.complete);
+        /* 03/12: điện thoại (iPhone / Android) và web cài ra màn hình chính trên iPhone: lệnh In của trình duyệt không chạy
+           -> tạo thẳng file PDF trong máy rồi mở bảng Chia sẻ (Lưu vào Tệp / AirDrop / In) hoặc tải về. Máy tính, iPad giữ như cũ. */
+        if (nvNeedsPdfFile()) { nvMakePdf(sheet, opt.two, lesson, act).finally(() => sheet.classList.add("editing")); return; }
+        if (!imgs.length) { window.print(); sheet.classList.add("editing"); return; }   // ảnh đã tải xong: in ngay lúc bấm (Safari cần)
         Promise.race([Promise.all(imgs.map((im) => new Promise((r) => { im.onload = im.onerror = r; }))), new Promise((r) => setTimeout(r, 4000))])
           .then(() => { window.print(); sheet.classList.add("editing"); });
       }
