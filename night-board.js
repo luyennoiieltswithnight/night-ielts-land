@@ -7,6 +7,7 @@
   var C = { button: true, z: 2147482000, barLeft: 78, barBottom: 20, keys: true };
   var ICON_PEN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z"/><path d="M14 7l3 3"/></svg>';
   var ICON_X = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var ICON_STAB = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#C9CBF5" stroke-width="2.2" stroke-linecap="round"><path d="M3 15c3-6 5-6 7-2s4 4 7-2 4-3 4-3"/></svg>';
   var ICON_UNDO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
   var COLORS = ['#FFE14D', '#4DE8FF', '#FF5CC8', '#7CFF6B', '#FFFFFF'], COLOR = COLORS[0];
   try { if (COLORS.indexOf(localStorage.getItem('nvBoardColor')) >= 0) COLOR = localStorage.getItem('nvBoardColor'); } catch (e) {}
@@ -18,24 +19,56 @@
     '#nv-pen-bar.on{display:flex}#nv-pen-bar button{width:32px;height:32px;border-radius:999px;border:0;cursor:pointer;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '#nv-pen-bar .c.sel{outline:3px solid #fff;outline-offset:2px}#nv-pen-bar .u{background:#3A3A44;color:#fff;display:flex;align-items:center;justify-content:center;margin-left:4px}' +
     '#nv-pen-bar .dot{width:30px;height:30px;display:flex;align-items:center;justify-content:center;flex:none}#nv-pen-bar .dot i{display:block;border-radius:50%}' +
-    '#nv-pen-bar input[type=range]{width:130px;height:30px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;touch-action:none}' +
+    '#nv-pen-bar .lb{display:flex;align-items:center;flex:none;margin-left:2px}#nv-pen-bar input.st[type=range]{width:90px}#nv-pen-bar input[type=range]{width:130px;height:30px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;touch-action:none}' +
     '#nv-pen-bar input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:#4A4A57}#nv-pen-bar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#FFE14D;margin-top:-9px;box-shadow:0 0 8px #FFE14D}' +
     'html.nv-board-on,html.nv-board-on body{overscroll-behavior:none}'; }
   var on = false, board = null, cv = null, ctx = null, lv = null, lctx = null, raf = 0, dpr = 1, W = 0, H = 0, strokes = [], cur = null, btn, bar;
   var penW = 3; try { penW = Math.max(1, Math.min(12, parseFloat(localStorage.getItem('nvBoardSize')) || 3)); } catch (e) {}   // cỡ nét, nhớ cho lần sau
-  function path(c, pts) {   // 1 đường liền, làm mượt bằng đường cong qua trung điểm
-    c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
-    if (pts.length === 1) { c.lineTo(pts[0].x + 0.1, pts[0].y + 0.1); return; }
-    for (var i = 1; i < pts.length - 1; i++) c.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
-    c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+  // độ ổn định nét 0..10 (càng cao nét càng mượt, bớt run tay; hơi trễ sau ngón tay một chút), nhớ cho lần sau
+  var stab = 5; try { var sv = localStorage.getItem('nvBoardStab'); if (sv !== null && !isNaN(parseFloat(sv))) stab = Math.max(0, Math.min(10, parseFloat(sv))); } catch (e) {}
+  var raw = null, sm = null, lastT = 0, lastR = 1;
+  /* lực ấn -> hệ số dày */
+  function force(e, q) {
+    var r;
+    if (e.pointerType === 'pen' && e.pressure > 0) r = 0.3 + e.pressure * 1.25;   // Apple Pencil: ấn nhẹ mảnh, ấn mạnh đậm
+    else {   // ngón tay / chuột: không có lực -> theo tốc độ
+      var t = e.timeStamp || performance.now(), dt = Math.max(1, t - lastT), l = raw;
+      var v = l ? Math.hypot(q.x - l.x, q.y - l.y) / dt : 0;
+      r = Math.max(0.45, Math.min(1.2, 1.2 - v * 0.32)); lastT = t;
+    }
+    lastR = lastR * 0.75 + r * 0.25;   // đổi độ dày từ từ, không bị gợn
+    return lastR;
+  }
+  /* Nét có độ dày thay đổi (cảm ứng lực): dựng viền 2 bên của nét thành 1 hình kín rồi tô -> mượt, nhẹ máy.
+     p.r = hệ số dày tại từng điểm (Apple Pencil: theo lực ấn; ngón tay: theo tốc độ, vẽ nhanh thì mảnh, chậm thì đậm). */
+  function outline(c, pts, W0) {
+    c.beginPath();
+    if (pts.length < 2) { var p0 = pts[0], r0 = W0 * p0.r / 2; c.arc(p0.x, p0.y, Math.max(0.4, r0), 0, Math.PI * 2); return; }
+    var L = [], R = [], n = pts.length;
+    for (var i = 0; i < n; i++) {
+      var a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      var dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, hw = Math.max(0.35, W0 * pts[i].r / 2);
+      var nx = -dy / d * hw, ny = dx / d * hw;
+      L.push({ x: pts[i].x + nx, y: pts[i].y + ny }); R.push({ x: pts[i].x - nx, y: pts[i].y - ny });
+    }
+    var side = function (A, first) {
+      if (first) c.moveTo(A[0].x, A[0].y); else c.lineTo(A[0].x, A[0].y);
+      for (var j = 1; j < A.length - 1; j++) c.quadraticCurveTo(A[j].x, A[j].y, (A[j].x + A[j + 1].x) / 2, (A[j].y + A[j + 1].y) / 2);
+      c.lineTo(A[A.length - 1].x, A[A.length - 1].y);
+    };
+    side(L, true);
+    var e = pts[n - 1], re = Math.max(0.35, W0 * e.r / 2), pe = pts[n - 2], ae = Math.atan2(e.y - pe.y, e.x - pe.x);
+    c.arc(e.x, e.y, re, ae - Math.PI / 2, ae + Math.PI / 2);   // đầu tròn cuối nét
+    side(R.reverse(), false);
+    var s0 = pts[0], rs = Math.max(0.35, W0 * s0.r / 2), p1 = pts[1], as = Math.atan2(p1.y - s0.y, p1.x - s0.x);
+    c.arc(s0.x, s0.y, rs, as + Math.PI / 2, as + Math.PI * 1.5);   // đầu tròn đầu nét
+    c.closePath();
   }
   function paintStroke(c, st) {   // 2 lớp: quầng sáng màu bên ngoài + lõi sáng bên trong
     if (!st.pts.length) return;
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    path(c, st.pts);
     var w = st.w;   // cỡ nét (đã chia theo mức zoom lúc vẽ -> trên màn hình luôn đúng cỡ đã chọn)
-    c.save(); c.strokeStyle = st.c; c.globalAlpha = 0.85; c.lineWidth = w * 2.6; c.shadowColor = st.c; c.shadowBlur = w * 5 * st.k; c.stroke(); c.restore();
-    c.save(); c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = w; c.shadowColor = st.c; c.shadowBlur = w * 1.6 * st.k; c.stroke(); c.restore();
+    c.save(); outline(c, st.pts, w * 2.6); c.fillStyle = st.c; c.globalAlpha = 0.85; c.shadowColor = st.c; c.shadowBlur = w * 5 * st.k; c.fill(); c.restore();
+    c.save(); outline(c, st.pts, w); c.fillStyle = 'rgba(255,255,255,.95)'; c.shadowColor = st.c; c.shadowBlur = w * 1.6 * st.k; c.fill(); c.restore();
   }
   function clear(c, el) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, el.width, el.height); c.setTransform(dpr, 0, 0, dpr, 0, 0); }
   function redraw() { clear(ctx, cv); strokes.forEach(function (s) { if (s !== cur) paintStroke(ctx, s); }); }
@@ -65,17 +98,33 @@
       if (pid !== null) return;   // chỉ 1 ngón vẽ; ngón thứ 2 (tì tay) bỏ qua
       pid = e.pointerId; try { board.setPointerCapture(pid); } catch (er) {}
       e.preventDefault();
-      var k = zoomK();
-      cur = { c: COLOR, w: penW / k, k: 1, pts: [pt(e)] }; strokes.push(cur); live();
+      var k = zoomK(), q = pt(e);
+      lastT = e.timeStamp || performance.now(); raw = q; lastR = e.pointerType === 'pen' && e.pressure > 0 ? 0.3 + e.pressure * 1.25 : 1;
+      sm = { x: q.x, y: q.y };
+      cur = { c: COLOR, w: penW / k, k: 1, pts: [{ x: q.x, y: q.y, r: lastR * (e.pointerType === 'pen' ? 1 : 0.7) }] }; strokes.push(cur); live();
     });
     board.addEventListener('pointermove', function (e) {
       if (e.pointerId !== pid || !cur) return;
       e.preventDefault();
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
-      evs.forEach(function (v) { var q = pt(v), l = cur.pts[cur.pts.length - 1]; if (Math.abs(q.x - l.x) + Math.abs(q.y - l.y) > 0.4) cur.pts.push(q); });
+      var a = 1 - stab * 0.085;   // làm mượt: điểm vẽ chỉ đi theo ngón tay một phần mỗi lần (0 = bám sát, 10 = rất mượt)
+      evs.forEach(function (v) {
+        var q = pt(v), r = force(v, q); raw = q;
+        sm.x += (q.x - sm.x) * a; sm.y += (q.y - sm.y) * a;
+        var l = cur.pts[cur.pts.length - 1];
+        if (Math.abs(sm.x - l.x) + Math.abs(sm.y - l.y) > 0.6) cur.pts.push({ x: sm.x, y: sm.y, r: r });
+      });
       if (!raf) raf = requestAnimationFrame(live);
     });
-    var up = function (e) { if (e.pointerId !== pid) return; pid = null; var st = cur; cur = null; if (st) paintStroke(ctx, st); live(); };
+    var up = function (e) {
+      if (e.pointerId !== pid) return; pid = null; var st = cur; cur = null;
+      if (st && raw && sm) {   // nét đuổi kịp chỗ nhấc tay, thon dần ở cuối
+        var l = st.pts[st.pts.length - 1], d = Math.hypot(raw.x - l.x, raw.y - l.y), steps = Math.min(8, Math.ceil(d / 3));
+        for (var i = 1; i <= steps; i++) st.pts.push({ x: l.x + (raw.x - l.x) * i / steps, y: l.y + (raw.y - l.y) * i / steps, r: l.r * (1 - 0.4 * i / steps) });
+      }
+      raw = sm = null;
+      if (st) paintStroke(ctx, st); live();
+    };
     board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
     ['touchstart', 'touchmove', 'gesturestart', 'gesturechange'].forEach(function (t) { board.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
     document.documentElement.classList.add('nv-board-on');
@@ -100,9 +149,11 @@
     btn.onclick = function () { if (on) close(); else open(); };
     bar = document.createElement('div'); bar.id = 'nv-pen-bar';
     bar.innerHTML = COLORS.map(function (c) { return '<button type="button" class="c' + (c === COLOR ? ' sel' : '') + '" data-c="' + c + '" style="background:' + c + ';box-shadow:0 0 10px ' + c + '" aria-label="Màu"></button>'; }).join('') +
-      '<span class="dot"><i></i></span><input type="range" min="1" max="12" step="0.5" aria-label="Cỡ nét" value="' + penW + '">' +
+      '<span class="dot"><i></i></span><input type="range" class="sz" min="1" max="12" step="0.5" aria-label="Cỡ nét" title="Cỡ nét" value="' + penW + '">' +
+      '<span class="lb" title="Độ ổn định nét">' + ICON_STAB + '</span><input type="range" class="st" min="0" max="10" step="1" aria-label="Độ ổn định nét" title="Độ ổn định nét" value="' + stab + '">' +
       '<button type="button" class="u" aria-label="Hoàn tác">' + ICON_UNDO + '</button>';
-    var dot = bar.querySelector('.dot i'), rng = bar.querySelector('input');
+    var dot = bar.querySelector('.dot i'), rng = bar.querySelector('input.sz'), rst = bar.querySelector('input.st');
+    rst.addEventListener('input', function () { stab = parseFloat(rst.value) || 0; try { localStorage.setItem('nvBoardStab', stab); } catch (er) {} });
     var paintDot = function () { var d = Math.max(4, Math.min(26, penW * 2.2)); dot.style.width = dot.style.height = d + 'px'; dot.style.background = COLOR; dot.style.boxShadow = '0 0 10px ' + COLOR; };
     paintDot();
     rng.addEventListener('input', function () { penW = parseFloat(rng.value) || 3; paintDot(); try { localStorage.setItem('nvBoardSize', penW); } catch (er) {} });

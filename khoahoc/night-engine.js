@@ -4828,7 +4828,7 @@
     useEffect(() => {
       const go = () => window.NightBoard && window.NightBoard.setup({ button: false, z: 55, barLeft: 16, barBottom: 84, keys: false });
       if (window.NightBoard) go();
-      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261202a", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
+      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261202b", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
       const f = (e) => setT((o) => (o.draw === e.detail.on ? o : { ...o, draw: e.detail.on }));
       window.addEventListener("nightboard", f);
       return () => window.removeEventListener("nightboard", f);
