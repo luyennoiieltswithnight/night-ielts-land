@@ -4832,7 +4832,7 @@
     useEffect(() => {
       const go = () => window.NightBoard && window.NightBoard.setup({ button: false, z: 55, barLeft: 124, barBottom: 18, keys: false, anchor: '[aria-label="Tắt bút vẽ"],[aria-label="Bật bút vẽ"]' });
       if (window.NightBoard) go();
-      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261202d", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
+      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261202e", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
       const f = (e) => setT((o) => (o.draw === e.detail.on ? o : { ...o, draw: e.detail.on }));
       window.addEventListener("nightboard", f);
       return () => window.removeEventListener("nightboard", f);

@@ -9,7 +9,7 @@
   var ICON_X = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ICON_STAB = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#C9CBF5" stroke-width="2.2" stroke-linecap="round"><path d="M3 15c3-6 5-6 7-2s4 4 7-2 4-3 4-3"/></svg>';
   var ICON_UNDO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
-  var COLORS = ['#FFE14D', '#4DE8FF', '#FF5CC8', '#7CFF6B', '#FFFFFF'], COLOR = COLORS[0];
+  var COLORS = ['#FF4FC1', '#FF3B3B', '#2E6BFF', '#8A3FFC', '#FF8A00']   // 02/12: màu đậm, nổi trên nền trắng (hồng, đỏ, xanh dương, tím, cam), COLOR = COLORS[0];
   try { if (COLORS.indexOf(localStorage.getItem('nvBoardColor')) >= 0) COLOR = localStorage.getItem('nvBoardColor'); } catch (e) {}
   function mkCss() { return '#nv-board{position:fixed;inset:0;z-index:' + C.z + ';touch-action:none;cursor:crosshair;background:rgba(15,15,30,.04)}' +
     '#nv-board canvas{position:absolute;inset:0;width:100%;height:100%}' +
