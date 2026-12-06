@@ -53,7 +53,7 @@ def parse_script(path):
     secs, locs, cur = {}, {}, None
     for ln in open(os.path.join(ROOT, path), encoding='utf-8').read().split('\n'):
         ln = ln.strip()
-        if not ln or ln.startswith('#VOICES') or ln.startswith('#BREAK'): continue
+        if not ln or ln.startswith(('#VOICES', '#BREAK', '#TITLE')): continue
         if ln.startswith('#PART'):
             cur = int(ln.split('|')[0].split()[-1]); secs[cur] = []; continue
         spk, txt = ln.split(':', 1)
@@ -134,6 +134,8 @@ def build(spec_path):
     for e in errs: print('  !', e)
     if hard:
         print('DỪNG — không ghi file:', dest); return False
+    if os.environ.get('NV_DRY'):
+        print('DRY OK', os.path.basename(dest)); return True
     open(dest, 'w', encoding='utf-8').write(out)
     print('OK ->', os.path.relpath(dest, ROOT))
     return True
