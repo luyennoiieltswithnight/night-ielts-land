@@ -126,14 +126,24 @@ def worker():
                 if done_info.get(base, {}).get("hash") != h or base + ".mp3" not in have:
                     todo.append((base, text, h))
             log(f"{len(names)} kịch bản, cần tạo {len(todo)}")
+            try:
+                who = api.whoami()["name"]
+            except Exception as e:
+                log("HF_TOKEN không hợp lệ hoặc thiếu quyền ghi, tạm dừng: " + repr(e)[:200])
+                time.sleep(300); continue
             for base, text, h in todo:
                 try:
                     if K is None:
                         K = ensure_models()
-                    t0 = time.time(); log("Đang tạo " + base)
-                    marks, dur = build(K, text, base)
-                    info = {"marks": marks, "duration": dur, "hash": h, "at": int(time.time())}
-                    json.dump(info, open(base + ".json", "w"))
+                    t0 = time.time()
+                    old = json.load(open(base + ".json")) if os.path.exists(base + ".json") and os.path.exists(base + ".mp3") else {}
+                    if old.get("hash") == h:
+                        log("Dùng lại audio đã tạo: " + base); info = old; dur = old["duration"]
+                    else:
+                        log("Đang tạo " + base)
+                        marks, dur = build(K, text, base)
+                        info = {"marks": marks, "duration": dur, "hash": h, "at": int(time.time())}
+                        json.dump(info, open(base + ".json", "w"))
                     api.upload_file(path_or_fileobj=base + ".mp3", path_in_repo=base + ".mp3", repo_id=DATASET, repo_type="dataset", commit_message="audio " + base)
                     api.upload_file(path_or_fileobj=base + ".json", path_in_repo=base + ".json", repo_id=DATASET, repo_type="dataset", commit_message="marks " + base)
                     os.remove(base + ".mp3")
