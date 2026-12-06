@@ -29,9 +29,11 @@ def check(orig, new, transcript, errs):
             tag = f'S{si} nhóm {gi} ({go["type"]})'
             if len(go['questions']) != len(gn['questions']):
                 errs.append(f'{tag}: số câu khác'); continue
-            if 'notesTemplate' in go:
-                a, b = go['notesTemplate'].count('___'), gn['notesTemplate'].count('___')
-                if a != b: errs.append(f'{tag}: chỗ trống {b} ≠ gốc {a}')
+            blanks = lambda g: json.dumps({k: v for k, v in g.items() if k != 'imageUrl'}, ensure_ascii=False).count('___')
+            a, b = blanks(go), blanks(gn)
+            if a != b: errs.append(f'{tag}: chỗ trống {b} ≠ gốc {a}')
+            for k in ('tableRows', 'tableColumns'):
+                if k in go and len(go[k]) != len(gn[k]): errs.append(f'{tag}: số dòng/cột bảng khác')
             if 'options' in go and len(go['options']) != len(gn['options']):
                 errs.append(f'{tag}: số option khác')
             for qo, qn in zip(go['questions'], gn['questions']):
@@ -40,7 +42,7 @@ def check(orig, new, transcript, errs):
                 if qo['answer'] != qn['answer']:
                     errs.append(f'{tag}: ĐÁP ÁN BỊ ĐỔI')
             # dạng điền từ: đáp án phải nghe được trong transcript
-            if go['type'] in ('text', 'table', 'flowchart', 'wordbank_text'):
+            if go['type'] in ('text', 'table', 'flowchart'):
                 for q in go['questions']:
                     alts = q['answer'].split('|')
                     if not any(norm(a).strip() and norm(a).strip() in transcript for a in alts):
@@ -54,20 +56,27 @@ def build(spec_path):
     new = json.loads(json.dumps(orig))
     for po, pspec in zip(new, spec['sections']):
         for g, gs in zip(po, pspec):
-            for k in ('instruction', 'notesTemplate', 'options', 'imageUrl'):
-                if k in gs: g[k] = gs[k]
+            for k, v in gs.items():
+                if k not in ('questions', 'type', 'imageUrl'): g[k] = v
             for q, qs in zip(g['questions'], gs.get('questions', [])):
-                for k in ('text', 'options', 'exp'):
-                    if k in qs: q[k] = qs[k]
+                for k, v in qs.items():
+                    if k not in ('answer', 'loc', 'qNum'): q[k] = v
     transcript = norm(' '.join(re.findall(r'id="passage-\d-text"[^>]*>(.*?)</div>', src, re.S)))
     errs = []
     check(orig, new, transcript, errs)
     out = src[:m.start(1)] + json.dumps(new, ensure_ascii=False, separators=(',', ':')) + src[m.end(1):]
     # chuỗi questionsData còn được nhắc lại trong 1 comment -> xoá cho khỏi lộ đề gốc
-    old_js = json.dumps(orig, ensure_ascii=False, separators=(',', ':'))
-    out = out.replace(old_js, '[...]')
-    if old_js[:200] in out:
-        errs.append('Còn sót đề gốc trong file')
+    def scrub(line):
+        if line.lstrip().startswith('//') and '"instruction"' in line:
+            a, b = line.find('[['), line.rfind(']]')
+            if a != -1 and b > a: return line[:a] + '[...]' + line[b + 2:]
+        return line
+    out = '\n'.join(scrub(l) for l in out.split('\n'))
+    for g in (g for p in orig for g in p):
+        for q in g['questions']:
+            t = q.get('text') or ''
+            if len(t) > 25 and t not in json.dumps(new, ensure_ascii=False) and t in out[m.start():]:
+                errs.append('Còn sót câu hỏi gốc trong file: ' + t[:50]); break
     for n, t in spec['sectionTitles'].items():
         out = re.sub(rf'(<h2>SECTION {n}: )[^<]*(</h2>)', lambda mm: mm.group(1) + H.escape(t) + mm.group(2), out)
         out = re.sub(rf'(id="passage-{n}-text" data-title=")[^"]*(")', lambda mm: mm.group(1) + H.escape(t, quote=True) + mm.group(2), out)
