@@ -15,7 +15,7 @@
   var rawBand = function (k, of40) { var t = RAW[k]; for (var i = 0; i < t.length; i++) if (of40 >= t[i][0]) return t[i][1]; return 2; };
   var SK = [
     { k: 'listening', n: 'Listening', ic: 'fa-headphones', c: '#6C70DC', go: function () { var b = document.getElementById('listening-hero-card'); if (b) b.click(); } },
-    { k: 'reading', n: 'Reading', ic: 'fa-book-open', c: '#FF9E5E', go: function () { var b = document.getElementById('reading-hero-card'); if (b) b.click(); } },
+    { k: 'reading', n: 'Reading', ic: 'fa-book-open', c: '#FF9E5E', go: function () { if (document.body.classList.contains('rl-ok')) { var b = document.getElementById('reading-hero-card'); if (b) b.click(); } else location.href = 'luyen-doc/index.html'; } },
     { k: 'writing', n: 'Writing', ic: 'fa-pen-nib', c: '#F5B82E', go: function () { location.href = 'writing.html'; } },
     { k: 'speaking', n: 'Speaking', ic: 'fa-microphone-lines', c: '#10B981', go: function () { location.href = 'speaking.html'; } }
   ];
@@ -153,7 +153,7 @@
     if (!ST.data) { el.innerHTML = '<section class="nbp"><div class="nbp-card"><div class="nbp-wait"><i class="fa-solid fa-spinner fa-spin"></i> Đang tính band dự đoán…</div></div></section>'; return; }
     if (!ST.goal || ST.editing) { renderProgress(); return renderForm(el); }
     /* Tài khoản không phải học sinh: đề Reading / Listening đang tạm khoá -> dự đoán chỉ dựa trên Writing + Speaking */
-    var RL = document.body.classList.contains('rl-ok'), SKV = RL ? SK : SK.filter(function (s) { return s.k === 'writing' || s.k === 'speaking'; });
+    var RL = true, SKV = SK;   /* 4 kỹ năng cho mọi tài khoản: User/Pro/Astra làm Listening (Night Listening) + Reading (Luyện Reading) */
     var D = ST.data, g = ST.goal, goal = Number(g.goal), have = SKV.filter(function (s) { return D[s.k] != null; });
     var est = have.length ? roundOverall(have.reduce(function (s, x) { return s + D[x.k]; }, 0) / have.length) : null;
     var days = g.date ? Math.ceil((new Date(g.date + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5) : null;
