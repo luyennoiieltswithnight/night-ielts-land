@@ -82,7 +82,7 @@ def build(K, text, base):
             if part:
                 add(sil(1.2)); say(f"That is the end of Part {part}. You now have half a minute to check your answers.", 0.3); add(sil(30))
             bits = [b.strip() for b in ln.split(" ", 1)[1].split("|")]
-            part = int(bits[0].split()[-1]); desc = bits[2]; a, b = bits[3].split("-")
+            part = int(bits[0].split()[-1]); desc = bits[2]; a, b = (bits[3].split("-") + [bits[3]])[:2] if "-" in bits[3] else ("1", bits[3])
             marks[str(part)] = round(t[0], 2)
             say(f"Part {part}.", 0.5); say(desc, 0.5)
             say(f"Before you listen, you have some time to read questions {a} to {b}.", 0.3); add(sil(30))
@@ -127,16 +127,19 @@ def worker():
                     todo.append((base, text, h))
             log(f"{len(names)} kịch bản, cần tạo {len(todo)}")
             for base, text, h in todo:
-                if K is None:
-                    K = ensure_models()
-                t0 = time.time(); log("Đang tạo " + base)
-                marks, dur = build(K, text, base)
-                info = {"marks": marks, "duration": dur, "hash": h, "at": int(time.time())}
-                json.dump(info, open(base + ".json", "w"))
-                api.upload_file(path_or_fileobj=base + ".mp3", path_in_repo=base + ".mp3", repo_id=DATASET, repo_type="dataset", commit_message="audio " + base)
-                api.upload_file(path_or_fileobj=base + ".json", path_in_repo=base + ".json", repo_id=DATASET, repo_type="dataset", commit_message="marks " + base)
-                os.remove(base + ".mp3")
-                log(f"Xong {base}: {dur/60:.1f} phút audio, mất {(time.time()-t0)/60:.1f} phút")
+                try:
+                    if K is None:
+                        K = ensure_models()
+                    t0 = time.time(); log("Đang tạo " + base)
+                    marks, dur = build(K, text, base)
+                    info = {"marks": marks, "duration": dur, "hash": h, "at": int(time.time())}
+                    json.dump(info, open(base + ".json", "w"))
+                    api.upload_file(path_or_fileobj=base + ".mp3", path_in_repo=base + ".mp3", repo_id=DATASET, repo_type="dataset", commit_message="audio " + base)
+                    api.upload_file(path_or_fileobj=base + ".json", path_in_repo=base + ".json", repo_id=DATASET, repo_type="dataset", commit_message="marks " + base)
+                    os.remove(base + ".mp3")
+                    log(f"Xong {base}: {dur/60:.1f} phút audio, mất {(time.time()-t0)/60:.1f} phút")
+                except Exception as e:
+                    log(f"Lỗi {base}: " + repr(e)); traceback.print_exc()
         except Exception as e:
             log("Lỗi: " + repr(e)); traceback.print_exc()
         time.sleep(300)
