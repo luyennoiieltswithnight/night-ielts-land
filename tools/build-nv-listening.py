@@ -85,6 +85,7 @@ def build(spec_path):
     out = re.sub(r'(<h1[^>]*>)[^<]*(</h1>)', lambda mm: mm.group(1) + title + mm.group(2), out, count=1)
     src_dir = os.path.dirname(spec['source'])
     out = re.sub(r'const AUDIO_SRC = "([^"/]+)"', lambda mm: f'const AUDIO_SRC = "../{os.path.basename(src_dir)}/{mm.group(1)}"', out)
+    out = re.sub(r'test-theme\.js\?v=[^"\']*', 'test-theme.js?v=20261206nv', out)
     dest = os.path.join(ROOT, 'listening', 'nv', os.path.basename(spec_path).replace('.json', '.html'))
     hard = [e for e in errs if 'kiểm tra tay' not in e]
     for e in errs: print('  !', e)

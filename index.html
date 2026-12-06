@@ -1645,9 +1645,9 @@
         <h3 class="nv-h" id="nv-skills"><span class="dot"></span><span class="rl-only">Luyện đề theo kỹ năng</span><span class="rl-not">Luyện kỹ năng</span></h3>
         <style>
             /* Đề Reading / Listening: tạm thời CHỈ học sinh của giáo viên (và giáo viên) thấy. Tài khoản khác thấy Chép chính tả + Vườn từ vựng thay thế. */
-            body:not(.rl-ok) #nv-coop-promo,body:not(.rl-ok) #listening-hero-card,body:not(.rl-ok) #reading-hero-card,body:not(.rl-ok) .rl-dup,body:not(.rl-ok) .rl-only{display:none!important}
+            body:not(.rl-ok) #nv-coop-promo,body:not(.rl-ok) #reading-hero-card,body:not(.rl-ok) .rl-dup,body:not(.rl-ok) .rl-only{display:none!important}
             body.rl-ok .rl-not{display:none!important}
-            body:not(.rl-ok) #speaking-hero-card{order:1}body:not(.rl-ok) #writing-hero-card{order:2}body:not(.rl-ok) #chinhta-skill-card{order:3}body:not(.rl-ok) #vuon-skill-card{order:4}
+            body:not(.rl-ok) #speaking-hero-card{order:1}body:not(.rl-ok) #writing-hero-card{order:2}body:not(.rl-ok) #chinhta-skill-card{order:3}body:not(.rl-ok) #vuon-skill-card{order:4}body:not(.rl-ok) #listening-hero-card{order:5}
             #phatam-skill-card{order:9;grid-column:1/-1;position:relative;color:#fff;background:linear-gradient(120deg,#2A2370,#5B4BDB 55%,#C04BD8)!important;border:0}#phatam-skill-card h4,#phatam-skill-card p{color:#fff}#phatam-skill-card p{opacity:.85}#phatam-skill-card .ic{background:rgba(255,255,255,.18);color:#fff}#phatam-skill-card .ar{background:#fff;color:#5B4BDB}
             #ldoc-skill-card{order:9;background:linear-gradient(135deg,#2563EB,#4F46E5)!important;color:#fff}#ldoc-skill-card .ic{background:rgba(255,255,255,.22)!important;color:#fff!important}#ldoc-skill-card p{color:#E0E7FF}#arcade-skill-card{order:10;grid-column:1/-1;position:relative;color:#fff;background:#24242A!important;border:0;box-shadow:0 0 0 3px #24242A,0 6px 0 3px #6C70DC}#arcade-skill-card h4{color:#FFD66B;font-family:"VT323",monospace;font-size:26px;line-height:1.1}#arcade-skill-card p{color:#C9C9D6}#arcade-skill-card .ic{background:#FFD66B;color:#24242A}#arcade-skill-card .ar{background:#FFD66B;color:#24242A}
             .pa-new{position:absolute;top:16px;right:16px;background:#FDE047;color:#713F12;font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px}
@@ -2200,8 +2200,8 @@
         // fetch() 1 file tĩnh cùng domain — và để cả phần "Reading Materials" trên trang chủ
         // lẫn dropdown chọn đề trong Studio (giao bài) đều dùng chung được.
         // ==========================================
-        var SOURCE_LABELS = { cam: 'Bộ Orange inspired', real: 'Bộ VOL' };
-        var BOOK_LABELS = { cam: 'Orange inspired', real: 'VOL' };
+        var SOURCE_LABELS = { cam: 'Bộ Orange inspired', real: 'Bộ VOL', nv: 'Bộ Night Listening' };
+        var BOOK_LABELS = { cam: 'Orange inspired', real: 'VOL', nv: 'Night Listening' };
 
         // manifest.json nằm CÙNG repo, CÙNG domain với chính trang này (do GitHub Pages phục
         // vụ) nên chỉ cần fetch tương đối — không cần token/API GitHub gì cả, học sinh chưa
@@ -2332,15 +2332,25 @@
             });
         }
 
+        // Bộ Night Listening (listening/nv/manifest.json): đề viết lại phần chữ, dùng lại audio + transcript gốc.
+        // Mở cho mọi tài khoản; Học sinh + giáo viên thấy thêm các bộ đề gốc như cũ.
+        function loadNightListeningManifest(){
+            return fetch('listening/nv/manifest.json', { cache: 'no-cache' }).then(function(res){ return res.ok ? res.json() : { listening: {} }; })
+                .catch(function(){ return { listening: {} }; });
+        }
+
         function openListeningModal(){
-            if (!document.body.classList.contains('rl-ok')) return;
+            var rlOk = document.body.classList.contains('rl-ok');
             var modal = document.getElementById('listening-modal');
             var listEl = document.getElementById('listening-modal-list');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             listEl.innerHTML = '<p class="text-gray-400 text-sm font-bold">Đang tải danh sách đề...</p>';
-            loadListeningManifest(true).then(function(manifest){
-                renderListeningList(listEl, manifest, function(testPath){ window.open(testPath, '_blank'); });
+            Promise.all([rlOk ? loadListeningManifest(true) : Promise.resolve({ listening: {} }), loadNightListeningManifest()]).then(function(r){
+                var merged = { listening: {} };
+                Object.keys(r[0].listening || {}).forEach(function(k){ merged.listening[k] = r[0].listening[k]; });
+                Object.keys((r[1] && r[1].listening) || {}).forEach(function(k){ merged.listening[k] = r[1].listening[k]; });
+                renderListeningList(listEl, merged, function(testPath){ window.open(testPath, '_blank'); });
             });
         }
 
