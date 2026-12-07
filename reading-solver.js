@@ -7,7 +7,7 @@
   if (window.ReadingSolver) return;
   var FB_CONFIG = {
     apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8',
-    authDomain: 'night-ielts-land.firebaseapp.com',
+    authDomain: 'login.nightielts.id.vn',
     projectId: 'night-ielts-land',
     storageBucket: 'night-ielts-land.firebasestorage.app',
     messagingSenderId: '408519436407',

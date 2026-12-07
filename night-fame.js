@@ -12,7 +12,7 @@
      publicSettings/main.sotw { uid, name, photo, note, at }   (học sinh của tuần) */
 (function () {
   if (window.NightFame) return;
-  var FB_CONFIG = { apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'night-ielts-land.firebaseapp.com', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72' };
+  var FB_CONFIG = { apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'login.nightielts.id.vn', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72' };
   var V = '10.8.1', TZ = 'Asia/Ho_Chi_Minh', CHECKIN_WINDOW = 15 * 60000;
   var ROOT = (function () { var s = document.querySelector('script[src*="night-fame.js"]'); try { return new URL('./', s ? s.src : location.href).href; } catch (e) { return '/'; } })();
   var IRA = ROOT + 'khoahoc/img/ira/';

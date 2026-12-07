@@ -17,7 +17,7 @@
   var LITE = !!(document.currentScript && document.currentScript.hasAttribute('data-lite'));   // trang bài học: chỉ nối AI, không hiện nút/thông báo
   var FB_CONFIG = {
     apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8',
-    authDomain: 'night-ielts-land.firebaseapp.com',
+    authDomain: 'login.nightielts.id.vn',
     projectId: 'night-ielts-land',
     storageBucket: 'night-ielts-land.firebasestorage.app',
     messagingSenderId: '408519436407',
@@ -963,7 +963,7 @@
 (function () {
   if (window.NightOnline) return;
   var URL = 'https://night-ielts-land-default-rtdb.firebaseio.com', PATH = 'liveSessions/_site/online';
-  var CFG = { apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'night-ielts-land.firebaseapp.com', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72', databaseURL: URL };
+  var CFG = { apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'login.nightielts.id.vn', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72', databaseURL: URL };
   var cid = (function () { try { var k = sessionStorage.getItem('nv-online-id'); if (!k) { k = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); sessionStorage.setItem('nv-online-id', k); } return k; } catch (e) { return Math.random().toString(36).slice(2); } })();
   var dev = (function () { try { var k = localStorage.getItem('nv-dev-id'); if (!k) { k = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem('nv-dev-id', k); } return k; } catch (e) { return cid; } })();
   var day = function (off) { return new Date(Date.now() + 7 * 3600e3 - (off || 0) * 864e5).toISOString().slice(0, 10); };

@@ -4,7 +4,7 @@
    Không gọi AI. */
 (function () {
   if (window.NightPrint) return;
-  var FB = { apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'night-ielts-land.firebaseapp.com', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72' };
+  var FB = { apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'login.nightielts.id.vn', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72' };
   var V = '10.8.1', CK = 'nrs_admin_uid';
   var KIND = /\/listening\//.test(location.pathname) ? 'listening' : 'reading';
   var ROOT = new URL('../../', location.href).href;

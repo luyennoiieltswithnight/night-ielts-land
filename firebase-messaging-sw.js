@@ -8,7 +8,7 @@ importScripts('https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging-comp
 
 firebase.initializeApp({
   apiKey: "AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8",
-  authDomain: "night-ielts-land.firebaseapp.com",
+  authDomain: "login.nightielts.id.vn",
   projectId: "night-ielts-land",
   storageBucket: "night-ielts-land.firebasestorage.app",
   messagingSenderId: "408519436407",

@@ -27,7 +27,7 @@
   var WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbwsYqBxEnJsLOx4yQNyqWHqOiV3yfNSTOXav5JV15YN3grkXYeQxxyAsLiO-8l8lyJLAw/exec';
   var FB_CONFIG = {
     apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8',
-    authDomain: 'night-ielts-land.firebaseapp.com',
+    authDomain: 'login.nightielts.id.vn',
     projectId: 'night-ielts-land',
     storageBucket: 'night-ielts-land.firebasestorage.app',
     messagingSenderId: '408519436407',
