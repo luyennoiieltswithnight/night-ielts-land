@@ -32,7 +32,7 @@
       '<input type="email" id="nl-mail" placeholder="email@cua-ban.com" autocomplete="email" value="' + esc(localStorage.getItem(KEY) || '') + '">' +
       '<button class="bt e" data-k="e">Gửi link đăng nhập về email</button>' +
       '<div class="msg" id="nl-msg"></div>' +
-      '<div class="safe">🔒 Không cần mật khẩu. Night IELTS chỉ lưu tên, email và ảnh đại diện — không xem được mật khẩu, thư hay danh bạ.<br><a href="' + r + 'privacy.html" target="_blank">Chính sách bảo mật</a> · <a href="' + r + 'terms.html" target="_blank">Điều khoản</a></div></div>';
+      '<div class="safe">Không cần mật khẩu. Night IELTS chỉ lưu tên, email và ảnh đại diện — không xem được mật khẩu, thư hay danh bạ.<br><a href="' + r + 'privacy.html" target="_blank">Chính sách bảo mật</a> · <a href="' + r + 'terms.html" target="_blank">Điều khoản</a></div></div>';
     document.body.appendChild(o);
     var msg = o.querySelector('#nl-msg');
     o.addEventListener('click', function (e) {
@@ -54,7 +54,7 @@
         var back = location.href.split('#')[0];
         A.sendSignInLinkToEmail(auth, mail, { url: back, handleCodeInApp: true }).then(function () {
           try { localStorage.setItem(KEY, mail); } catch (e2) {}
-          msg.className = 'msg ok'; msg.innerHTML = '✅ Đã gửi link tới <b>' + esc(mail) + '</b>. Mở hộp thư (cả mục Spam / Quảng cáo), bấm link trong thư là vào học — mở trên <b>chính máy này</b> cho nhanh.';
+          msg.className = 'msg ok'; msg.innerHTML = 'Đã gửi link tới <b>' + esc(mail) + '</b>. Mở hộp thư (cả mục Spam / Quảng cáo), bấm link trong thư là vào học — mở trên <b>chính máy này</b> cho nhanh.';
           b.textContent = 'Gửi lại link'; b.disabled = false;
         }).catch(function (er) {
           b.disabled = false; msg.className = 'msg err';
