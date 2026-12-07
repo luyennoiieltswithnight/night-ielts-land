@@ -593,6 +593,21 @@
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 </head>
 <body class="text-gray-700 antialiased font-sans pb-12">
+<!-- Màn chào: che trang tới khi biết CHẮC tài khoản (vai trò + gói Pro/Astra) từ máy chủ, để không hiện sai rồi đổi dần -->
+<style>
+#nv-boot{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:linear-gradient(160deg,#1E1B4B,#312E81 55%,#4C1D95);color:#fff;transition:opacity .35s ease}
+#nv-boot.out{opacity:0;pointer-events:none}
+#nv-boot img{width:84px;height:84px;border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#nv-boot h2{margin:0;font:800 20px/1.3 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center}
+#nv-boot p{margin:0;font:600 13px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;opacity:.75}
+#nv-boot .sp{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#FFD66B;animation:nvsp .8s linear infinite}
+@keyframes nvsp{to{transform:rotate(360deg)}}
+</style>
+<div id="nv-boot"><img src="icons/icon-192.png" alt=""><h2>Chào mừng bạn đến với Night IELTS</h2><div class="sp"></div><p>Đang tải tài khoản của bạn...</p></div>
+<script>
+window.__bootDone = function () { var b = document.getElementById('nv-boot'); if (!b || b.classList.contains('out')) return; b.classList.add('out'); setTimeout(function () { b.remove(); }, 400); };
+setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn chào quá 15 giây
+</script>
 
     <script>
         const LESSON_DATA = [
@@ -1187,7 +1202,7 @@
 
                     <!-- Nút Nâng cấp Pro (tài khoản User / Pro) -->
                     <button id="user-pro-btn" class="hidden px-5 py-2.5 text-white font-bold rounded-full shadow-sm hover:shadow-md transition-shadow text-sm mr-2 items-center" style="background:linear-gradient(135deg,#F59E0B,#EA580C)" onclick="window.NightPlan && NightPlan.openUpgrade()">
-                        ⭐ <span id="user-pro-label">Nâng cấp Pro</span>
+                        <i class="fa-solid fa-crown mr-1.5"></i><span id="user-pro-label">Nâng cấp Pro</span>
                     </button>
 
                     <!-- Nút cấu hình GitHub, dùng để đăng/xoá bài trong Kho Lưu Trữ (Chỉ admin mới thấy) -->
@@ -3455,6 +3470,14 @@
             if (!window.NightPlan) return;
             NightPlan.pendingCount().then(n => { const b = document.getElementById('admin-plan-badge'); if (!b) return; b.textContent = n; b.classList.toggle('hidden', !n); b.classList.toggle('flex', !!n); });
         };
+        // Nhãn tài khoản tính THẲNG từ hồ sơ máy chủ (role + tier + proUntil), không đoán
+        function roleLabel(u) {
+            if (u.role === 'pro') {
+                if (u.proUntil && Number(u.proUntil) < Date.now()) return 'Thành viên';
+                return u.tier === 'pro' ? 'Pro' : 'Astra';
+            }
+            return ({ admin: 'Teacher', student: 'Học sinh', user: 'Thành viên' })[u.role] || 'Học sinh';
+        }
         function setupPlanButtons(role) {
             const ab = document.getElementById('admin-plan-btn'), pb = document.getElementById('user-pro-btn');
             ab.classList.toggle('hidden', role !== 'admin');
@@ -3462,11 +3485,11 @@
             pb.classList.toggle('hidden', !showPro); pb.classList.toggle('flex', showPro);
             if (role === 'admin') setTimeout(window.refreshPlanBadge, 1500);
             if (window.NightFame) NightFame.mount(document.getElementById('night-fame-strip'));
-            if (showPro && window.NightPlan) NightPlan.init().then(me => {
+            window.__planReady = (showPro && window.NightPlan) ? NightPlan.init().then(me => {
                 const r = NightPlan.role();
                 document.getElementById('user-pro-label').textContent = r === 'pro' && me ? NightPlan.planName(me) + ' đến ' + new Date(me.proUntil).toLocaleDateString('vi-VN') : 'Nâng cấp';
-                document.getElementById('user-role').textContent = r === 'pro' ? (NightPlan.tierOf(me) === 'pro' ? 'Pro ⭐' : 'Astra 🌟') : 'Thành viên';
-            });
+                document.getElementById('user-role').textContent = r === 'pro' ? (NightPlan.tierOf(me) === 'pro' ? 'Pro' : 'Astra') : 'Thành viên';
+            }).catch(() => {}) : Promise.resolve();
         }
         function showStudentButtons(uid, docUrl, hwDocUrl) {
             ['student-progress-btn', 'student-mywords-btn'].forEach(id => { const el = document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex'); });
@@ -3491,7 +3514,7 @@
             document.getElementById('user-name').textContent = u.name || '';
             if (u.photo) document.getElementById('user-avatar').src = u.photo;
             window.__currentUid = u.uid;
-            document.getElementById('user-role').textContent = ({ admin: 'Teacher', student: 'Học sinh', pro: 'Pro ⭐', user: 'Thành viên' })[u.role] || 'Học sinh';
+            document.getElementById('user-role').textContent = roleLabel(u);
             setupPlanButtons(u.role);
             if (u.role === 'admin') {
                 adminBtn.classList.remove('hidden');
@@ -3550,6 +3573,7 @@
             if (!user) {
                 try { localStorage.removeItem(SESS_KEY); } catch (e) {}
                 applySignedOut();
+                window.__bootDone();
                 return;
             }
             const userRef = doc(db, "users", user.uid);
@@ -3579,11 +3603,13 @@
                     }).catch(() => { if (n < 4) retry(n + 1); });
                 }, 6000 * n);
                 retry(1);
+                window.__bootDone();
                 return;
             }
-            let role = 'student', docUrl = '', hwDocUrl = '';
+            let role = 'student', docUrl = '', hwDocUrl = '', tier = '', proUntil = 0;
             if (snap.exists()) {
                 role = snap.data().role || 'student'; docUrl = snap.data().docUrl || ''; hwDocUrl = snap.data().hwDocUrl || '';
+                tier = snap.data().tier || ''; proUntil = Number(snap.data().proUntil) || 0;
                 // Lưu ảnh đại diện Gmail để hiện trong box chat
                 if (user.photoURL && snap.data().photo !== user.photoURL) updateDoc(userRef, { photo: user.photoURL }).catch(() => {});
                 // Hồ sơ thiếu email / tên (vd. được tạo dở khi chọn avatar hoặc khi duyệt gói) -> bổ sung để giáo viên thấy đúng người
@@ -3596,18 +3622,23 @@
                 try { await setDoc(userRef, { email: user.email, name: user.displayName, role: "user", createdAt: Date.now(), photo: user.photoURL || '' }); } catch (e) { console.error(e); }
                 role = 'user';
             }
-            const sess = { uid: user.uid, role: role, name: user.displayName, photo: user.photoURL, docUrl: docUrl, hwDocUrl: hwDocUrl };
+            const sess = { uid: user.uid, role: role, tier: tier, proUntil: proUntil, name: user.displayName, photo: user.photoURL, docUrl: docUrl, hwDocUrl: hwDocUrl };
+            // Xong phần tài khoản (kể cả gói Pro/Astra) mới bỏ màn chào; tối đa chờ thêm 6 giây
+            const finishBoot = () => Promise.race([window.__planReady || Promise.resolve(), new Promise(r => setTimeout(r, 6000))]).then(() => window.__bootDone());
             try { localStorage.setItem(SESS_KEY, JSON.stringify(sess)); } catch (e) {}
             if (quick) {
                 if (__sess.role !== role) { location.reload(); return; }
+                document.getElementById('user-role').textContent = roleLabel(sess);
                 document.getElementById('user-name').textContent = user.displayName || '';
                 if (user.photoURL) document.getElementById('user-avatar').src = user.photoURL;
                 if (role !== 'admin') showStudentButtons(user.uid, docUrl, hwDocUrl);
+                finishBoot();
                 return;
             }
             if (__uiUid && __uiUid !== user.uid) applySignedOut();
             __authResolve();
             applySignedIn(sess);
+            finishBoot();
         });
 
         // ==========================================
