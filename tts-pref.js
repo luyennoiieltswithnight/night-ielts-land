@@ -125,7 +125,16 @@
       });
       document.body.appendChild(ov);
     }
-    window.NightVoice = { openPicker: openPicker };
+    // giọng tiếng Anh đang chọn: '__cloud:us-f' ... hoặc '' (giọng máy)
+    function curVoice() { var w = ''; try { w = localStorage.getItem('nightVoice_en') || ''; } catch (e) {} if (!w) w = '__cloud:' + (window.NV_TTS_DEFAULT || 'us-f'); return w.indexOf('__cloud:') === 0 ? w.slice(8) : ''; }
+    // lấy file giọng AI (base64 MP3) cho 1 đoạn — dùng chung bộ nhớ đệm với nút loa
+    function getAudio(text, vid) {
+      text = String(text || '').replace(/\s+/g, ' ').trim(); var key = vid + '|' + text;
+      if (AUD[key]) return Promise.resolve(AUD[key]);
+      if (!window.NightPlan || !NightPlan.tts) { needPlan(); return Promise.reject(new Error('no plan')); }
+      return NightPlan.tts(text, vid).then(function (b) { AUD[key] = b; return b; });
+    }
+    window.NightVoice = { openPicker: openPicker, voice: curVoice, getAudio: getAudio, unlock: function (a) { try { a.src = SILENT; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }, stopAll: function () { stopG(); try { origCancel(); } catch (e) {} } };
     speechSynthesis.speak = function (u) {
       try {
         var l = String(u.lang || (u.voice && u.voice.lang) || '').toLowerCase();

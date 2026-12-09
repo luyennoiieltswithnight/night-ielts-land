@@ -13,7 +13,7 @@ var PALETTES = {
 var LESSON_TEMPLATE = `<!DOCTYPE html>
 <html lang="en">
 <head>
-<script src="/tts-pref.js?v=5"></script>
+<script src="/tts-pref.js?v=6"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Listening Type Practice</title>
