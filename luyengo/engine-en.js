@@ -195,7 +195,14 @@ function hintPos(vi){
   if(/^(làm cho|làm|khiến|giúp|tạo|đưa|đạt|tăng|giảm|bị|được)\\s/.test(vi)) return 'verb';
   return '';
 }
-function posTag(label){ return '<span class="inline-block align-middle mr-2 px-2.5 py-1 rounded-lg bg-primary-50 text-primary-700 text-[12px] md:text-[13px] font-extrabold tracking-wide">' + esc(label) + '</span>'; }
+var POS_COLOR = { noun: '#2563EB', verb: '#DC2626', adjective: '#16A34A', adverb: '#9333EA', preposition: '#EA580C', conjunction: '#0891B2', pronoun: '#DB2777', interjection: '#CA8A04', determiner: '#4F46E5', phrase: '#64748B' };
+function posKey(label){ for(var k in POS_VI){ if(POS_VI[k]===label || k===label) return k; } return ''; }
+function posTag(label){
+  return String(label||'').split(' / ').filter(Boolean).map(function(l){
+    var col = POS_COLOR[posKey(l)] || '#64748B';
+    return '<span style="display:inline-block;margin:0 4px 6px;padding:4px 12px;border-radius:999px;background:' + col + ';color:#fff;font-size:13px;font-weight:800;letter-spacing:.02em;line-height:1.2;box-shadow:0 2px 8px ' + col + '55">' + esc(l) + '</span>';
+  }).join('');
+}
 function fillPos(){
   var el = document.getElementById('ltPos'); if(!el) return;
   var c = current(); if(c.kind!=='PHRASE') return;
@@ -527,7 +534,8 @@ function typeView(){
         '</div>' +
         '<div class="mt-8 text-center">' +
           '<div class="text-[10px] font-extrabold tracking-widest uppercase text-primary-400/80 mb-2">' + (c.kind==='PHRASE' ? 'Nghĩa cụm từ' : 'Nghĩa câu') + '</div>' +
-          '<div class="text-xl md:text-2xl font-extrabold text-slate-800">' + (c.kind==='PHRASE' ? '<span id="ltPos"></span>' : '') + esc(c.promptVi) + '</div>' +
+          (c.kind==='PHRASE' ? '<div id="ltPos" style="min-height:0"></div>' : '') +
+          '<div class="text-xl md:text-2xl font-extrabold text-slate-800">' + esc(c.promptVi) + '</div>' +
         '</div>' +
         '<div id="inputWrapper" class="relative w-full max-w-3xl mx-auto mt-10 bg-white border-2 border-primary-100 rounded-2xl shadow-sm cursor-text focus-within:border-primary-400 transition-all duration-300 overflow-hidden group" onclick="var el=document.getElementById(\\'hiddenInput\\');if(el)el.focus();">' +
           '<div id="visualInputBox" class="w-full text-center text-[26px] md:text-[32px] font-bold px-6 py-10 flex justify-center flex-wrap leading-[2.2]"></div>' +
