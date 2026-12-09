@@ -493,3 +493,15 @@ function cleanupOldProps() {
   console.log('Đã xoá ' + n + ' bộ đếm cũ, còn ' + (Object.keys(all).length - n) + ' thuộc tính.');
   return n;
 }
+
+
+/* ======== CÀI KEY GIỌNG ĐỌC (chạy 1 lần) ========
+   Script Properties quá 50 mục nên trang Cài đặt không cho thêm. Cách làm:
+   1) Thay chữ DAN_KEY_VAO_DAY ở dòng dưới bằng key Google (giữ nguyên 2 dấu nháy).
+   2) Chọn hàm setTtsKey ở thanh trên, bấm Chạy. Nhật ký báo "Đã lưu TTS_KEY" là xong. */
+function setTtsKey() {
+  const KEY = 'DAN_KEY_VAO_DAY';
+  if (!KEY || KEY === 'DAN_KEY_VAO_DAY') throw new Error('Chưa dán key vào dòng const KEY = ...');
+  PropertiesService.getScriptProperties().setProperty('TTS_KEY', KEY.trim());
+  console.log('Đã lưu TTS_KEY (' + KEY.trim().length + ' ký tự).');
+}
