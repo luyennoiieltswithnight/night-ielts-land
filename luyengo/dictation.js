@@ -1,4 +1,4 @@
-(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=6';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
+(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=7';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Night IELTS — CHÉP CHÍNH TẢ đề Listening (dùng chung cho trang đề và trang chinhta.html)
    NVDict.sentences(root, n)        -> các câu của transcript Section n (kèm vị trí từ để tra mốc thời gian)
    NVDict.timing(alignUrl)          -> Promise mốc thời gian từng từ (file testN-align.json, dò sẵn từ audio gốc)

@@ -41,7 +41,18 @@
     /* 09/12: GIỌNG AI Google Chirp 3 HD (đọc qua máy chủ Night IELTS) — giống người thật, máy nào nghe cũng y hệt.
        nightVoice_en = '__cloud:us-f' | us-m | gb-f | gb-m. Lỗi / hết hạn mức / chưa đăng nhập -> tự đọc bằng giọng máy. */
     var SILENT = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABgAAAfAAeHh4eHh4eHh4eHh4eHh4eJSUlJSUlJSUlJSUlJSUlJSUrq6urq6urq6urq6urq6ursnJycnJycnJycnJycnJycnJ5OTk5OTk5OTk5OTk5OTk5OT/////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEUQAAAAAAAAHwMjX0XwAAAAAAAAAAAAAAAAD/8yDEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//MixCcAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/8yDETwAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//MgxHYAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zIMSdAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/8yLExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
-    var AUD = {}, cloudA = null;
+    var AUD = {}, PEND = {}, cloudA = null;
+    /* lưu giọng AI đã tạo vào máy (IndexedDB) -> lần sau nghe lại câu đó là phát ngay, không phải tạo lại */
+    var IDB = null;
+    function idb() {
+      if (IDB) return IDB;
+      IDB = new Promise(function (res) {
+        try { var r = indexedDB.open('nvTts', 1); r.onupgradeneeded = function () { r.result.createObjectStore('a'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { res(null); }; } catch (e) { res(null); }
+      });
+      return IDB;
+    }
+    function idbGet(k) { return idb().then(function (d) { return d ? new Promise(function (res) { try { var q = d.transaction('a').objectStore('a').get(k); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } }) : null; }); }
+    function idbPut(k, v) { idb().then(function (d) { try { if (d) d.transaction('a', 'readwrite').objectStore('a').put(v, k); } catch (e) {} }); }
     function speakCloud(u, vid) {
       stopG();
       var me = { u: u, a: null }; cur = me;
@@ -62,9 +73,9 @@
         var pr = a.play(); if (pr && pr.catch) pr.catch(fallback);
       };
       if (AUD[key]) return play(AUD[key]);
-      if (!window.NightPlan || !NightPlan.tts || !text) return fallback();
+      if (!text) return fallback();
       var t = setTimeout(fallback, 15000);
-      NightPlan.tts(text, vid).then(function (b) { clearTimeout(t); play(b); }, function () { clearTimeout(t); fallback(); });
+      getAudio(text, vid).then(function (b) { clearTimeout(t); play(b); }, function () { clearTimeout(t); fallback(); });
     }
     speechSynthesis.cancel = function () { stopG(); return origCancel(); };
     /* Trang chưa có NightPlan (cần để gọi giọng AI) -> tải bản nhẹ (không hiện nút / thông báo) */
@@ -131,10 +142,22 @@
     function getAudio(text, vid) {
       text = String(text || '').replace(/\s+/g, ' ').trim(); var key = vid + '|' + text;
       if (AUD[key]) return Promise.resolve(AUD[key]);
-      if (!window.NightPlan || !NightPlan.tts) { needPlan(); return Promise.reject(new Error('no plan')); }
-      return NightPlan.tts(text, vid).then(function (b) { AUD[key] = b; return b; });
+      if (PEND[key]) return PEND[key];
+      var p = PEND[key] = idbGet(key).then(function (b) {
+        if (b) return b;
+        if (!window.NightPlan || !NightPlan.tts) { needPlan(); throw new Error('no plan'); }
+        return NightPlan.tts(text, vid).then(function (b2) { if (b2) idbPut(key, b2); return b2; });
+      }).then(function (b) { AUD[key] = b; delete PEND[key]; return b; }, function (e) { delete PEND[key]; throw e; });
+      return p;
     }
-    window.NightVoice = { openPicker: openPicker, voice: curVoice, getAudio: getAudio, unlock: function (a) { try { a.src = SILENT; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }, stopAll: function () { stopG(); try { origCancel(); } catch (e) {} } };
+    // tạo sẵn giọng đọc cho vài đoạn sắp dùng (vd câu hỏi hiện tại + câu kế) để lúc bấm là đọc ngay
+    function prefetch(list, tries) {
+      var vid = curVoice(); if (!vid) return;
+      list = (list || []).filter(Boolean);
+      if (!window.NightPlan || !NightPlan.tts) { needPlan(); if ((tries || 0) < 10) setTimeout(function () { prefetch(list, (tries || 0) + 1); }, 800); return; }
+      list.reduce(function (pr, t) { return pr.then(function () { return getAudio(t, vid).catch(function () {}); }); }, Promise.resolve());
+    }
+    window.NightVoice = { prefetch: prefetch, openPicker: openPicker, voice: curVoice, getAudio: getAudio, unlock: function (a) { try { a.src = SILENT; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }, stopAll: function () { stopG(); try { origCancel(); } catch (e) {} } };
     speechSynthesis.speak = function (u) {
       try {
         var l = String(u.lang || (u.voice && u.voice.lang) || '').toLowerCase();
