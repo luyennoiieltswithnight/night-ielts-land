@@ -631,6 +631,21 @@
   }
   /* Thay cho fetch() tới api.groq.com. Có key riêng → gọi thẳng Groq như cũ.
      Không có key + tài khoản User → đi qua máy chủ AI của giáo viên (có giới hạn). */
+  /* 09/12: giọng đọc Google Chirp 3 HD qua máy chủ AI (không tính lượt AI). Trả về base64 MP3, lỗi thì throw. */
+  function tts(text, voice) {
+    return ensure().then(function () {
+      if (!settings.aiProxy) throw new Error('TTS_OFF');
+      return fb();
+    }).then(function (o) {
+      var user = o.auth.currentUser; if (!user) throw new Error('TTS_LOGIN');
+      return user.getIdToken();
+    }).then(function (tok) {
+      return _fetch(settings.aiProxy, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ kind: 'tts', idToken: tok, text: String(text || ''), voice: voice || 'us-f' }) });
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.audio) throw new Error((j && j.error) || 'TTS_FAIL');
+      return j.audio;
+    });
+  }
   var __chargeP = null;
   function groqFetch(url, init, skill) {
     if (!ONE_KEY && hasRealKey(init)) return _fetch(url, init);
@@ -886,7 +901,7 @@
     FREE_LESSONS: FREE_LESSONS, init: boot, role: role, effRole: effRole, me: function () { return me; }, settings: function () { return settings; },
     freeOK: freeOK, proxyOK: function () { var r = role(); return r === 'pro' || (ONE_KEY && (r === 'admin' || r === 'student')); }, courseAccess: courseAccess, lessonFree: lessonFree,
     openUpgrade: openUpgrade, openAdmin: openAdmin, pendingCount: pendingCount,
-    groqFetch: groqFetch, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
+    groqFetch: groqFetch, tts: tts, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
   };
   /* Nút "Góp ý · Khiếu nại" -> mở Zalo của giáo viên (số nhập trong 👑 Tài khoản → Cài đặt) */
   function zaloNum() { var z = String((settings && settings.zalo) || '').replace(/[^0-9]/g, ''); return z.length >= 9 ? z : ''; }

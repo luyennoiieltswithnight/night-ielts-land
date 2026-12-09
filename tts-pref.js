@@ -38,12 +38,42 @@
       a.onended = function () { if (cur !== me) return; i++; if (i >= parts.length) { cur = null; report('xong'); if (u.onend) try { u.onend({}); } catch (e) {} return; } load(); };
       load();
     }
+    /* 09/12: GIỌNG AI Google Chirp 3 HD (đọc qua máy chủ Night IELTS) — giống người thật, máy nào nghe cũng y hệt.
+       nightVoice_en = '__cloud:us-f' | us-m | gb-f | gb-m. Lỗi / hết hạn mức / chưa đăng nhập -> tự đọc bằng giọng máy. */
+    var SILENT = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABgAAAfAAeHh4eHh4eHh4eHh4eHh4eJSUlJSUlJSUlJSUlJSUlJSUrq6urq6urq6urq6urq6ursnJycnJycnJycnJycnJycnJ5OTk5OTk5OTk5OTk5OTk5OT/////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEUQAAAAAAAAHwMjX0XwAAAAAAAAAAAAAAAAD/8yDEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//MixCcAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/8yDETwAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//MgxHYAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zIMSdAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/8yLExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
+    var AUD = {}, cloudA = null;
+    function speakCloud(u, vid) {
+      stopG();
+      var me = { u: u, a: null }; cur = me;
+      var a = cloudA || (cloudA = new Audio()); me.a = a;
+      try { a.pause(); } catch (e) {}
+      // iPhone chỉ cho phát âm thanh trong lúc bấm -> phát 1 tiếng im lặng ngay lúc bấm để "mở khoá", rồi mới tải giọng AI
+      try { a.onerror = a.onended = a.onplaying = null; a.src = SILENT; var pp = a.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (e) {}
+      var text = String(u.text || '').replace(/\s+/g, ' ').trim(), key = vid + '|' + text;
+      var fallback = function () { if (cur !== me) return; cur = null; try { orig(u); } catch (e) {} };
+      var play = function (b64) {
+        if (cur !== me) return;
+        AUD[key] = b64;
+        a.src = 'data:audio/mpeg;base64,' + b64;
+        a.playbackRate = Math.max(0.5, Math.min(1.5, u.rate || 1));
+        a.onplaying = function () { if (u.onstart) try { u.onstart({}); } catch (e) {} };
+        a.onended = function () { if (cur !== me) return; cur = null; if (u.onend) try { u.onend({}); } catch (e) {} };
+        a.onerror = fallback;
+        var pr = a.play(); if (pr && pr.catch) pr.catch(fallback);
+      };
+      if (AUD[key]) return play(AUD[key]);
+      if (!window.NightPlan || !NightPlan.tts || !text) return fallback();
+      var t = setTimeout(fallback, 15000);
+      NightPlan.tts(text, vid).then(function (b) { clearTimeout(t); play(b); }, function () { clearTimeout(t); fallback(); });
+    }
     speechSynthesis.cancel = function () { stopG(); return origCancel(); };
     speechSynthesis.speak = function (u) {
       try {
         var l = String(u.lang || (u.voice && u.voice.lang) || '').toLowerCase();
         var k = /^zh|^cmn/.test(l) ? 'zh' : /^vi/.test(l) ? 'vi' : /^en/.test(l) ? 'en' : '';
         var want = k && localStorage.getItem('nightVoice_' + k);
+        if (!want && k === 'en' && window.NV_TTS_DEFAULT) want = '__cloud:' + window.NV_TTS_DEFAULT;   // trang Speaking: mặc định giọng AI
+        if (want && want.indexOf('__cloud:') === 0 && k === 'en') { speakCloud(u, want.slice(8)); return; }
         if (want === '__google') { speakGoogle(u, k); return; }
         if (want) {
           var v = (speechSynthesis.getVoices() || []).find(function (x) { return x.voiceURI === want || x.name === want; });

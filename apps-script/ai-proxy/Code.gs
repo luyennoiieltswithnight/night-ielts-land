@@ -265,6 +265,7 @@ function doPost(e) {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const user = verify_(req.idToken);
     if (!user) return out_({ error: 'Phiên đăng nhập hết hạn. Tải lại trang rồi thử lại nhé.' });
+    if (req.kind === 'tts') return out_(tts_(user, req));   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
     if (!openaiKey_() && !groqKey_()) return out_({ error: 'AI đang bảo trì, bạn chờ một lát hoặc nhắn Night IELTS nhé.' });
     const skill = req.skill === 'writing' ? 'writing' : 'speaking';
     const paid = isPaid_(user.uid, req.idToken);   // Pro / Astra còn hạn, chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
@@ -421,4 +422,58 @@ function multipart_(fieldList, file) {
   bytes = bytes.concat(Utilities.base64Decode(file.b64));
   bytes = bytes.concat(enc('\r\n--' + boundary + '--\r\n'));
   return { boundary: boundary, bytes: bytes };
+}
+
+
+/* ===================== GIỌNG ĐỌC GOOGLE CHIRP 3 HD (09/12) =====================
+   Web gửi { kind:'tts', idToken, text, voice } -> trả { audio: base64 MP3 }.
+   Cần Script Property TTS_KEY = API key của Google Cloud (project night-ielts-land, chỉ cho Text-to-Speech API).
+   Miễn phí 1 triệu ký tự / tháng -> mặc định giới hạn TTS_DAILY_CHARS (33.000 ký tự / ngày cho cả web) và 150 lần / người / ngày.
+   Câu giống nhau (cùng giọng) được lưu 6 tiếng trong bộ nhớ đệm -> không tính tiền lại. */
+const TTS_VOICES = {
+  'us-f': 'en-US-Chirp3-HD-Aoede', 'us-m': 'en-US-Chirp3-HD-Charon',
+  'gb-f': 'en-GB-Chirp3-HD-Aoede', 'gb-m': 'en-GB-Chirp3-HD-Charon'
+};
+function tts_(user, req) {
+  const P = PropertiesService.getScriptProperties(), key = P.getProperty('TTS_KEY');
+  if (!key) return { error: 'TTS_OFF' };
+  const text = String(req.text || '').replace(/\s+/g, ' ').trim().slice(0, 2500);
+  if (!text) return { error: 'TTS_EMPTY' };
+  const vid = TTS_VOICES[req.voice] ? req.voice : 'us-f', name = TTS_VOICES[vid];
+  const cache = CacheService.getScriptCache();
+  const h = 'tts_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, name + '|' + text)).slice(0, 22);
+  const n = parseInt(cache.get(h + '_n') || '0', 10);
+  if (n) {   // đã có trong bộ nhớ đệm (cắt thành nhiều phần vì mỗi ô tối đa 100KB)
+    const ks = []; for (let i = 0; i < n; i++) ks.push(h + '_' + i);
+    const got = cache.getAll(ks), parts = ks.map(function (k) { return got[k]; });
+    if (parts.every(function (x) { return x; })) return { audio: parts.join(''), cached: true };
+  }
+  // giới hạn: mỗi người / ngày và cả web / ngày (tính theo ký tự)
+  const day = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const uk = 'ttsu_' + day + '_' + user.uid, used = parseInt(cache.get(uk) || '0', 10);
+    if (used >= parseInt(P.getProperty('TTS_PER_USER') || '150', 10)) return { error: 'TTS_LIMIT' };
+    const ck = 'ttsc_' + day, chars = parseInt(P.getProperty(ck) || '0', 10);
+    if (chars + text.length > parseInt(P.getProperty('TTS_DAILY_CHARS') || '33000', 10)) return { error: 'TTS_LIMIT' };
+    cache.put(uk, String(used + 1), 21600);
+    P.setProperty(ck, String(chars + text.length));
+  } finally { lock.releaseLock(); }
+  const call = function (voiceName) {
+    return UrlFetchApp.fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ input: { text: text }, voice: { languageCode: voiceName.slice(0, 5), name: voiceName }, audioConfig: { audioEncoding: 'MP3' } })
+    });
+  };
+  let r = call(name);
+  if (r.getResponseCode() !== 200 && vid.indexOf('gb') === 0) r = call(TTS_VOICES['us' + vid.slice(2)]);   // giọng Anh chưa có -> dùng giọng Mỹ cùng giới
+  if (r.getResponseCode() !== 200) return { error: 'TTS_FAIL', detail: r.getContentText().slice(0, 300) };
+  const audio = JSON.parse(r.getContentText()).audioContent || '';
+  try {
+    const CH = 90000, put = {}; let i = 0;
+    for (; i * CH < audio.length; i++) put[h + '_' + i] = audio.slice(i * CH, (i + 1) * CH);
+    put[h + '_n'] = String(i);
+    if (i <= 20) cache.putAll(put, 21600);
+  } catch (e) {}
+  return { audio: audio };
 }
