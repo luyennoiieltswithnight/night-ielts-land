@@ -102,7 +102,7 @@
     walk(L.sections || [], function (o, sec) {
       if (o.word && o.meaning && !o.ipa) {
         var w = md(o.word), ex = md(o.example || '');
-        add({ phrase: w, meaningVi: md(o.meaning), sentence: ex || w, sentenceVi: md(o.exampleVi || o.example_vi || o.vi || '') || md(o.meaning), kind: 'vocab' });
+        add({ phrase: w, meaningVi: md(o.meaning), sentence: ex || w, sentenceVi: md(o.exampleVi || o.example_vi || o.vi || '') || md(o.meaning), kind: 'vocab', pos: md(o.pos || o.wordType || '') });
       } else if (o.phrase && typeof o.phrase === 'string' && sec !== 'formula') {
         var ph = md(o.phrase).split(' / ')[0].replace(/\s*\/\s*$/, '').trim(), note = md(o.note || '');
         var vi = (note.split(' — ').pop() || note).replace(/^\/[^/]+\/\s*/, '').slice(0, 90);

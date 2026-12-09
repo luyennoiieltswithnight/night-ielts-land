@@ -168,8 +168,53 @@ function current(){
     target: isPhrase ? item.phrase : item.sentence,
     promptVi: isPhrase ? item.meaningVi : (item.sentenceVi || item.meaningVi),
     audioText: isPhrase ? item.phrase : item.sentence,
-    kind: isPhrase ? 'PHRASE' : 'SENTENCE'
+    kind: isPhrase ? 'PHRASE' : 'SENTENCE',
+    word: item.phrase || '', pos: item.pos || ''
   };
+}
+/* ---------- TỪ LOẠI (09/12): danh từ / động từ / tính từ… hiện cạnh nghĩa của từ ----------
+   Có sẵn trong dữ liệu bài (pos) thì dùng; không có thì tra từ điển miễn phí (dictionaryapi.dev),
+   chọn nghĩa hợp với phần nghĩa tiếng Việt (sự / việc… = danh từ, một cách… = trạng từ), lưu lại máy cho lần sau. */
+var POS_VI = { noun: 'danh từ (n)', verb: 'động từ (v)', adjective: 'tính từ (adj)', adverb: 'trạng từ (adv)', preposition: 'giới từ (prep)', conjunction: 'liên từ (conj)', pronoun: 'đại từ (pron)', interjection: 'thán từ', determiner: 'từ hạn định', phrase: 'cụm từ' };
+function normPos(p){
+  p = String(p||'').toLowerCase().replace(/[()\\[\\].]/g,' ').trim();
+  if(!p) return '';
+  var parts = p.split(/\\s*[\\/,;]\\s*|\\s+or\\s+/).filter(Boolean), out = [];
+  parts.forEach(function(x){
+    var k = /^(n|noun|danh)/.test(x) ? 'noun' : /^(v|verb|động|dong)/.test(x) ? 'verb' : /^(adj|adjective|tính|tinh)/.test(x) ? 'adjective' : /^(adv|adverb|trạng|trang|phó)/.test(x) ? 'adverb' : /^(prep|preposition|giới)/.test(x) ? 'preposition' : /^(conj|conjunction|liên)/.test(x) ? 'conjunction' : /^(pron|pronoun|đại)/.test(x) ? 'pronoun' : /^(phr|phrase|cụm|idiom|collocation)/.test(x) ? 'phrase' : '';
+    if(k && out.indexOf(k)<0) out.push(k);
+  });
+  return out.map(function(k){ return POS_VI[k]; }).join(' / ') || String(p);
+}
+function hintPos(vi){
+  vi = String(vi||'').toLowerCase().trim();
+  if(/^(một cách|1 cách)/.test(vi)) return 'adverb';
+  if(/^(sự|việc|người|nỗi|niềm|cái|cuộc|nhà|bệnh|ngành|môn|khoản|lòng|chuyến|buổi|thói quen|kỳ|mức|tình trạng|quá trình|hệ thống|vật|đồ|nơi|khu)\\s/.test(vi)) return 'noun';
+  if(/^(có tính|mang tính|thuộc về|đầy|giàu|rất|hơi|khá)\\s/.test(vi)) return 'adjective';
+  if(/^(làm cho|làm|khiến|giúp|tạo|đưa|đạt|tăng|giảm|bị|được)\\s/.test(vi)) return 'verb';
+  return '';
+}
+function posTag(label){ return '<span class="inline-block align-middle mr-2 px-2.5 py-1 rounded-lg bg-primary-50 text-primary-700 text-[12px] md:text-[13px] font-extrabold tracking-wide">' + esc(label) + '</span>'; }
+function fillPos(){
+  var el = document.getElementById('ltPos'); if(!el) return;
+  var c = current(); if(c.kind!=='PHRASE') return;
+  if(c.pos){ el.innerHTML = posTag(normPos(c.pos)); return; }
+  var w = String(c.word||'').trim();
+  if(!/^[A-Za-z][A-Za-z'-]*$/.test(w)){ if(/\\s/.test(w)) el.innerHTML = posTag(POS_VI.phrase); return; }
+  var key = 'ltPos:' + w.toLowerCase(), hit = null;
+  try { hit = JSON.parse(localStorage.getItem(key) || 'null'); } catch(e){}
+  var show = function(list){
+    if(!list || !list.length) return;
+    var h = hintPos(c.promptVi), pick = (h && list.indexOf(h)>=0) ? [h] : list.slice(0,2);
+    var e2 = document.getElementById('ltPos'); if(e2 && current().word===c.word) e2.innerHTML = posTag(pick.map(function(k){ return POS_VI[k]||k; }).join(' / '));
+  };
+  if(hit) return show(hit);
+  fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w.toLowerCase())).then(function(r){ return r.ok ? r.json() : []; }).then(function(d){
+    var list = [];
+    (Array.isArray(d)?d:[]).forEach(function(en){ (en.meanings||[]).forEach(function(m){ var p=String(m.partOfSpeech||'').toLowerCase(); if(POS_VI[p] && list.indexOf(p)<0) list.push(p); }); });
+    try { localStorage.setItem(key, JSON.stringify(list)); } catch(e){}
+    show(list);
+  }).catch(function(){});
 }
 function normalizeSpaces(str){
   return String(str==null?'':str)
@@ -481,7 +526,7 @@ function typeView(){
         '</div>' +
         '<div class="mt-8 text-center">' +
           '<div class="text-[10px] font-extrabold tracking-widest uppercase text-primary-400/80 mb-2">' + (c.kind==='PHRASE' ? 'Nghĩa cụm từ' : 'Nghĩa câu') + '</div>' +
-          '<div class="text-xl md:text-2xl font-extrabold text-slate-800">' + esc(c.promptVi) + '</div>' +
+          '<div class="text-xl md:text-2xl font-extrabold text-slate-800">' + (c.kind==='PHRASE' ? '<span id="ltPos"></span>' : '') + esc(c.promptVi) + '</div>' +
         '</div>' +
         '<div id="inputWrapper" class="relative w-full max-w-3xl mx-auto mt-10 bg-white border-2 border-primary-100 rounded-2xl shadow-sm cursor-text focus-within:border-primary-400 transition-all duration-300 overflow-hidden group" onclick="var el=document.getElementById(\\'hiddenInput\\');if(el)el.focus();">' +
           '<div id="visualInputBox" class="w-full text-center text-[26px] md:text-[32px] font-bold px-6 py-10 flex justify-center flex-wrap leading-[2.2]"></div>' +
@@ -515,6 +560,7 @@ function render(scrollTop){
         '<div class="max-w-[1300px] mx-auto p-5 md:p-8 lg:p-10 pb-24">' + content + '</div>' +
       '</main>' +
     '</div>';
+  if(state.viewMode === 'type') fillPos();
   loadVoices();
   // compositionstart/compositionend KHÔNG tự gắn được qua thuộc tính HTML nội tuyến kiểu
   // oncompositionend="..." (không giống oninput/onclick) trên nhiều trình duyệt — phải gắn bằng
