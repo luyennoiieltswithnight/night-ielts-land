@@ -1,3 +1,4 @@
+(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=5';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Night IELTS — PHÁT ÂM TỪNG ÂM (cửa sổ chi tiết, dùng trong speaking.html)
    Máy chấm: Hugging Face Space nightruan31/night-pron (mã nguồn: tools/pron-space/).
    NightPron.open({ id, getBlob, text, words:[{w,s,e}], cached, save })

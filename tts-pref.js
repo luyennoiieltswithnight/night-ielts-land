@@ -67,12 +67,72 @@
       NightPlan.tts(text, vid).then(function (b) { clearTimeout(t); play(b); }, function () { clearTimeout(t); fallback(); });
     }
     speechSynthesis.cancel = function () { stopG(); return origCancel(); };
+    /* Trang chưa có NightPlan (cần để gọi giọng AI) -> tải bản nhẹ (không hiện nút / thông báo) */
+    function needPlan() {
+      if (window.NightPlan || document.getElementById('nv-plan-lite')) return;
+      var sc = document.createElement('script'); sc.id = 'nv-plan-lite'; sc.src = '/night-plan.js?v=20261209a'; sc.setAttribute('data-lite', '1');
+      (document.head || document.documentElement).appendChild(sc);
+    }
+    try { var w0 = localStorage.getItem('nightVoice_en'); if (!w0 || w0.indexOf('__cloud:') === 0) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', needPlan); else needPlan(); } } catch (e) {}
+
+    /* ===== CHỌN GIỌNG Ở MỌI NÚT LOA (09/12) =====
+       Mỗi lần bấm loa đọc tiếng Anh: hiện 1 ô nhỏ ở cuối màn hình "Giọng Mỹ · nữ  Đổi" vài giây.
+       Bấm vào -> chọn Mỹ nữ / Mỹ nam / Anh nữ / Anh nam / Giọng của máy. Lưu cho mọi trang trên máy này. */
+    var VOPT = [['__cloud:us-f', 'Giọng Mỹ · nữ'], ['__cloud:us-m', 'Giọng Mỹ · nam'], ['__cloud:gb-f', 'Giọng Anh · nữ'], ['__cloud:gb-m', 'Giọng Anh · nam'], ['__system', 'Giọng của máy']];
+    var ICO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+    function vName(w) { for (var i = 0; i < VOPT.length; i++) if (VOPT[i][0] === w) return VOPT[i][1]; return 'Giọng của máy'; }
+    function css() {
+      if (document.getElementById('nv-vp-css')) return;
+      var st = document.createElement('style'); st.id = 'nv-vp-css';
+      st.textContent = '#nv-vpill{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;z-index:2147483000;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-radius:999px;background:#24242A;color:#fff;font:700 13px "Plus Jakarta Sans",system-ui,sans-serif;box-shadow:0 12px 30px -10px rgba(0,0,0,.55);transition:transform .25s,opacity .25s;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+        '#nv-vpill.on{transform:translate(-50%,0);opacity:1}#nv-vpill b{background:#fff;color:#24242A;border-radius:999px;padding:4px 10px;font-size:12px}' +
+        '#nv-vsheet{position:fixed;inset:0;z-index:2147483001;background:rgba(20,20,30,.45);display:flex;align-items:flex-end;justify-content:center;padding:14px}@media(min-width:640px){#nv-vsheet{align-items:center}}' +
+        '#nv-vsheet .bx{width:100%;max-width:360px;background:#fff;border-radius:22px;padding:16px;font:600 14px "Plus Jakarta Sans",system-ui,sans-serif;color:#24242A;box-shadow:0 30px 70px -20px rgba(0,0,0,.5)}' +
+        '#nv-vsheet h4{margin:2px 4px 4px;font-size:16px;font-weight:800}#nv-vsheet p{margin:0 4px 12px;font-size:12.5px;color:#6B6B78;font-weight:600}' +
+        '#nv-vsheet button.o{display:flex;width:100%;align-items:center;justify-content:space-between;padding:12px 14px;margin-bottom:8px;border:1.5px solid #E4E4EC;border-radius:14px;background:#fff;font:inherit;color:inherit;cursor:pointer}' +
+        '#nv-vsheet button.o.sel{border-color:#6C70DC;background:#EEF0FF;color:#3A3D9C}#nv-vsheet button.o small{font-size:11.5px;color:#8A8A96;font-weight:600}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    var pillT = 0, lastPill = 0;
+    function showPill(want) {
+      try {
+        if (!document.body || window.NV_NO_VPILL) return;
+        var now = Date.now(); if (now - lastPill < 45000 && !document.getElementById('nv-vpill')) return;   // không làm phiền: tối đa 1 lần / 45 giây
+        lastPill = now; css();
+        var el = document.getElementById('nv-vpill');
+        if (!el) { el = document.createElement('div'); el.id = 'nv-vpill'; el.setAttribute('role', 'button'); el.onclick = function (e) { e.stopPropagation(); openPicker(); }; document.body.appendChild(el); }
+        el.innerHTML = ICO + '<span>' + vName(want && want.indexOf('__cloud:') === 0 ? want : '__system') + '</span><b>Đổi giọng</b>';
+        requestAnimationFrame(function () { el.classList.add('on'); });
+        clearTimeout(pillT); pillT = setTimeout(function () { el.classList.remove('on'); setTimeout(function () { if (!el.classList.contains('on')) el.remove(); }, 300); }, 4000);
+      } catch (e) {}
+    }
+    function openPicker() {
+      css();
+      var old = document.getElementById('nv-vsheet'); if (old) old.remove();
+      var cur0 = ''; try { cur0 = localStorage.getItem('nightVoice_en') || ''; } catch (e) {}
+      if (!cur0) cur0 = '__cloud:' + (window.NV_TTS_DEFAULT || 'us-f'); else if (cur0.indexOf('__cloud:') !== 0) cur0 = '__system';
+      var ov = document.createElement('div'); ov.id = 'nv-vsheet';
+      ov.innerHTML = '<div class="bx"><h4>Chọn giọng đọc tiếng Anh</h4><p>Giọng AI như người thật, máy nào nghe cũng giống nhau. Áp dụng cho mọi nút loa trên web (trên máy này).</p>' +
+        VOPT.map(function (o) { return '<button type="button" class="o' + (o[0] === cur0 ? ' sel' : '') + '" data-v="' + o[0] + '"><span>' + o[1] + '</span><small>' + (o[0] === cur0 ? 'Đang dùng' : (o[0] === '__system' ? 'Không cần mạng' : 'Nghe thử')) + '</small></button>'; }).join('') + '</div>';
+      ov.addEventListener('click', function (e) {
+        var b = e.target.closest('button.o'); if (!b) { if (e.target === ov) ov.remove(); return; }
+        try { localStorage.setItem('nightVoice_en', b.dataset.v); } catch (er) {}
+        if (b.dataset.v.indexOf('__cloud:') === 0) needPlan();
+        ov.querySelectorAll('button.o').forEach(function (x) { x.classList.toggle('sel', x === b); x.querySelector('small').textContent = x === b ? 'Đang dùng' : (x.dataset.v === '__system' ? 'Không cần mạng' : 'Nghe thử'); });
+        var pl = document.getElementById('nv-vpill'); if (pl) pl.remove();
+        try { window.NV_NO_VPILL_ONCE = 1; speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance('Hello! This is how I sound.'); u.lang = 'en-US'; speechSynthesis.speak(u); } catch (er) {}
+        setTimeout(function () { if (ov.parentNode) ov.remove(); }, 1600);
+      });
+      document.body.appendChild(ov);
+    }
+    window.NightVoice = { openPicker: openPicker };
     speechSynthesis.speak = function (u) {
       try {
         var l = String(u.lang || (u.voice && u.voice.lang) || '').toLowerCase();
         var k = /^zh|^cmn/.test(l) ? 'zh' : /^vi/.test(l) ? 'vi' : /^en/.test(l) ? 'en' : '';
         var want = k && localStorage.getItem('nightVoice_' + k);
-        if (!want && k === 'en' && window.NV_TTS_DEFAULT) want = '__cloud:' + window.NV_TTS_DEFAULT;   // trang Speaking: mặc định giọng AI
+        if (!want && k === 'en') want = '__cloud:' + (window.NV_TTS_DEFAULT || 'us-f');   // 09/12: mọi trang mặc định giọng AI Mỹ nữ
+        if (k === 'en') showPill(want);
         if (want && want.indexOf('__cloud:') === 0 && k === 'en') { speakCloud(u, want.slice(8)); return; }
         if (want === '__google') { speakGoogle(u, k); return; }
         if (want) {
