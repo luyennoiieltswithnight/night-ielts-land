@@ -240,6 +240,7 @@ function dailyQuota_(uid) {
 function chargeTurn_(uid) {
   const lock = LockService.getScriptLock(); lock.waitLock(8000);
   try {
+    if (Math.random() < 0.03) { try { cleanupOldProps(); } catch (e) {} }   // thỉnh thoảng dọn bộ đếm của các ngày trước
     const P = PropertiesService.getScriptProperties(), key = 'f_' + today_() + '_' + uid, n = Number(P.getProperty(key) || 0);
     if (n >= FREE_PER_DAY) return false;
     P.setProperty(key, String(n + 1));
@@ -476,4 +477,19 @@ function tts_(user, req) {
     if (i <= 20) cache.putAll(put, 21600);
   } catch (e) {}
   return { audio: audio };
+}
+
+
+/* 09/12: dọn các bộ đếm theo ngày đã cũ (f_YYYYMMDD_uid, ttsc_YYYYMMDD) trong Script Properties.
+   Quá 50 thuộc tính thì trang Cài đặt dự án chỉ cho xem, không cho thêm (vd. TTS_KEY) -> chạy hàm này để dọn.
+   Máy chủ cũng tự dọn thỉnh thoảng (khi chấm). Bộ đếm Writing trọn đời (w_uid) GIỮ NGUYÊN. */
+function cleanupOldProps() {
+  const P = PropertiesService.getScriptProperties(), all = P.getProperties(), today = today_();
+  let n = 0;
+  Object.keys(all).forEach(function (k) {
+    const m = k.match(/^(?:f|ttsc)_(\d{8})/);
+    if (m && m[1] < today) { P.deleteProperty(k); n++; }
+  });
+  console.log('Đã xoá ' + n + ' bộ đếm cũ, còn ' + (Object.keys(all).length - n) + ' thuộc tính.');
+  return n;
 }
