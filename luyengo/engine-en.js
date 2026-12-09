@@ -203,6 +203,51 @@ function posTag(label){
     return '<span style="display:inline-block;margin:0 4px 6px;padding:4px 12px;border-radius:999px;background:' + col + ';color:#fff;font-size:13px;font-weight:800;letter-spacing:.02em;line-height:1.2;box-shadow:0 2px 8px ' + col + '55">' + esc(l) + '</span>';
   }).join('');
 }
+/* Loại từ trên từng chữ trong ô gõ (09/12): gõ tới chữ nào thì hiện loại từ của chữ đó, mỗi loại một màu */
+var POS_SHORT = { noun:'n', verb:'v', adjective:'adj', adverb:'adv', preposition:'prep', conjunction:'conj', pronoun:'pron', determiner:'det', interjection:'interj' };
+var FUNC_POS = {};
+(function(){
+  var add = function(k, ws){ ws.split(' ').forEach(function(w){ FUNC_POS[w] = k; }); };
+  add('determiner','the a an this that these those my your his her its our their some any every each no another such');
+  add('preposition','in on at into onto of for with from by about over under between among through during without within against towards toward across after before behind beyond upon like despite throughout');
+  add('conjunction','and but or so because although though while if when unless whereas nor yet whether');
+  add('pronoun','i you he she it we they me him us them myself yourself himself herself itself ourselves themselves someone everyone anyone something everything anything nothing');
+  add('verb','is am are was were be been being have has had do does did can could will would should must may might shall');
+  add('adverb','not very really too also just often always never sometimes quite rather already still even');
+})();
+var WPOS = {}, WPOS_WAIT = {};
+function sufPos(w){
+  if(/(tion|sion|ment|ness|ism|ity|ance|ence|ship|hood|dom)s?$/.test(w)) return 'noun';
+  if(/ly$/.test(w) && w.length > 4) return 'adverb';
+  if(/(ful|ous|ive|able|ible|less|ish|ical)$/.test(w)) return 'adjective';
+  if(/(ize|ise|ify)$/.test(w)) return 'verb';
+  return '';
+}
+function wordPos(raw, c){
+  var w = String(raw||'').toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g,'');
+  if(!w || !/^[a-z][a-z'-]*$/.test(w) || w === 'to') return '';
+  if(FUNC_POS[w]) return FUNC_POS[w];
+  if(c && c.pos && String(c.word||'').trim().toLowerCase() === w){ var k0 = String(c.pos).toLowerCase(); for(var k in POS_SHORT){ if(k0.indexOf(k)===0 || k0===POS_SHORT[k] || k0.indexOf(POS_SHORT[k]+' ')===0) return k; } }
+  if(WPOS[w] !== undefined) return WPOS[w];
+  var pick = function(list){ var sp = sufPos(w); return (sp && (!list.length || list.indexOf(sp)>=0)) ? sp : (list[0] || sp || ''); };
+  var hit = null; try { hit = JSON.parse(localStorage.getItem('ltPos:' + w) || 'null'); } catch(e){}
+  if(hit){ WPOS[w] = pick(hit); return WPOS[w]; }
+  if(!WPOS_WAIT[w]){
+    WPOS_WAIT[w] = 1;
+    fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w)).then(function(r){ return r.ok ? r.json() : []; }).then(function(d){
+      var list = [];
+      (Array.isArray(d)?d:[]).forEach(function(en){ (en.meanings||[]).forEach(function(m){ var p=String(m.partOfSpeech||'').toLowerCase(); if(POS_SHORT[p] && list.indexOf(p)<0) list.push(p); }); });
+      try { localStorage.setItem('ltPos:' + w, JSON.stringify(list)); } catch(e){}
+      WPOS[w] = pick(list);
+      if(state.viewMode === 'type' && WPOS[w]) updateTyping();
+    }).catch(function(){ WPOS[w] = sufPos(w); if(state.viewMode === 'type' && WPOS[w]) updateTyping(); });
+  }
+  return sufPos(w);
+}
+function wordPosLabel(k, show){
+  var col = POS_COLOR[k] || '#64748B';
+  return '<span title="' + esc(POS_VI[k]||'') + '" style="display:block;height:18px;margin:0 auto 2px;padding:0 7px;border-radius:6px;background:' + col + ';color:#fff;font:800 11px/18px Plus Jakarta Sans,system-ui,sans-serif;letter-spacing:.03em;visibility:' + (k && show ? 'visible' : 'hidden') + '">' + (k ? esc(POS_SHORT[k]||'') : '&nbsp;') + '</span>';
+}
 function fillPos(){
   var el = document.getElementById('ltPos'); if(!el) return;
   var c = current(); if(c.kind!=='PHRASE') return;
@@ -347,8 +392,15 @@ function updateTyping(){
 
   var visualBox = document.getElementById('visualInputBox');
   if(visualBox){
-    var html = '';
+    var html = '', wStart = -1;
     for(var i=0;i<targetStr.length;i++){
+      if(targetStr[i] !== ' ' && wStart < 0){
+        wStart = i; var wEnd = targetStr.indexOf(' ', i); if(wEnd < 0) wEnd = targetStr.length;
+        var wk = wordPos(targetStr.slice(i, wEnd), c);
+        var wShow = state.revealed || state.completed || typedStr.length > i || (state.hintActive && state.hintEndIndex > i);
+        html += '<span style="display:inline-flex;flex-direction:column;align-items:center">' + wordPosLabel(wk, wShow) + '<span style="display:inline-flex">';
+      }
+      if(targetStr[i] === ' ' && wStart >= 0){ html += '</span></span>'; wStart = -1; }
       var actualChar = targetStr[i];
       var isSpace = actualChar === ' ';
       var displayChar = isSpace ? '&nbsp;' : '*';
@@ -371,6 +423,7 @@ function updateTyping(){
         }
       }
     }
+    if(wStart >= 0) html += '</span></span>';
     visualBox.innerHTML = html;
   }
 
@@ -534,8 +587,7 @@ function typeView(){
         '</div>' +
         '<div class="mt-8 text-center">' +
           '<div class="text-[10px] font-extrabold tracking-widest uppercase text-primary-400/80 mb-2">' + (c.kind==='PHRASE' ? 'Nghĩa cụm từ' : 'Nghĩa câu') + '</div>' +
-          (c.kind==='PHRASE' ? '<div id="ltPos" style="min-height:0"></div>' : '') +
-          '<div class="text-xl md:text-2xl font-extrabold text-slate-800">' + esc(c.promptVi) + '</div>' +
+                    '<div class="text-xl md:text-2xl font-extrabold text-slate-800">' + esc(c.promptVi) + '</div>' +
         '</div>' +
         '<div id="inputWrapper" class="relative w-full max-w-3xl mx-auto mt-10 bg-white border-2 border-primary-100 rounded-2xl shadow-sm cursor-text focus-within:border-primary-400 transition-all duration-300 overflow-hidden group" onclick="var el=document.getElementById(\\'hiddenInput\\');if(el)el.focus();">' +
           '<div id="visualInputBox" class="w-full text-center text-[26px] md:text-[32px] font-bold px-6 py-10 flex justify-center flex-wrap leading-[2.2]"></div>' +
@@ -569,7 +621,6 @@ function render(scrollTop){
         '<div class="max-w-[1300px] mx-auto p-5 md:p-8 lg:p-10 pb-24">' + content + '</div>' +
       '</main>' +
     '</div>';
-  if(state.viewMode === 'type') fillPos();
   loadVoices();
   // compositionstart/compositionend KHÔNG tự gắn được qua thuộc tính HTML nội tuyến kiểu
   // oncompositionend="..." (không giống oninput/onclick) trên nhiều trình duyệt — phải gắn bằng
