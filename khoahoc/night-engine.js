@@ -4711,7 +4711,7 @@
         btn(t.race, () => set({ race: !t.race, open: false }), "🦆", "Đua vịt gọi tên", "R"),
         h("button", { onClick: onClearAll, className: "w-full rounded-2xl px-3 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50" }, "🧹 Xoá hết đánh dấu & nét vẽ"),
         h("p", { className: "px-2 pb-1 text-[10px] leading-relaxed text-slate-400" }, HL_OK ? "Bôi đen chữ để in đậm, gạch chân, tô màu. " : "", "Không lưu gì: đóng trang là sạch.")),
-      h("div", { className: "flex max-w-[calc(100vw-24px)] items-center gap-2" },
+      h("div", { id: "nv-tb-row", className: "flex max-w-[calc(100vw-24px)] items-center gap-2" },
         h("button", { onClick: () => set({ open: !t.open }), title: "Công cụ giảng dạy", "aria-label": "Công cụ giảng dạy",
           className: `flex h-12 w-12 flex-none items-center justify-center rounded-full text-xl shadow-premium transition ${t.open || t.cover || present ? "bg-primary text-white" : "bg-white text-primary hover:bg-primary-light"}` }, "🎓"),
         /* Nút bút nhanh: iPad không có bàn phím nên bấm 1 lần là bật/tắt bút */
@@ -4878,9 +4878,9 @@
     /* 02/12: bút vẽ = bảng vẽ bằng ngón tay giống trang đề Reading/Listening (night-board.js): bật là màn hình đứng yên,
        nét phát sáng, 5 màu, chỉnh cỡ nét (nhớ lại); tắt là xoá hết nét. */
     useEffect(() => {
-      const go = () => window.NightBoard && window.NightBoard.setup({ button: false, z: 55, barLeft: 124, barBottom: 18, keys: false, anchor: '[aria-label="Tắt bút vẽ"],[aria-label="Bật bút vẽ"]' });
+      const go = () => window.NightBoard && window.NightBoard.setup({ button: false, z: 55, keys: false, mountIn: "#nv-tb-row" });
       if (window.NightBoard) go();
-      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261202f", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
+      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261209a", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
       const f = (e) => setT((o) => (o.draw === e.detail.on ? o : { ...o, draw: e.detail.on }));
       window.addEventListener("nightboard", f);
       return () => window.removeEventListener("nightboard", f);

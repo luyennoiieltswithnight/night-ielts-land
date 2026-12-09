@@ -16,7 +16,7 @@
     '#nv-pen-boot{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:' + (C.z + 1) + ';width:52px;height:52px;border-radius:999px;border:0;background:#fff;color:#6C70DC;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 28px -8px rgba(36,36,42,.45);touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '#nv-pen-boot.on{background:#24242A;color:#fff;box-shadow:0 0 0 3px rgba(108,112,220,.55),0 10px 28px -8px rgba(36,36,42,.6)}' +
     '#nv-pen-bar{position:fixed;left:' + C.barLeft + 'px;bottom:calc(' + C.barBottom + 'px + env(safe-area-inset-bottom));z-index:' + (C.z + 1) + ';display:none;align-items:center;gap:8px;background:#24242A;border-radius:999px;padding:6px 10px;box-shadow:0 10px 28px -10px rgba(0,0,0,.6)}' +
-    '#nv-pen-bar.on{display:flex}#nv-pen-bar button{width:32px;height:32px;border-radius:999px;border:0;cursor:pointer;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
+    '#nv-pen-bar.inline{position:static;flex:none}#nv-pen-bar.on{display:flex}#nv-pen-bar button{width:32px;height:32px;border-radius:999px;border:0;cursor:pointer;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '#nv-pen-bar .c.sel{outline:3px solid #fff;outline-offset:2px}#nv-pen-bar .u{background:#3A3A44;color:#fff;display:flex;align-items:center;justify-content:center;margin-left:4px}' +
     '#nv-pen-bar .dot{width:30px;height:30px;display:flex;align-items:center;justify-content:center;flex:none}#nv-pen-bar .dot i{display:block;border-radius:50%}' +
     '#nv-pen-bar .lb{display:flex;align-items:center;flex:none;margin-left:2px}#nv-pen-bar input.st[type=range]{width:90px}#nv-pen-bar input[type=range]{width:130px;height:30px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;touch-action:none}' +
@@ -134,8 +134,11 @@
     document.documentElement.classList.add('nv-board-on');
     try { window.dispatchEvent(new CustomEvent('nightboard', { detail: { on: true } })); } catch (e) {}
     btn.classList.add('on'); btn.innerHTML = ICON_X; btn.setAttribute('aria-label', 'Tắt bảng vẽ, xoá nét');
+    // 09/12 khoá học: thanh màu nằm NGAY TRONG hàng nút (cạnh nút bút) -> zoom kiểu gì cũng đi cùng nút, không lệch
+    var host = C.mountIn && document.querySelector(C.mountIn);
+    if (host) { if (bar.parentNode !== host) host.appendChild(bar); bar.classList.add('inline'); ['left', 'top', 'bottom', 'transform'].forEach(function (k) { bar.style[k] = ''; }); }
     bar.classList.add('on');
-    anchorBar();
+    if (!host) anchorBar();
   }
   /* khoá học: thanh màu nằm ngay bên phải nút bút, thẳng hàng với nút (đo vị trí nút thật) */
   function anchorBar() {
@@ -188,6 +191,7 @@
       var place = function () {
         var sc = vv.scale || 1;
         [btn, bar].forEach(function (el, k) {
+          if (el.classList.contains('inline')) return;   // thanh nằm trong hàng nút của khoá học: hàng nút tự lo khi zoom
           if (Math.abs(sc - 1) < 0.01) { el.style.transform = ''; el.style.top = ''; el.style.bottom = ''; el.style.left = ''; if (k) anchorBar(); return; }
           el.style.bottom = 'auto'; el.style.top = '0px'; el.style.left = '0px'; el.style.transformOrigin = '0 0';
           el.style.transform = 'translate(' + (vv.offsetLeft + (k ? C.barLeft : 16) / sc) + 'px,' + (vv.offsetTop + vv.height - (k ? C.barBottom + 44 : 68) / sc) + 'px) scale(' + (1 / sc) + ')';
