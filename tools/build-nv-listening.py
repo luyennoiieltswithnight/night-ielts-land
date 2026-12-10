@@ -48,6 +48,8 @@ def check(orig, new, transcript, errs):
                     if not any(norm(a).strip() and norm(a).strip() in transcript for a in alts):
                         errs.append(f'{tag}: đáp án "{q["answer"]}" không thấy trong transcript (kiểm tra tay)')
 
+TTS_ERRS = []
+
 def parse_script(path):
     """Kịch bản audio tự tạo: trả về {section: [(speaker, text_hiển_thị)]} và {qNum: câu chứa đáp án}."""
     secs, locs, cur = {}, {}, None
@@ -57,6 +59,12 @@ def parse_script(path):
         if ln.startswith('#PART'):
             cur = int(ln.split('|')[0].split()[-1]); secs[cur] = []; continue
         spk, txt = ln.split(':', 1)
+        tm = re.search(r'\{TTS:(.*?)\}', txt)
+        if tm:   # máy đọc CHỈ đọc phần trong {TTS:...} -> phải bao trọn cả dòng, không thì audio bị mất câu
+            shown = re.sub(r'\[\d+:(.*?)\]', r'\1', re.sub(r'\{TTS:.*?\}', '', txt))
+            words = lambda x: [w for w in re.sub(r"[^a-z' ]", ' ', x.lower()).split() if len(w) > 3 and not re.search(r'(ty|teen|th|red|and)$', w)]
+            miss = [w for w in words(shown) if w not in words(tm.group(1))]
+            if len(miss) > 2: TTS_ERRS.append(f'{path}: dòng "{shown.strip()[:60]}" — {{TTS:}} không đọc: {" ".join(miss[:8])}')
         txt = re.sub(r'\{TTS:.*?\}', '', txt).strip()
         for m in re.finditer(r'\[(\d+):(.*?)\]', txt): locs[int(m.group(1))] = m.group(2)
         secs[cur].append((spk.strip(), txt))
@@ -128,6 +136,7 @@ def build(spec_path):
             out = re.sub(rf'(id="passage-{n2}-text"[^>]*>)(.*?)(\s*</div>)', lambda mm: mm.group(1) + '\n' + script_html(L) + mm.group(3), out, count=1, flags=re.S)
         for n2 in range(1, 41):
             if n2 not in locs: errs.append(f'Kịch bản thiếu vị trí đáp án câu {n2}')
+        errs.extend(TTS_ERRS); TTS_ERRS.clear()
     out = re.sub(r'test-theme\.js\?v=[^"\']*', 'test-theme.js?v=20261206nv', out)
     dest = os.path.join(ROOT, 'listening', 'nv', os.path.basename(spec_path).replace('.json', '.html'))
     hard = [e for e in errs if 'kiểm tra tay' not in e]
