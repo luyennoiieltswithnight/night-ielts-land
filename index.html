@@ -584,7 +584,7 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261210b"></script>
+<script src="night-plan.js?v=20261210c"></script>
 <script src="night-home.js?v=1d"></script>
 <script src="night-wall.js?v=5"></script>
 <script src="night-costs.js?v=3"></script>
@@ -3583,7 +3583,9 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             // Mạng tới Firestore chập chờn thì không treo trang: chờ tối đa vài giây rồi dùng phương án dự phòng.
             const withT = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(Object.assign(new Error('timeout'), { code: 'timeout' })), ms))]);
             let snap = null, fromServer = false;
-            try { snap = await withT(getDocFromServer(userRef), 8000); fromServer = true; }
+            try { snap = await (window.nvUserDocREST ? window.nvUserDocREST(user, 5000) : Promise.reject(new Error('no rest'))); fromServer = true; }   // đọc nhanh qua REST (iPad/Safari hay kẹt kết nối Firestore)
+            catch (e0) { console.warn('REST chậm/lỗi, dùng Firestore:', e0 && e0.message); }
+            if (!fromServer) try { snap = await withT(getDocFromServer(userRef), 8000); fromServer = true; }
             catch (e) {
                 console.warn('Không hỏi được máy chủ, thử bản lưu trên máy:', e && (e.code || e.message));
                 try { snap = await withT(getDoc(userRef), 4000); } catch (e2) { snap = null; }

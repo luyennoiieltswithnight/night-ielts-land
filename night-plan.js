@@ -47,6 +47,33 @@
     try { return new URL('./', s ? s.src : location.href).href; } catch (e) { return '/'; }
   }
 
+  /* ---------- Đọc hồ sơ tài khoản qua REST (10/12) ----------
+     Safari/iPad đôi khi kẹt kết nối "Listen" của Firestore -> trang xoay lâu và không nhận gói.
+     Đọc 1 tài liệu users/{uid} bằng fetch thường: nhanh, ổn định, vẫn qua luật bảo mật (gửi kèm token đăng nhập). */
+  function fsVal(v) {
+    if (!v) return null;
+    if ('stringValue' in v) return v.stringValue;
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return Number(v.doubleValue);
+    if ('booleanValue' in v) return v.booleanValue;
+    if ('nullValue' in v) return null;
+    if ('timestampValue' in v) return Date.parse(v.timestampValue);
+    if ('arrayValue' in v) return (v.arrayValue.values || []).map(fsVal);
+    if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; for (var k in f) o[k] = fsVal(f[k]); return o; }
+    return null;
+  }
+  window.nvUserDocREST = function (user, ms) {
+    return Promise.race([
+      user.getIdToken().then(function (tk) {
+        return fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + encodeURIComponent(user.uid), { headers: { Authorization: 'Bearer ' + tk }, cache: 'no-store' });
+      }).then(function (r) {
+        if (r.status === 404) return { exists: function () { return false; }, data: function () { return undefined; } };
+        if (!r.ok) throw new Error('rest ' + r.status);
+        return r.json().then(function (j) { var d = fsVal({ mapValue: { fields: j.fields || {} } }); return { exists: function () { return true; }, data: function () { return d; } }; });
+      }),
+      new Promise(function (_, j) { setTimeout(function () { j(new Error('rest timeout')); }, ms || 5000); })
+    ]);
+  };
   /* ---------- Firebase ---------- */
   var fbP = null;
   function fb() {
@@ -93,7 +120,7 @@
         var unsub = o.authM.onAuthStateChanged(o.auth, function (user) {
           unsub();
           if (!user) { me = null; lsSet(LS_ME, null); return res(); }
-          o.fs.getDoc(o.fs.doc(o.db, 'users', user.uid)).then(function (s) {
+          window.nvUserDocREST(user).catch(function () { return o.fs.getDoc(o.fs.doc(o.db, 'users', user.uid)); }).then(function (s) {
             var d = s.exists() ? s.data() : { role: 'user' };
             if (s.exists() && !d.role) o.fs.updateDoc(o.fs.doc(o.db, 'users', user.uid), { role: 'user' }).catch(function () {});   // hồ sơ thiếu vai trò -> User (không tự thành Học sinh)
             me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'user', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {} };
