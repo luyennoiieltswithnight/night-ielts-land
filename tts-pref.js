@@ -128,9 +128,11 @@
       ov.addEventListener('click', function (e) {
         var b = e.target.closest('button.o'); if (!b) { if (e.target === ov) ov.remove(); return; }
         try { localStorage.setItem('nightVoice_en', b.dataset.v); } catch (er) {}
+        try { window.dispatchEvent(new CustomEvent('nv-voice', { detail: b.dataset.v })); } catch (er) {}
         if (b.dataset.v.indexOf('__cloud:') === 0) needPlan();
         ov.querySelectorAll('button.o').forEach(function (x) { x.classList.toggle('sel', x === b); x.querySelector('small').textContent = x === b ? 'Đang dùng' : (x.dataset.v === '__system' ? 'Không cần mạng' : 'Nghe thử'); });
         var pl = document.getElementById('nv-vpill'); if (pl) pl.remove();
+        if (window.NV_VOICE_PREVIEW && window.NV_VOICE_PREVIEW(b.dataset.v)) { setTimeout(function () { if (ov.parentNode) ov.remove(); }, 1600); return; }
         try { window.NV_NO_VPILL_ONCE = 1; speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance('Hello! This is how I sound.'); u.lang = 'en-US'; speechSynthesis.speak(u); } catch (er) {}
         setTimeout(function () { if (ov.parentNode) ov.remove(); }, 1600);
       });

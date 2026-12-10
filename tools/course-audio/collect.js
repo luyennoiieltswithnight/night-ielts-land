@@ -1,0 +1,43 @@
+/* Gom toàn bộ câu tiếng Anh có nút loa trong các khoá học (giaotiep, speaking6, writing, chuyende)
+   theo từng buổi -> khoahoc/audio/lessons.json { "giaotiep/buoi-01": { h, t: [câu...] } }.
+   GitHub Actions (course-audio.yml) đọc file này, tạo sẵn MP3 (Kokoro) cho 4 giọng us-f, us-m, gb-f, gb-m,
+   đăng lên Release "course-audio" và ghi mục lục khoahoc/audio/idx/<khoá>__<buổi>.json cho trình duyệt.
+   Chạy: node tools/course-audio/collect.js */
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const ROOT = path.join(__dirname, '..', '..');
+const DIRS = ['giaotiep', 'speaking6', 'writing', 'chuyende'];
+const KEYS = new Set(['example', 'q', 'text', 'sample', 'line', 'word', 'phrase', 'en', 'w', 'words', 'sp', 'job', 'say', 'more', 'pattern', 'a', 'b', 'answer', 'model', 'sentence', 'ex']);
+const VI = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+const { norm, clean } = require('./key.js');
+let out = new Map();
+const LESSONS = {};
+function add(t) {
+  t = clean(t);
+  if (!t || VI.test(t) || !/[a-z]{2}/i.test(t) || t.length > 600 || /https?:|\.(webp|png|jpg|mp3|html)\b|^\/.*\/$/.test(t)) return;
+  const k = norm(t); if (k && !out.has(k)) out.set(k, t);
+}
+function walk(v, k) {
+  if (typeof v === 'string') { if (KEYS.has(k)) add(v); }
+  else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
+  else if (v && typeof v === 'object') for (const kk in v) walk(v[kk], kk);
+}
+let n = 0, bad = [];
+for (const d of DIRS) {
+  for (const f of fs.readdirSync(path.join(ROOT, 'khoahoc', d)).filter((x) => /\.html$/.test(x)).sort()) {
+    const src = fs.readFileSync(path.join(ROOT, 'khoahoc', d, f), 'utf8');
+    const blocks = [...src.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    let got = 0;
+    const ctx = { NightLesson: { render: (c) => { got++; walk(c, ''); } }, console: { log() {}, warn() {}, error() {} } };
+    ctx.window = ctx; ctx.document = { getElementById: () => null, querySelector: () => null, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), head: { appendChild() {} }, body: { appendChild() {} } };
+    ctx.localStorage = { getItem: () => null, setItem() {} }; ctx.location = { search: '', pathname: '/' }; ctx.addEventListener = () => {}; ctx.setTimeout = () => 0;
+    vm.createContext(ctx);
+    for (const b of blocks) { try { vm.runInContext(b, ctx, { timeout: 2000 }); } catch (e) {} }
+    if (got) { n++; add('Hello! This is how I sound.'); const t = [...out.values()]; if (t.length) LESSONS[d + '/' + f.replace(/\.html$/, '')] = { h: require('crypto').createHash('sha1').update(JSON.stringify(t)).digest('hex').slice(0, 10), t }; }
+    else if (/NightLesson/.test(src)) bad.push(d + '/' + f);
+    out = new Map();
+  }
+}
+const all = Object.values(LESSONS).flatMap((x) => x.t);
+fs.mkdirSync(path.join(ROOT, 'khoahoc', 'audio'), { recursive: true });
+fs.writeFileSync(path.join(ROOT, 'khoahoc', 'audio', 'lessons.json'), JSON.stringify(LESSONS));
+console.log(`${n} bài · ${all.length} câu · ${all.reduce((a, t) => a + t.length, 0)} ký tự` + (bad.length ? ' · không đọc được: ' + bad.join(', ') : ''));

@@ -7,7 +7,7 @@
    Gồm: giọng đọc UK/US, dịch khi bôi đen, ô ghi chú, phụ đề trực tiếp (CC), quiz, từ vựng (ảnh Irasutoya/ảnh/emoji), nút In / PDF, các khối
    Speaking (cards, criteria, formula, models, speak + nút AI). Trước đây là giaotiep-engine.js + speaking-engine.js. */
 (function() {
-  try { if (!window.__nightVoicePref) { const s = document.createElement("script"); s.src = "/tts-pref.js?v=7"; document.head.appendChild(s); } } catch (e) {}
+  try { if (!window.__nightVoicePref) { const s = document.createElement("script"); s.src = "/tts-pref.js?v=8"; document.head.appendChild(s); } } catch (e) {}
   const { useState, useRef, useEffect, useCallback } = React;
   /* Kho tiến độ (night-progress.js gắn vào khi đã đăng nhập). Mặc định: không lưu. */
   let NVP = { get: (k, d) => d, set() {}, track: false, onRemote: () => () => {} };
@@ -15,6 +15,7 @@
   function useNvpRemote(apply) { useEffect(() => (NVP.onRemote ? NVP.onRemote(apply) : undefined), []); }
   const TTS_OK = typeof window !== "undefined" && "speechSynthesis" in window;
   let ACCENT = "en-GB";
+  try { if (/^__cloud:us-/.test(localStorage.getItem("nightVoice_en") || "")) ACCENT = "en-US"; } catch (e) {}
   function pickVoice(lang) {
     if (!TTS_OK) return null;
     const voices = window.speechSynthesis.getVoices() || [];
@@ -22,6 +23,7 @@
   }
   function speak(text, rate = 0.9) {
     if (/^zh/.test(ACCENT) && text) { speakZh(text, Math.min(rate, 0.9)); return; }
+    if (typeof caSpeak === "function" && caSpeak(text, null, rate)) return;
     if (!TTS_OK || !text) return;
     try {
       window.speechSynthesis.cancel();
@@ -66,14 +68,97 @@
   }
   function speakAs(text, g, rate) {
     if (/^zh/.test(ACCENT)) return speak(text, rate);
+    if (caSpeak(text, g, rate)) return;
     if (!TTS_OK || !text) return;
     try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(utter(text, g, rate)); } catch (e) {}
   }
   function speakDialogue(lines, speakers) {
     if (/^zh/.test(ACCENT)) return speak(lines.map((l) => l.line).join(" "), 0.85);
+    if ((CA.idx || window.NightVoice) && caDialogue(lines, speakers)) return;
     if (!TTS_OK) return;
     try { window.speechSynthesis.cancel(); lines.forEach((l) => window.speechSynthesis.speak(utter(l.line, spkGender(l.who, speakers.indexOf(l.who)), 0.88))); } catch (e) {}
   }
+  /* ---- Audio tạo sẵn cho khoá học (10/12): mỗi buổi có sẵn 1 file MP3 / giọng (Mỹ nữ, Mỹ nam, Anh nữ, Anh nam) trên Release course-audio,
+     mục lục vị trí từng câu ở /khoahoc/audio/idx/<khoá>__<buổi>.json. Bấm loa là tua tới đúng câu và phát ngay.
+     Câu chưa có trong file -> giọng AI tạo khi bấm (tts-pref.js) như cũ. */
+  const CA = { idx: null, els: {}, seq: 0, timer: 0, cur: null, REL: "https://github.com/luyennoiieltswithnight/night-ielts-land/releases/download/course-audio/" };
+  function caNorm(t) {
+    return String(t || "").replace(/<[^>]+>/g, " ").replace(/\*+/g, "").replace(/\s*[|·•]\s*/g, ", ").replace(/[()‿↗↘_]/g, " ").replace(/\s+/g, " ").trim()
+      .toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  (function caLoad() {
+    try {
+      const m = location.pathname.match(/\/khoahoc\/([^/]+)\/(buoi-[^/.]+)/); if (!m) return;
+      fetch("/khoahoc/audio/idx/" + m[1] + "__" + m[2] + ".json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { CA.idx = j; }).catch(() => {});
+    } catch (e) {}
+  })();
+  /* giọng đang chọn: giọng Mỹ/Anh theo nút UK·US, nam/nữ theo "Chọn giọng" (mặc định nữ) */
+  function caGender() { let v = ""; try { v = localStorage.getItem("nightVoice_en") || ""; } catch (e) {} const m = v.match(/^__cloud:(?:us|gb)-([fm])$/); return m ? m[1] : "f"; }
+  function caVid(g) { return (ACCENT === "en-US" ? "us" : "gb") + "-" + (g || caGender()); }
+  function caStop() { CA.seq++; clearTimeout(CA.timer); if (CA.cur) { try { CA.cur.pause(); } catch (e) {} CA.cur = null; } }
+  function caSeg(text, vid) { const e = CA.idx && CA.idx[vid]; const k = e && e.k[caNorm(text)]; return k ? { f: e.f, s: k[0], d: k[1] } : null; }
+  /* phát 1 đoạn trong file của buổi; done() khi xong. Trả về false nếu câu này chưa có sẵn */
+  function caPlaySeg(seg, rate, seq, done) {
+    let a = CA.els[seg.f];
+    if (!a) { a = CA.els[seg.f] = new Audio(); a.preload = "auto"; a.src = CA.REL + seg.f; }
+    CA.cur = a;
+    const pr = Math.max(0.75, Math.min(1, (rate || 0.9) / 0.9));
+    const go = () => {
+      if (seq !== CA.seq) return;
+      try { a.currentTime = seg.s; } catch (e) {}
+      a.playbackRate = pr;
+      const p = a.play();
+      const arm = () => { a.removeEventListener("playing", arm); if (seq !== CA.seq) return; clearTimeout(CA.timer); CA.timer = setTimeout(() => { if (seq !== CA.seq) return; try { a.pause(); } catch (e) {} done && done(); }, (seg.d / pr) * 1000 + 120); };
+      a.addEventListener("playing", arm);
+      if (p && p.catch) p.catch(() => { a.removeEventListener("playing", arm); done && done(true); });
+    };
+    if (a.readyState >= 1) go(); else { const once = () => { a.removeEventListener("loadedmetadata", once); go(); }; a.addEventListener("loadedmetadata", once); try { a.load(); } catch (e) {} }
+    return true;
+  }
+  /* giọng AI tạo khi bấm (dự phòng cho câu chưa có sẵn) */
+  function caCloud(text, vid, rate, seq, done) {
+    if (!(window.NightVoice && NightVoice.getAudio)) { try { const u = new SpeechSynthesisUtterance(String(text)); u.lang = ACCENT; u.rate = rate || 0.9; u.onend = () => done && done(); window.speechSynthesis.speak(u); } catch (e) { done && done(); } return; }
+    let a = CA.els.__cloud || (CA.els.__cloud = new Audio());
+    try { NightVoice.unlock(a); } catch (e) {}
+    NightVoice.getAudio(String(text).replace(/\s*[|·•]\s*/g, ", ").replace(/[()*‿↗↘]/g, " "), vid).then((b) => {
+      if (seq !== CA.seq) return;
+      CA.cur = a; a.src = "data:audio/mpeg;base64," + b; a.playbackRate = Math.max(0.75, Math.min(1, (rate || 0.9) / 0.9));
+      a.onended = () => { if (seq === CA.seq) done && done(); };
+      const p = a.play(); if (p && p.catch) p.catch(() => done && done());
+    }, () => done && done());
+  }
+  /* trả về true nếu đã lo việc đọc (có sẵn hoặc giọng AI) */
+  function caSpeak(text, g, rate) {
+    if (/^zh/.test(ACCENT) || !text) return false;
+    caStop(); try { window.speechSynthesis.cancel(); } catch (e) {}
+    const seq = CA.seq, vid = caVid(g), seg = caSeg(text, vid);
+    if (seg) return caPlaySeg(seg, rate, seq);
+    if (!CA.idx) return false;   // buổi chưa có audio tạo sẵn -> để cách cũ lo
+    caCloud(text, vid, rate, seq);
+    return true;
+  }
+  function caDialogue(lines, speakers) {
+    if (/^zh/.test(ACCENT)) return false;
+    caStop(); try { window.speechSynthesis.cancel(); } catch (e) {}
+    const seq = CA.seq;
+    let i = 0;
+    const next = () => {
+      if (seq !== CA.seq || i >= lines.length) return;
+      const l = lines[i++], vid = caVid(spkGender(l.who, speakers.indexOf(l.who))), seg = caSeg(l.line, vid);
+      const after = () => { CA.timer = setTimeout(next, 250); };
+      if (seg) caPlaySeg(seg, 0.88, seq, after); else caCloud(l.line, vid, 0.88, seq, after);
+    };
+    next();
+    return true;
+  }
+  /* nghe thử khi chọn giọng trong bảng "Chọn giọng" */
+  window.NV_VOICE_PREVIEW = (v) => {
+    const m = String(v || "").match(/^__cloud:(us|gb)-([fm])$/); if (!m || /^zh/.test(ACCENT)) return false;
+    ACCENT = m[1] === "us" ? "en-US" : "en-GB";
+    try { window.dispatchEvent(new CustomEvent("nv-accent", { detail: ACCENT })); } catch (e) {}
+    caSpeak("Hello! This is how I sound.", m[2], 0.9);
+    return true;
+  };
   const AVATAR = { f: ["daigakusei_woman_3256.webp", "taisyoku_hanataba_young_woman_8708.webp"], m: ["daigakusei_man_3843.webp", "job_roudousya_young_8507.webp"] };
   function avatarOf(name, speakers) {
     const idx = Math.max(0, speakers.indexOf(name)), g = spkGender(name, idx);
@@ -4801,7 +4886,7 @@
           })),
         !NV_ADMIN && NV_CTX && NV_CTX.user && h("button", { onClick: () => nvOpenGuide(lesson), title: "Hướng dẫn học khoá · mua khoá", className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white hover:bg-white/20" }, "❓"),
         (NV_ADMIN || (NV_CTX && NV_CTX.user)) && h("button", { onClick: () => nvTryPrint(lesson), title: "In phiếu học tập / Lưu PDF", className: "flex h-10 shrink-0 items-center gap-1 rounded-full bg-white/10 px-3 text-xs font-bold text-white hover:bg-white/20" }, "🖨", h("span", { className: "hidden sm:inline" }, " In / PDF")),
-        h("div", { className: "flex shrink-0 items-center rounded-full bg-white/10 p-1" }, (isZhLesson(lesson) ? [["zh-CN", "普通话"], ["zh-TW", "台灣"]] : [["en-GB", "UK"], ["en-US", "US"]]).map(([k, l]) => h("button", { key: k, onClick: () => changeAccent(k), className: `rounded-full px-2.5 py-1.5 text-[11px] font-extrabold transition ${accent === k ? "bg-primary text-white" : "text-white/50 hover:text-white"}` }, l)))));
+        h("div", { className: "flex shrink-0 items-center rounded-full bg-white/10 p-1" }, (isZhLesson(lesson) ? [["zh-CN", "普通话"], ["zh-TW", "台灣"]] : [["en-GB", "UK"], ["en-US", "US"]]).map(([k, l]) => h("button", { key: k, onClick: () => changeAccent(k), className: `rounded-full px-2.5 py-1.5 text-[11px] font-extrabold transition ${accent === k ? "bg-primary text-white" : "text-white/50 hover:text-white"}` }, l)).concat(isZhLesson(lesson) ? [] : [h("button", { key: "v", type: "button", title: "Chọn giọng đọc (Anh/Mỹ · nam/nữ)", onClick: () => { if (window.NightVoice && NightVoice.openPicker) NightVoice.openPicker(); }, className: "ml-0.5 rounded-full px-2.5 py-1.5 text-[11px] font-extrabold text-white/80 hover:text-white bg-white/10" }, "Giọng")]))));
   }
   function NvStat({ label, value, icon, tone }) {
     const T = tone === "peach" ? ["border-peach bg-peach-light", "bg-peach/25 text-peach-dark"] : ["border-primary bg-primary-light", "bg-primary/20 text-primary"];
@@ -4865,7 +4950,8 @@
   function LessonApp({ lesson }) {
     const readingRef = useRef(null);
     const [accent, setAccent] = useState(ACCENT);
-    const changeAccent = (a) => { ACCENT = a; setAccent(a); };
+    const changeAccent = (a) => { ACCENT = a; setAccent(a); if (!/^zh/.test(a)) { try { localStorage.setItem("nightVoice_en", "__cloud:" + (a === "en-US" ? "us" : "gb") + "-" + caGender()); } catch (e) {} } };
+    useEffect(() => { const f = (e) => setAccent(e.detail); window.addEventListener("nv-accent", f); return () => window.removeEventListener("nv-accent", f); }, []);
     const sections = lesson.sections || [];
     const B8KEY = `night-${courseKeyOf(lesson)}-${lesson.id}-band8`;
     const [b8open, setB8open] = useState(() => lsGet(B8KEY, false) || /^#b8-|^#band8$/.test(location.hash) || sections.some((x) => x.band8 && location.hash === "#" + x.id));

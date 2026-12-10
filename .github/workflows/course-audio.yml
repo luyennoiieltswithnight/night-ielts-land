@@ -1,0 +1,88 @@
+# Tạo sẵn audio cho các khoá học (giọng Kokoro: Mỹ nữ/nam, Anh nữ/nam).
+# Chạy khi bài học thay đổi hoặc bấm tay. Chỉ tạo lại buổi có nội dung đổi.
+# MP3 nằm ở Release "course-audio" (không làm nặng repo), mục lục ở khoahoc/audio/idx/.
+name: Audio khoá học
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'khoahoc/giaotiep/**.html'
+      - 'khoahoc/speaking6/**.html'
+      - 'khoahoc/writing/**.html'
+      - 'khoahoc/chuyende/**.html'
+      - 'tools/course-audio/**'
+permissions:
+  contents: write
+concurrency:
+  group: course-audio
+  cancel-in-progress: false
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        voice: [us-f, gb-f, us-m, gb-m]
+        shard: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: kokoro-model
+          key: kokoro-v1.0
+      - name: Cài Kokoro
+        run: |
+          pip install -q kokoro-onnx==0.6.1 soundfile numpy
+          mkdir -p kokoro-model
+          [ -f kokoro-model/kokoro-v1.0.onnx ] || curl -sSL -o kokoro-model/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+          [ -f kokoro-model/voices-v1.0.bin ] || curl -sSL -o kokoro-model/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+      - name: Gom câu và tạo audio
+        env:
+          KOKORO_MODEL: kokoro-model/kokoro-v1.0.onnx
+          KOKORO_VOICES: kokoro-model/voices-v1.0.bin
+        run: |
+          node tools/course-audio/collect.js
+          python tools/course-audio/gen.py ${{ matrix.voice }} ${{ matrix.shard }} 5 out
+          ls out 2>/dev/null | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ca-${{ matrix.voice }}-${{ matrix.shard }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 3
+  publish:
+    needs: gen
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: res
+          pattern: ca-*
+      - name: Đăng MP3 lên Release + ghi mục lục
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s globstar nullglob
+          files=(res/**/*.mp3)
+          echo "Có ${#files[@]} file mới"
+          [ ${#files[@]} -eq 0 ] && exit 0
+          gh release view course-audio >/dev/null 2>&1 || gh release create course-audio --title "Audio khoá học" --notes "Audio tạo sẵn cho các khoá học (tự động)." --latest=false
+          # xoá bản cũ của cùng buổi + giọng
+          old=$(gh release view course-audio --json assets --jq '.assets[].name')
+          for f in "${files[@]}"; do
+            b=$(basename "$f"); pre="${b%.*.mp3}"
+            for o in $old; do case "$o" in "$pre".*.mp3) [ "$o" != "$b" ] && gh release delete-asset course-audio "$o" -y || true;; esac; done
+          done
+          printf '%s\n' "${files[@]}" | xargs -n 20 gh release upload course-audio --clobber
+          python tools/course-audio/publish.py res
+          git config user.name "Night IELTS bot"
+          git config user.email "luyennoiieltswithnight@users.noreply.github.com"
+          git add khoahoc/audio/idx
+          git diff --cached --quiet || (git commit -m "Audio khoá học: cập nhật mục lục" && git pull --rebase -q && git push)
