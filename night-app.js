@@ -1,5 +1,5 @@
 /* Giáng sinh: tải hiệu ứng trang trí (tự tắt sau 01/01) */
-(function(){try{var m=new Date().getMonth(),d=new Date().getDate();if(!(m===11||(m===0&&d<=1))&&!/[?&]xmas=1/.test(location.search))return;if(document.getElementById('nvx-js'))return;var s=document.createElement('script');s.id='nvx-js';s.src='/xmas.js?v=1';s.async=true;(document.head||document.documentElement).appendChild(s);}catch(e){}})();
+(function(){try{var m=new Date().getMonth(),d=new Date().getDate();if(!(m===11||(m===0&&d<=1))&&!/[?&]xmas=1/.test(location.search))return;if(document.getElementById('nvx-js'))return;var s=document.createElement('script');s.id='nvx-js';s.src='/xmas.js?v=2';s.async=true;(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Night IELTS — chạy dạng web app (đã "Thêm vào màn hình chính"):
    1) Link / window.open trong cùng trang web → mở ngay trong cửa sổ hiện tại (không bật cửa sổ mới).
    2) Trang con có nút "‹ Quay lại" — tự né các nút nổi của trang (dò lại mỗi khi trang đổi), chật thì thu thành "‹"; giữ & kéo để dời chỗ (nhớ riêng từng trang).

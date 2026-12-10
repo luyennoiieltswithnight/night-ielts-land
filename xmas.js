@@ -168,8 +168,6 @@
       document.body.appendChild(w); built.push(w);
       if (STUDY) setTimeout(function () { w.style.opacity = '0'; setTimeout(function () { w.remove(); }, 700); }, 9000);   // trang làm bài: chào rồi trốn đi
       if (HOME) {
-        var hero = document.querySelector('.nv-hero');
-        if (hero) { if (getComputedStyle(hero).position === 'static') hero.style.position = 'relative'; var hs = img(s.santa, IRA + 'christmas_family_6361.webp', 'nvx-hero-santa'); hero.appendChild(hs); built.push(hs); }
         var chips = document.querySelector('.nv-hero .chips');
         if (chips) { var ch = el('span', { 'class': 'nvx-chip' }, 'Merry Christmas'); chips.insertBefore(ch, chips.firstChild); built.push(ch); }
         var cr = document.querySelector('.nv-courses');
