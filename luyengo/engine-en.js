@@ -622,6 +622,8 @@ function render(scrollTop){
       '</main>' +
     '</div>';
   loadVoices();
+  // tạo sẵn giọng AI cho câu đang làm + 3 câu kế tiếp -> bấm qua là đọc liền (09/12)
+  if(state.viewMode === 'type'){ try { if(window.NightVoice && NightVoice.prefetch){ var pf = [], ph = state.practiceType === 'phrase'; for(var k = state.practiceIndex; k < ITEMS.length && pf.length < 4; k++){ var it = ITEMS[k]; if(it) pf.push(ph ? it.phrase : it.sentence); } NightVoice.prefetch(pf); } } catch(e){} }
   // compositionstart/compositionend KHÔNG tự gắn được qua thuộc tính HTML nội tuyến kiểu
   // oncompositionend="..." (không giống oninput/onclick) trên nhiều trình duyệt — phải gắn bằng
   // addEventListener sau khi phần tử #hiddenInput vừa được innerHTML tạo lại ở trên.
