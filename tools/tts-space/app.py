@@ -94,8 +94,8 @@ def build(K, text, base):
             say(f"Now listen and answer questions {a} to {b}.", 1.0); prev = None
             continue
         spk, txt = ln.split(":", 1)
-        add(tts(clean(txt), voices[spk.strip()]))
-        add(sil(0.5 if prev == spk else 0.35)); prev = spk
+        add(tts(clean(txt), voices[spk.strip()], 0.92))   # chậm hơn một chút, gần nhịp đề thật
+        add(sil(0.55 if prev == spk else 0.75)); prev = spk
     add(sil(1.2)); say(f"That is the end of Part {part}. You now have half a minute to check your answers.", 0.3); add(sil(30))
     say("That is the end of the listening test.", 1.5)
     sf.write(base + ".wav", np.concatenate(chunks), SR)
