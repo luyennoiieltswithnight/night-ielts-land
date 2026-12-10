@@ -2,8 +2,8 @@
 Mỗi buổi -> 1 file MP3 ghép nối tiếp tất cả câu (cách nhau 0,6 giây) + mục lục vị trí từng câu.
 Buổi nào nội dung không đổi (khớp mã h trong khoahoc/audio/idx) thì bỏ qua.
 Dùng: python3 tools/course-audio/gen.py <giọng us-f|us-m|gb-f|gb-m> <shard> <số shard> <thư mục ra>"""
-import json, os, re, subprocess, sys
-import numpy as np, soundfile as sf
+import json, os, re, sys
+import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VOICES = {'us-f': ('af_heart', 'en-us'), 'us-m': ('am_michael', 'en-us'), 'gb-f': ('bf_emma', 'en-gb'), 'gb-m': ('bm_george', 'en-gb')}
 SR, GAP = 24000, 0.6
@@ -44,10 +44,11 @@ def main(vid, shard, nsh, out):
             k[key] = [round(t, 3), round(d, 3)]
             chunks += [a, gap]; t += d + GAP
         base = lid.replace('/', '__') + '.' + vid + '.' + L['h'][:8]
-        sf.write(os.path.join(out, base + '.wav'), np.concatenate(chunks), SR)
-        # CBR để tua chính xác tới từng câu
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', os.path.join(out, base + '.wav'), '-ac', '1', '-ar', '24000', '-codec:a', 'libmp3lame', '-b:a', '48k', os.path.join(out, base + '.mp3')], check=True)
-        os.remove(os.path.join(out, base + '.wav'))
+        # MP3 CBR 48 kbps (mono 24 kHz) để tua chính xác tới từng câu
+        import lameenc
+        enc = lameenc.Encoder(); enc.set_bit_rate(48); enc.set_in_sample_rate(SR); enc.set_channels(1); enc.set_quality(2)
+        pcm = (np.clip(np.concatenate(chunks), -1, 1) * 32767).astype(np.int16).tobytes()
+        open(os.path.join(out, base + '.mp3'), 'wb').write(enc.encode(pcm) + enc.flush())
         json.dump({'lid': lid, 'vid': vid, 'h': L['h'], 'f': base + '.mp3', 'k': k}, open(os.path.join(out, base + '.json'), 'w'))
         print('  xong', lid, f'{t/60:.1f} phút', flush=True)
 
