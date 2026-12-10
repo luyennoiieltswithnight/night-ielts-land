@@ -632,23 +632,45 @@ function monthKey(off) { const d = new Date(Date.now() + 7 * 36e5); d.setUTCDate
 const LB = { off: 0 };
 function medal(i) { const c = ['#F5B700', '#A9B4C2', '#CD7F45'][i]; return c ? `<span style="flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:${c};color:#fff;font-weight:900;font-size:14px;box-shadow:0 3px 8px ${c}66">${i + 1}</span>` : `<span style="flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--panel);color:var(--mut);font-weight:800;font-size:13px">${i + 1}</span>`; }
 function tierLine(tc) { if (!tc) return ''; return [5, 4, 3, 2, 1].filter(b => tc[b]).map(b => `${tc[b]} ${TIER_NAME[b]}`).join(' · ') || `${tc[0] || 0} hạt giống`; }
+/* Vườn chưa mở lại từ khi có bảng xếp hạng (chưa có tc): ước tính từ bản tóm tắt công khai (mỗi tầng tối đa 24 cây được ghi) */
+function estTiers(x) {
+  const tc = [0, 0, 0, 0, 0, 0];
+  ['en', 'zh'].forEach(l => {
+    const G = x[l]; if (!G) return;
+    const c = (G.pl || []).map(t => t ? String(t).split(',').filter(Boolean).length : 0);
+    for (let b = 0; b < 6; b++) tc[b] += c[b] || 0;
+    tc[5] += Math.max(0, (G.m || 0) - (c[5] || 0));
+    let rest = Math.max(0, (G.n || 0) - c.reduce((a, v) => a + (v || 0), 0) - Math.max(0, (G.m || 0) - (c[5] || 0)));
+    if (rest) { let lo = 0; while (lo < 5 && (c[lo] || 0) < 24) lo++; tc[lo] += rest; }   // phần không ghi lại: dồn vào tầng thấp nhất đã đầy
+  });
+  return tc;
+}
 async function paintBoard() {
   const box = $('#lbList'); if (!box) return;
   const mk = monthKey(LB.off), f = 'gs_' + mk;
   document.querySelectorAll('#lbTabs [data-t]').forEach(b => b.classList.toggle('on', +b.dataset.t === LB.off));
   box.innerHTML = '<p class="sub" style="text-align:center;padding:14px"><i class="fa-solid fa-spinner fa-spin"></i> Đang xếp hạng…</p>';
-  let L = [];
-  try { const snap = await getDocs(query(collection(db, 'gardens'), orderBy(f, 'desc'), limit(20))); snap.forEach(d => { const x = d.data(); x.uid = d.id; if ((x[f] || 0) > 0) L.push(x); }); }
-  catch (e) { box.innerHTML = '<p class="sub" style="text-align:center;padding:14px">Chưa tải được bảng xếp hạng — thử lại sau nhé.</p>'; return; }
-  L.sort((a, b) => (b[f] || 0) - (a[f] || 0) || (b.m5 || 0) - (a.m5 || 0));
+  const M = {};
+  try {
+    const qs = [getDocs(query(collection(db, 'gardens'), orderBy(f, 'desc'), limit(40)))];
+    if (!LB.off) qs.push(getDocs(query(collection(db, 'gardens'), orderBy('up', 'desc'), limit(120))));
+    (await Promise.all(qs.map(q => q.catch(() => null)))).forEach(snap => snap && snap.forEach(d => { const x = d.data(); x.uid = d.id; M[d.id] = x; }));
+  } catch (e) {}
+  let L = Object.values(M).map(x => {
+    if (x[f] != null) return Object.assign(x, { sc: x[f], est: false });
+    if (LB.off) return null;
+    const tc = estTiers(x); return Object.assign(x, { tc, sc: gardenScore(tc), est: true });
+  }).filter(x => x && x.sc > 0);
+  L.sort((a, b) => b.sc - a.sc || (b.tc ? b.tc[5] : 0) - (a.tc ? a.tc[5] : 0));
   const mm = mk.slice(4).replace(/^0/, '');
   box.innerHTML = L.length ? L.map((x, i) => {
     const me = S.user && x.uid === S.user.uid;
     const prize = i < 2 ? `<span style="margin-left:6px;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;color:#fff;background:${i ? 'var(--lilac)' : 'linear-gradient(90deg,#F5B700,#FF9E5E)'}">${i ? 'Pro 1 tháng' : 'Astra 1 tháng'}</span>` : '';
-    return `<div class="srcl" data-v="${x.uid}" style="cursor:pointer;${me ? 'background:var(--peach-l);border-radius:14px;padding:10px 8px' : ''}">${medal(i)}${avatar(x, 38)}<div class="t"><b>${esc(x.name || 'Khu vườn')}${me ? ' (bạn)' : ''}${prize}</b><small>${LB.off ? '' : tierLine(x.tc)}</small></div><div style="text-align:right;flex:none"><b style="font-size:16px">${x[f]}</b><small style="display:block;color:var(--mut);font-size:11px">điểm</small></div></div>`;
-  }).join('') : `<p class="sub" style="text-align:center;padding:14px">Tháng ${mm} chưa có ai trong bảng.</p>`;
+    const sub = LB.off ? '' : (tierLine(x.tc) || '') + (x.likes ? ` · ${x.likes} tim` : '');
+    return `<div class="srcl" data-v="${x.uid}" style="cursor:pointer;${me ? 'background:var(--peach-l);border-radius:14px;padding:10px 8px' : ''}">${medal(i)}${avatar(x, 38)}<div class="t"><b>${esc(x.name || 'Khu vườn')}${me ? ' (bạn)' : ''}${prize}</b><small>${sub}</small></div><div style="text-align:right;flex:none;min-width:48px"><b style="font-size:16px">${x.est ? '≈' : ''}${x.sc}</b><small style="display:block;color:var(--mut);font-size:11px">điểm</small></div>${me ? '' : '<button class="btn" style="background:var(--ink);color:#fff;flex:none;padding:8px 12px"><i class="fa-solid fa-door-open"></i></button>'}</div>`;
+  }).join('') + (L.some(x => x.est) ? '<p class="sub" style="font-size:11.5px;margin-top:8px">≈ là điểm ước tính — sẽ tính chính xác khi bạn ấy vào lại khu vườn.</p>' : '') : `<p class="sub" style="text-align:center;padding:14px">Tháng ${mm} chưa có ai trong bảng.</p>`;
   box.querySelectorAll('[data-v]').forEach(r => r.onclick = () => { if (S.user && r.dataset.v === S.user.uid) return; visitGarden(r.dataset.v); });
-  const mine = $('#lbMine'); if (mine && S.data) { const tc = [0, 0, 0, 0, 0, 0]; Object.values(S.data.w || {}).forEach(x => tc[Math.max(0, Math.min(5, x.b || 0))]++); mine.innerHTML = `Điểm vườn của bạn: <b>${gardenScore(tc)}</b><br>Mỗi cây tính điểm theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 1`; }
+  const mine = $('#lbMine'); if (mine && S.data) { const tc = [0, 0, 0, 0, 0, 0]; Object.values(S.data.w || {}).forEach(x => tc[Math.max(0, Math.min(5, x.b || 0))]++); mine.innerHTML = `Điểm vườn của bạn: <b>${gardenScore(tc)}</b> · Mỗi cây tính theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 1. Chạm vào tên để thăm vườn.`; }
 }
 async function openVisit() {
   if (!S.user) return toast('Đăng nhập để đi thăm vườn bạn nhé');
@@ -657,17 +679,10 @@ async function openVisit() {
     <div id="lbTabs" class="seg" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn" data-t="0" style="padding:7px 12px">Tháng này</button><button class="btn" data-t="1" style="padding:7px 12px">Tháng trước (đã chốt)</button></div>
     <p class="sub" id="lbMine" style="font-size:12px;margin:4px 0"></p>
     <div id="lbList"></div>
-    <h3 style="margin:18px 0 4px">Các khu vườn khác</h3>
-    <p class="sub">Ghé xem các khu vườn đang được chăm mỗi ngày — thả tim cho vườn đẹp. Vườn chỉ hiện cây, hoa và thú, không hiện từ vựng của bạn ấy.</p><div id="vlist"><p class="sub" style="text-align:center;padding:18px"><i class="fa-solid fa-spinner fa-spin"></i> Đang tìm các khu vườn…</p></div>`;
+`;
   $('#sheet').classList.add('show'); $('#closeS').onclick = () => $('#sheet').classList.remove('show');
   document.querySelectorAll('#lbTabs [data-t]').forEach(b => b.onclick = () => { LB.off = +b.dataset.t; paintBoard(); });
   paintBoard();
-  let L = [];
-  try { const snap = await getDocs(query(collection(db, 'gardens'), orderBy('up', 'desc'), limit(60))); snap.forEach(d => { const x = d.data(); x.uid = d.id; if (d.id !== S.user.uid) L.push(x); }); }
-  catch (e) { $('#vlist').innerHTML = '<p class="sub" style="text-align:center;padding:18px">Chưa mở được danh sách vườn. Nếu bạn là giáo viên: cần cập nhật Firestore rules cho mục <b>gardens</b>.</p>'; return; }
-  const sum = x => { const a = x.en || {}, b = x.zh || {}; return { n: (a.n || 0) + (b.n || 0), m: (a.m || 0) + (b.m || 0) }; };
-  $('#vlist').innerHTML = L.length ? L.map(x => { const t = sum(x); return `<div class="srcl" data-v="${x.uid}" style="cursor:pointer">${avatar(x, 42)}<div class="t"><b>${esc(x.name || 'Khu vườn')}</b><small>${t.n} cây · ${t.m} đã nở rộ · chuỗi ${x.st || 0} ngày${x.likes ? ` · ${x.likes} tim` : ''}</small></div><button class="btn" style="background:var(--ink);color:#fff;flex:none"><i class="fa-solid fa-door-open"></i> Thăm</button></div>`; }).join('') : '<p class="sub" style="text-align:center;padding:18px">Chưa có khu vườn nào khác — rủ bạn cùng trồng nhé!</p>';
-  $('#vlist').querySelectorAll('[data-v]').forEach(r => r.onclick = () => visitGarden(r.dataset.v));
 }
 function renderVisit(m) {
   const g = S.visit, lang = g[S.lang] ? S.lang : g.en ? 'en' : 'zh', G = g[lang] || { n: 0, m: 0, pl: [] }, an = (g.an || []).map(x => { const [k, t] = x.split(':'); return { k, t: +t }; });
