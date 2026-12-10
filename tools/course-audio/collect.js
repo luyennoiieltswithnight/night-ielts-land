@@ -13,7 +13,8 @@ let out = new Map();
 const LESSONS = {};
 function add(t) {
   t = clean(t);
-  if (!t || VI.test(t) || !/[a-z]{2}/i.test(t) || t.length > 600 || /https?:|\.(webp|png|jpg|mp3|html)\b|^\/.*\/$/.test(t)) return;
+  const vi = (t.match(new RegExp(VI.source, 'gi')) || []).length;   // câu tiếng Anh có tên riêng tiếng Việt (Sài Gòn) vẫn lấy
+  if (!t || vi > Math.max(2, t.length * 0.03) || !/[a-z]{2}/i.test(t) || t.length > 600 || /https?:|\.(webp|png|jpg|mp3|html)\b|^\/.*\/$/.test(t)) return;
   const k = norm(t); if (k && !out.has(k)) out.set(k, t);
 }
 function walk(v, k) {
