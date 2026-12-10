@@ -4,6 +4,11 @@
 name: Audio khoá học
 on:
   workflow_dispatch:
+    inputs:
+      from_run:
+        description: 'Chỉ đăng lại audio của lần chạy này (số run id), không tạo mới'
+        required: false
+        default: ''
   push:
     branches: [main]
     paths:
@@ -19,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gen:
+    if: ${{ !inputs.from_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -57,7 +63,7 @@ jobs:
           retention-days: 3
   publish:
     needs: gen
-    if: always()
+    if: ${{ always() && needs.gen.result != 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,22 +71,13 @@ jobs:
         with:
           path: res
           pattern: ca-*
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Đăng MP3 lên Release + ghi mục lục
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          shopt -s globstar nullglob
-          files=(res/**/*.mp3)
-          echo "Có ${#files[@]} file mới"
-          [ ${#files[@]} -eq 0 ] && exit 0
-          gh release view course-audio >/dev/null 2>&1 || gh release create course-audio --title "Audio khoá học" --notes "Audio tạo sẵn cho các khoá học (tự động)." --latest=false
-          # xoá bản cũ của cùng buổi + giọng
-          old=$(gh release view course-audio --json assets --jq '.assets[].name')
-          for f in "${files[@]}"; do
-            b=$(basename "$f"); pre="${b%.*.mp3}"
-            for o in $old; do case "$o" in "$pre".*.mp3) [ "$o" != "$b" ] && gh release delete-asset course-audio "$o" -y || true;; esac; done
-          done
-          printf '%s\n' "${files[@]}" | xargs -n 20 gh release upload course-audio --clobber
+          bash tools/course-audio/upload.sh res
           python tools/course-audio/publish.py res
           git config user.name "Night IELTS bot"
           git config user.email "luyennoiieltswithnight@users.noreply.github.com"
