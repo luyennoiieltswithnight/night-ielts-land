@@ -105,12 +105,12 @@ header h1{margin:0;font-size:17px;font-weight:800}header h1 small{display:block;
 <script type="module">
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js';
 import * as authM from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 const app = getApps()[0] || initializeApp({ apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'login.nightielts.id.vn', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72' });
-window.__PA = { auth: authM.getAuth(app), authM: authM, db: getFirestore(app), doc, getDoc, setDoc };
+window.__PA = { auth: authM.getAuth(app), authM: authM, db: getFirestore(app), doc, getDoc, setDoc, updateDoc };
 window.dispatchEvent(new Event('pa-fb'));
 </script>
-<script src="night-plan.js?v=20261210a"></script>
+<script src="night-plan.js?v=20261210b"></script>
 <script src="night-login.js"></script>
 <script src="pron-detail.js?v=10"></script>
 <script>
@@ -203,7 +203,7 @@ window.dispatchEvent(new Event('pa-fb'));
       if (!u) { paintQuota(); return; }
       __PA.getDoc(__PA.doc(__PA.db, 'users', u.uid)).then(function (s) {
         var d = s.exists() ? s.data() : { role: 'user' };
-        var r = d.role || 'student'; if (r === 'pro' && !(Number(d.proUntil) > Date.now())) r = 'user';
+        var r = d.role || 'user'; if (r === 'pro' && !(Number(d.proUntil) > Date.now())) r = 'user';
         S.role = r; var p = d.pronDay || {}; S.used = p.d === today() ? (Number(p.n) || 0) : 0;
         paintQuota();
       }).catch(function () { S.role = 'user'; paintQuota(); });
@@ -220,7 +220,7 @@ window.dispatchEvent(new Event('pa-fb'));
   function useOne() {
     if (unlimited()) return;
     S.used++; paintQuota();
-    __PA.setDoc(__PA.doc(__PA.db, 'users', S.uid), { pronDay: { d: today(), n: S.used } }, { merge: true }).catch(function (e) { console.warn(e); });
+    (__PA.updateDoc || __PA.setDoc)(__PA.doc(__PA.db, 'users', S.uid), { pronDay: { d: today(), n: S.used } }, __PA.updateDoc ? undefined : { merge: true }).catch(function (e) { console.warn(e); });
   }
 
   /* ---------- Ghi âm ---------- */

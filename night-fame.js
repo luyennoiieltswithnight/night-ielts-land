@@ -50,8 +50,8 @@
       o.user = user;
       return o.fs.getDoc(o.fs.doc(o.db, 'users', o.user.uid)).then(function (s) {
         var d = s.exists() ? s.data() : {};
-        return { uid: o.user.uid, name: o.user.displayName || d.name || '', photo: o.user.photoURL || d.photo || '', role: d.role || 'student', o: o };
-      }).catch(function () { return { uid: o.user.uid, name: o.user.displayName || '', photo: o.user.photoURL || '', role: 'student', o: o }; });
+        return { uid: o.user.uid, name: o.user.displayName || d.name || '', photo: o.user.photoURL || d.photo || '', role: d.role || 'user', o: o };
+      }).catch(function () { return { uid: o.user.uid, name: o.user.displayName || '', photo: o.user.photoURL || '', role: 'user', o: o }; });
     });
     return meP;
   }

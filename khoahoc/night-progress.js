@@ -92,7 +92,7 @@
   /* Gói tài khoản (xem ../night-plan.js): admin / pro còn hạn → mọi khoá; học sinh → khoá giáo viên thêm;
      còn lại (user, pro hết hạn, học sinh chưa được thêm) → học thử FREE_N buổi đầu. */
   var FREE_N = 3;
-  function effRole(u) { var r = (u && u.role) || 'student'; return r === 'pro' && !(Number(u.proUntil) > Date.now()) ? 'user' : r; }
+  function effRole(u) { var r = (u && u.role) || 'user'; return r === 'pro' && !(Number(u.proUntil) > Date.now()) ? 'user' : r; }
   function accessOf(u, key) {
     var r = effRole(u);
     if (r === 'admin' || !key) return 'full';
@@ -106,7 +106,7 @@
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     return new Promise(function (res) {
       var sc = document.createElement('script');
-      try { sc.src = new URL('../night-plan.js?v=20261210a', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js'; }
+      try { sc.src = new URL('../night-plan.js?v=20261210b', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js'; }
       sc.onload = function () { res(window.NightPlan || null); }; sc.onerror = function () { res(null); };
       document.head.appendChild(sc);
     });
@@ -176,7 +176,7 @@
               }).catch(function () {});
             }
             var u = snap.exists() ? snap.data() : { role: 'user' };
-            var role = u.role || 'student';
+            var role = u.role || 'user';
             var access = accessOf(u, key);
             // Trang đã hiện theo quyền cũ lưu trên máy (vd. vừa mua Astra) mà quyền thật đã đổi -> lưu quyền mới rồi tải lại 1 lần
             if (done && cached && cached.uid === user.uid && cached.access !== access) { writeAcc(key, { uid: user.uid, role: role, plan: effRole(u), access: access, courses: u.courses || [], bought: boughtUntil(u, key), tier: u.tier || '' }); location.reload(); return; }
@@ -187,7 +187,7 @@
           }, function (e) {
             /* Không đọc được hồ sơ → không chặn, coi như học sinh */
             console.warn('[NightProgress] users:', e);
-            finish({ user: user, role: 'student', o: o });
+            finish({ user: user, role: 'user', o: o });
           });
         });
       });
@@ -205,7 +205,7 @@
     var go = function () { if (window.NightFame) window.NightFame.event(ev); };
     if (window.NightFame) return go();
     var sc = document.createElement('script');
-    try { sc.src = new URL('../night-fame.js?v=20261117a', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-fame.js'; }
+    try { sc.src = new URL('../night-fame.js?v=20261210a', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-fame.js'; }
     sc.onload = go; document.head.appendChild(sc);
   }
   /* ---------- Tiến độ 1 bài ---------- */

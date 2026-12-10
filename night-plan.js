@@ -77,7 +77,7 @@
   /* ---------- Vai trò ---------- */
   function effRole(u) {
     if (!u) return 'guest';
-    var r = u.role || 'student';
+    var r = u.role || 'user';
     if (r === 'pro' && !(Number(u.proUntil) > Date.now())) return 'user';
     return r;
   }
@@ -95,7 +95,8 @@
           if (!user) { me = null; lsSet(LS_ME, null); return res(); }
           o.fs.getDoc(o.fs.doc(o.db, 'users', user.uid)).then(function (s) {
             var d = s.exists() ? s.data() : { role: 'user' };
-            me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'student', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {} };
+            if (s.exists() && !d.role) o.fs.updateDoc(o.fs.doc(o.db, 'users', user.uid), { role: 'user' }).catch(function () {});   // hồ sơ thiếu vai trò -> User (không tự thành Học sinh)
+            me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'user', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {} };
             lsSet(LS_ME, me); syncManagedKey(); res();
             waitPaid(o, user.uid);
           }).catch(function () { res(); });
@@ -458,10 +459,10 @@
         return o.fs.setDoc(o.fs.doc(o.db, 'proRequests', uid), { status: how === 'reject' ? 'rejected' : 'approved', decidedAt: Date.now(), decidedAs: how }, { merge: true });
       }).then(function () { reqs = reqs.filter(function (r) { return r.uid !== uid; }); paint(); changed(); });
     }
-    function tag(u) { var r = effRole(u), raw = u.role || 'student'; return '<span class="npl-tag ' + r + '">' + (raw === 'pro' && r === 'user' ? (u.tier === 'pro' ? 'Pro' : 'Astra') + ' hết hạn' : r === 'pro' ? (tierOf(u) === 'pro' ? '⭐ Pro' : '🌟 Astra') : ROLE_LABEL[r] || r) + (!u.role ? ' · chưa xác nhận' : '') + '</span>'; }
+    function tag(u) { var r = effRole(u), raw = u.role || 'user'; return '<span class="npl-tag ' + r + '">' + (raw === 'pro' && r === 'user' ? (u.tier === 'pro' ? 'Pro' : 'Astra') + ' hết hạn' : r === 'pro' ? (tierOf(u) === 'pro' ? '⭐ Pro' : '🌟 Astra') : ROLE_LABEL[r] || r) + (!u.role ? ' · chưa xác nhận' : '') + '</span>'; }
     function who(u) { return '<img loading="lazy" decoding="async" src="' + esc(u.photo || '') + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="npl-who"><b>' + esc(u.name || (u.email ? u.email.split('@')[0] : '') || u.orderName || '(chưa có tên)') + '</b><small>' + esc(u.email || '') + '</small></div>'; }
     function rowHtml(u) {
-      var r = effRole(u), raw = u.role || 'student';
+      var r = effRole(u), raw = u.role || 'user';
       return '<div class="npl-row" data-uid="' + esc(u.uid) + '">' + who(u) + tag(u) +
         (raw === 'pro' && u.proUntil ? '<span style="font-size:12px;color:#6B6B78">đến ' + dmy(u.proUntil) + '</span>' : '') +
         (r === 'admin' ? '' : '<select class="npl-sel" data-role>' + ['user', 'pro', 'astra', 'student'].map(function (x) { var cur = raw === 'pro' ? (u.tier === 'pro' ? 'pro' : 'astra') : raw; return '<option value="' + x + '"' + (cur === x ? ' selected' : '') + '>' + ROLE_LABEL[x] + '</option>'; }).join('') + '</select>' +
@@ -470,7 +471,7 @@
     function paintList() {
       var box = body.querySelector('#npl-list'); if (!box) return;
       var isStu = function (u) { var r = effRole(u); return r === 'student' || r === 'admin'; };
-      var rank = function (u) { var r = effRole(u), raw = u.role || 'student'; return r === 'admin' ? 0 : r === 'pro' ? 1 : raw === 'pro' ? 2 : 3; };
+      var rank = function (u) { var r = effRole(u), raw = u.role || 'user'; return r === 'admin' ? 0 : r === 'pro' ? 1 : raw === 'pro' ? 2 : 3; };
       var list = users.filter(function (u) {
         if ((seg === 'stu') !== isStu(u)) return false;
         return !q || ((u.name || '') + ' ' + (u.email || '')).toLowerCase().indexOf(q) >= 0;
@@ -755,7 +756,7 @@
     var base = JSON.stringify([me && me.role, me && me.proUntil, me && me.buys]);
     var un = o.fs.onSnapshot(o.fs.doc(o.db, 'users', uid), function (sn) {
       var d = sn.exists() ? sn.data() : null; if (!d) return;
-      if (JSON.stringify([d.role || 'student', d.proUntil || 0, d.buys || {}]) === base) return;
+      if (JSON.stringify([d.role || 'user', d.proUntil || 0, d.buys || {}]) === base) return;
       try { un(); } catch (e) {}
       lsSet(LS_WAIT, null); me.role = d.role || me.role; me.proUntil = d.proUntil || 0; me.tier = d.tier || ''; me.buys = d.buys || {}; lsSet(LS_ME, me);
       pill('🎉 Đã nhận tiền, tài khoản đã được nâng cấp. Đang tải lại trang…'); setTimeout(function () { location.reload(); }, 2500);
@@ -891,7 +892,7 @@
       var day = vnDay(), k = 'nightStudy:' + me.uid;
       var mine = lsGet(k) || []; if (mine.indexOf(day) >= 0) return;
       mine.push(day); lsSet(k, mine.slice(-120));
-      fb().then(function (o) { return o.fs.setDoc(o.fs.doc(o.db, 'users', me.uid), { studyDays: o.fs.arrayUnion(day), lastStudy: Date.now() }, { merge: true }); }).catch(function () {});
+      fb().then(function (o) { return o.fs.updateDoc(o.fs.doc(o.db, 'users', me.uid), { studyDays: o.fs.arrayUnion(day), lastStudy: Date.now() }); }).catch(function () {});
     } catch (e) {}
   }
   (function studyTimer() {

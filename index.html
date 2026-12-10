@@ -584,12 +584,12 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261210a"></script>
+<script src="night-plan.js?v=20261210b"></script>
 <script src="night-home.js?v=1d"></script>
 <script src="night-wall.js?v=5"></script>
 <script src="night-costs.js?v=3"></script>
 <script src="night-incidents.js?v=1"></script>
-<script src="night-fame.js?v=20261117a"></script>
+<script src="night-fame.js?v=20261210a"></script>
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 </head>
 <body class="text-gray-700 antialiased font-sans pb-12">
@@ -3595,7 +3595,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 if (!quick) { __authResolve(); applySignedIn({ uid: user.uid, role: (known && known.role) || 'user', name: user.displayName, photo: user.photoURL, docUrl: (known && known.docUrl) || '', hwDocUrl: (known && known.hwDocUrl) || '' }); }
                 const retry = (n) => setTimeout(() => {
                     getDocFromServer(userRef).then(sn => {
-                        const r = sn.exists() ? (sn.data().role || 'student') : null;
+                        const r = sn.exists() ? (sn.data().role || 'user') : null;
                         if (r && (!known || known.role !== r)) {
                             try { localStorage.setItem(SESS_KEY, JSON.stringify({ uid: user.uid, role: r, name: user.displayName, photo: user.photoURL, docUrl: sn.data().docUrl || '', hwDocUrl: sn.data().hwDocUrl || '' })); } catch (e) {}
                             location.reload();
@@ -3606,15 +3606,16 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 window.__bootDone();
                 return;
             }
-            let role = 'student', docUrl = '', hwDocUrl = '', tier = '', proUntil = 0;
+            let role = 'user', docUrl = '', hwDocUrl = '', tier = '', proUntil = 0;
             if (snap.exists()) {
-                role = snap.data().role || 'student'; docUrl = snap.data().docUrl || ''; hwDocUrl = snap.data().hwDocUrl || '';
+                role = snap.data().role || 'user'; docUrl = snap.data().docUrl || ''; hwDocUrl = snap.data().hwDocUrl || '';
                 tier = snap.data().tier || ''; proUntil = Number(snap.data().proUntil) || 0;
                 // Lưu ảnh đại diện Gmail để hiện trong box chat
                 if (user.photoURL && snap.data().photo !== user.photoURL) updateDoc(userRef, { photo: user.photoURL }).catch(() => {});
                 // Hồ sơ thiếu email / tên (vd. được tạo dở khi chọn avatar hoặc khi duyệt gói) -> bổ sung để giáo viên thấy đúng người
                 const fix = {}; if (!snap.data().email && user.email) fix.email = user.email; if (!snap.data().name) fix.name = user.displayName || (user.email || '').split('@')[0];
                 if (!snap.data().createdAt) fix.createdAt = Date.now();
+                if (!snap.data().role) fix.role = 'user';   // hồ sơ thiếu vai trò -> User, chỉ giáo viên mới chuyển thành Học sinh
                 if (Object.keys(fix).length) updateDoc(userRef, fix).catch(() => {});
             }
             else {

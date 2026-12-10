@@ -81,7 +81,7 @@
     /* Trang chưa có NightPlan (cần để gọi giọng AI) -> tải bản nhẹ (không hiện nút / thông báo) */
     function needPlan() {
       if (window.NightPlan || document.getElementById('nv-plan-lite')) return;
-      var sc = document.createElement('script'); sc.id = 'nv-plan-lite'; sc.src = '/night-plan.js?v=20261210a'; sc.setAttribute('data-lite', '1');
+      var sc = document.createElement('script'); sc.id = 'nv-plan-lite'; sc.src = '/night-plan.js?v=20261210b'; sc.setAttribute('data-lite', '1');
       (document.head || document.documentElement).appendChild(sc);
     }
     try { var w0 = localStorage.getItem('nightVoice_en'); if (!w0 || w0.indexOf('__cloud:') === 0) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', needPlan); else needPlan(); } } catch (e) {}
