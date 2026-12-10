@@ -19,3 +19,38 @@ firebase.messaging();
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+/* ---------- Tăng tốc (10/12): lưu sẵn file tĩnh trên máy để mở web nhanh ----------
+   - File có số phiên bản (?v=...) và thư viện CDN: lấy ngay từ máy, không hỏi lại mạng.
+   - Trang HTML và file không có phiên bản: hỏi mạng trước; mạng chậm quá 1,5 giây thì dùng bản đã lưu (lần sau sẽ là bản mới).
+   - Không đụng tới Firebase/API/AI/audio. */
+const NV_CACHE = 'nv-static-v1';
+const NV_CDN = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|cdnjs\.cloudflare\.com|unpkg\.com|cdn\.jsdelivr\.net|www\.gstatic\.com\/firebasejs)\//;
+const NV_SKIP = /\/__\/|firebase-messaging-sw\.js|\.(mp3|m4a|wav|mp4|webm)(\?|$)|\/api\//;
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || req.headers.has('range')) return;
+  const url = req.url, same = url.startsWith(self.location.origin + '/');
+  if (!same && !NV_CDN.test(url)) return;
+  if (NV_SKIP.test(url)) return;
+  const immutable = !same || /[?&]v=/.test(url) || /\/khoahoc\/img\//.test(url);
+  if (immutable) {
+    e.respondWith(caches.open(NV_CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res && (res.ok || res.type === 'opaque')) c.put(req, res.clone()).catch(() => {});
+      return res;
+    }))));
+    return;
+  }
+  // HTML / file không có phiên bản: mạng trước, chậm thì dùng bản đã lưu
+  e.respondWith(caches.open(NV_CACHE).then((c) => {
+    const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; });
+    return c.match(req, { ignoreSearch: req.mode === 'navigate' }).then((hit) => {
+      if (!hit) return net;
+      return Promise.race([net.catch(() => hit), new Promise((r) => setTimeout(() => r(hit), 1500))]);
+    });
+  }));
+});
+/* dọn bớt khi bộ nhớ đệm quá lớn */
+self.addEventListener('activate', (e) => e.waitUntil(caches.open(NV_CACHE).then((c) => c.keys().then((ks) => {
+  if (ks.length > 600) return Promise.all(ks.slice(0, ks.length - 400).map((k) => c.delete(k)));
+}))));

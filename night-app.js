@@ -1,3 +1,5 @@
+/* Tăng tốc: đăng ký service worker (lưu sẵn file tĩnh) cho mọi trang — cùng file với thông báo đẩy */
+(function(){try{if(!('serviceWorker' in navigator)||window.self!==window.top)return;var go=function(){navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(function(){});};if(document.readyState==='complete')setTimeout(go,1500);else addEventListener('load',function(){setTimeout(go,1500);});}catch(e){}})();
 /* Giáng sinh: tải hiệu ứng trang trí (tự tắt sau 01/01) */
 (function(){try{var m=new Date().getMonth(),d=new Date().getDate();if(!(m===11||(m===0&&d<=1))&&!/[?&]xmas=1/.test(location.search))return;if(document.getElementById('nvx-js'))return;var s=document.createElement('script');s.id='nvx-js';s.src='/xmas.js?v=2';s.async=true;(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Night IELTS — chạy dạng web app (đã "Thêm vào màn hình chính"):
