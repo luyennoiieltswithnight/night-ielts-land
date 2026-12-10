@@ -606,8 +606,8 @@ function pubGarden() {
     const W = words(), pl = [0, 1, 2, 3, 4, 5].map(b => W.filter(x => x.b === b).sort((a, c) => (c.r || 0) - (a.r || 0)).slice(0, 24).map(x => flowerOf(x) + (x.fx ? '*' : '')).join(','));
     const g = { uid: S.user.uid, name: S.me.name, photo: S.me.photo, st: S.data.streak.n || 0, an: (S.data.an || []).map(a => a.k + ':' + a.t), up: Date.now() };
     g[S.lang] = { n: W.length, m: W.filter(x => x.b === 5).length, pl };
-    const mk = monthKey(); if (S.data.mp && S.data.mp.k === mk) g['mp_' + mk] = S.data.mp.p;
-    g.m5 = Object.values(S.data.w || {}).filter(x => x.b === 5).length;   // tổng số cây ở tầng cao nhất (Vườn hoa), cả Anh + Trung
+    const tc = [0, 0, 0, 0, 0, 0]; Object.values(S.data.w || {}).forEach(x => { const b = Math.max(0, Math.min(5, x.b || 0)); tc[b]++; });   // số cây mỗi tầng, cả Anh + Trung
+    g.tc = tc; g.m5 = tc[5]; g.gs = gardenScore(tc); g['gs_' + monthKey()] = g.gs;
     setDoc(doc(db, 'gardens', S.user.uid), g, { merge: true }).catch(() => {});
   }, 4000);
 }
@@ -620,41 +620,44 @@ async function visitGarden(uid) {
 }
 function avatar(g, sz) { return g.photo ? `<img src="${esc(g.photo)}" alt="" referrerpolicy="no-referrer" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;flex:none;background:#fff">` : `<span style="width:${sz}px;height:${sz}px;border-radius:50%;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#FFD66B,#FF9E5E);color:#3A2410;font-weight:800;font-size:${Math.round(sz * .42)}px">${esc((g.name || '?').trim().charAt(0).toUpperCase())}</span>`; }
 /* ================== BẢNG XẾP HẠNG THÁNG (10/12) ==================
-   Điểm tháng: tưới đúng hoàn hảo +3, đúng +2, cây lên tầng Vườn hoa +5. Đăng ở gardens/{uid}.mp_YYYYMM (mỗi tháng 1 trường, đầu tháng tự về 0).
-   Cuối tháng: hạng 1 tặng 1 tháng Astra, hạng 2 tặng 1 tháng Pro (giáo viên trao tay). Phụ: xếp theo số cây ở tầng cao nhất (m5). */
+   Điểm vườn = cộng điểm từng cây theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 1.
+   Đăng ở gardens/{uid}: gs (hiện tại) + gs_YYYYMM (chốt theo tháng: lần cập nhật cuối trong tháng là điểm chốt tháng đó).
+   Cuối tháng: hạng 1 tặng 1 tháng Astra, hạng 2 tặng 1 tháng Pro (giáo viên trao tay). */
+const TIER_PTS = [1, 2, 3, 4, 5, 6], TIER_NAME = ['Hạt giống', 'Mầm', 'Cây non', 'Nụ', 'Hoa', 'Vườn hoa'];
+function gardenScore(tc) { return (tc || []).reduce((a, n, b) => a + (n || 0) * TIER_PTS[b], 0); }
 function monthKey(off) { const d = new Date(Date.now() + 7 * 36e5); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - (off || 0)); return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0'); }
-function addPts(n) { if (!n || !S.data) return; const mk = monthKey(); if (!S.data.mp || S.data.mp.k !== mk) S.data.mp = { k: mk, p: 0 }; S.data.mp.p += n; }
-const LB = { tab: 'pts', off: 0 };
+const LB = { off: 0 };
 function medal(i) { const c = ['#F5B700', '#A9B4C2', '#CD7F45'][i]; return c ? `<span style="flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:${c};color:#fff;font-weight:900;font-size:14px;box-shadow:0 3px 8px ${c}66">${i + 1}</span>` : `<span style="flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--panel);color:var(--mut);font-weight:800;font-size:13px">${i + 1}</span>`; }
+function tierLine(tc) { if (!tc) return ''; return [5, 4, 3, 2, 1].filter(b => tc[b]).map(b => `${tc[b]} ${TIER_NAME[b]}`).join(' · ') || `${tc[0] || 0} hạt giống`; }
 async function paintBoard() {
   const box = $('#lbList'); if (!box) return;
-  const mk = monthKey(LB.off), f = LB.tab === 'pts' ? 'mp_' + mk : 'm5';
-  document.querySelectorAll('#lbTabs [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === LB.tab + (LB.tab === 'pts' ? LB.off : '')));
+  const mk = monthKey(LB.off), f = 'gs_' + mk;
+  document.querySelectorAll('#lbTabs [data-t]').forEach(b => b.classList.toggle('on', +b.dataset.t === LB.off));
   box.innerHTML = '<p class="sub" style="text-align:center;padding:14px"><i class="fa-solid fa-spinner fa-spin"></i> Đang xếp hạng…</p>';
   let L = [];
   try { const snap = await getDocs(query(collection(db, 'gardens'), orderBy(f, 'desc'), limit(20))); snap.forEach(d => { const x = d.data(); x.uid = d.id; if ((x[f] || 0) > 0) L.push(x); }); }
   catch (e) { box.innerHTML = '<p class="sub" style="text-align:center;padding:14px">Chưa tải được bảng xếp hạng — thử lại sau nhé.</p>'; return; }
-  if (LB.tab === 'pts') L.sort((a, b) => (b[f] || 0) - (a[f] || 0) || (b.m5 || 0) - (a.m5 || 0));
+  L.sort((a, b) => (b[f] || 0) - (a[f] || 0) || (b.m5 || 0) - (a.m5 || 0));
   const mm = mk.slice(4).replace(/^0/, '');
   box.innerHTML = L.length ? L.map((x, i) => {
-    const me = S.user && x.uid === S.user.uid, val = LB.tab === 'pts' ? `<b style="font-size:16px">${x[f]}</b><small style="display:block;color:var(--mut);font-size:11px">điểm</small>` : `<b style="font-size:16px">${x.m5}</b><small style="display:block;color:var(--mut);font-size:11px">cây nở rộ</small>`;
-    const prize = LB.tab === 'pts' && i < 2 ? `<span style="margin-left:6px;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;color:#fff;background:${i ? 'var(--lilac)' : 'linear-gradient(90deg,#F5B700,#FF9E5E)'}">${i ? 'Pro 1 tháng' : 'Astra 1 tháng'}</span>` : '';
-    return `<div class="srcl" data-v="${x.uid}" style="cursor:pointer;${me ? 'background:var(--peach-l);border-radius:14px;padding:10px 8px' : ''}">${medal(i)}${avatar(x, 38)}<div class="t"><b>${esc(x.name || 'Khu vườn')}${me ? ' (bạn)' : ''}${prize}</b><small>${LB.tab === 'pts' ? `${x.m5 || 0} cây ở tầng Vườn hoa` : `chuỗi ${x.st || 0} ngày`}</small></div><div style="text-align:right;flex:none">${val}</div></div>`;
-  }).join('') : `<p class="sub" style="text-align:center;padding:14px">${LB.tab === 'pts' ? `Tháng ${mm} chưa ai có điểm — tưới vườn ngay để giành hạng 1!` : 'Chưa có vườn nào nở rộ.'}</p>`;
+    const me = S.user && x.uid === S.user.uid;
+    const prize = i < 2 ? `<span style="margin-left:6px;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;color:#fff;background:${i ? 'var(--lilac)' : 'linear-gradient(90deg,#F5B700,#FF9E5E)'}">${i ? 'Pro 1 tháng' : 'Astra 1 tháng'}</span>` : '';
+    return `<div class="srcl" data-v="${x.uid}" style="cursor:pointer;${me ? 'background:var(--peach-l);border-radius:14px;padding:10px 8px' : ''}">${medal(i)}${avatar(x, 38)}<div class="t"><b>${esc(x.name || 'Khu vườn')}${me ? ' (bạn)' : ''}${prize}</b><small>${LB.off ? '' : tierLine(x.tc)}</small></div><div style="text-align:right;flex:none"><b style="font-size:16px">${x[f]}</b><small style="display:block;color:var(--mut);font-size:11px">điểm</small></div></div>`;
+  }).join('') : `<p class="sub" style="text-align:center;padding:14px">Tháng ${mm} chưa có ai trong bảng.</p>`;
   box.querySelectorAll('[data-v]').forEach(r => r.onclick = () => { if (S.user && r.dataset.v === S.user.uid) return; visitGarden(r.dataset.v); });
-  const mine = $('#lbMine'); if (mine && S.data) { const p = S.data.mp && S.data.mp.k === monthKey() ? S.data.mp.p : 0; mine.innerHTML = `Điểm tháng này của bạn: <b>${p}</b> · Tưới đúng hoàn hảo +3 · đúng +2 · cây lên Vườn hoa +5`; }
+  const mine = $('#lbMine'); if (mine && S.data) { const tc = [0, 0, 0, 0, 0, 0]; Object.values(S.data.w || {}).forEach(x => tc[Math.max(0, Math.min(5, x.b || 0))]++); mine.innerHTML = `Điểm vườn của bạn: <b>${gardenScore(tc)}</b><br>Mỗi cây tính điểm theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 1`; }
 }
 async function openVisit() {
   if (!S.user) return toast('Đăng nhập để đi thăm vườn bạn nhé');
   $('#sheetBody').innerHTML = `<div style="display:flex;align-items:center;gap:10px"><h3 style="flex:1">Thăm vườn bạn</h3><button class="btn" style="background:var(--panel)" id="closeS"><i class="fa-solid fa-xmark"></i></button></div>
     <div style="margin:10px 0 6px;padding:14px;border-radius:20px;background:linear-gradient(135deg,#1B1F4B,#2B2F6E);color:#fff;display:flex;gap:12px;align-items:center"><img src="${IMG}flower_tullip_hachiue.webp" alt="" style="width:54px;flex:none"><div style="flex:1;min-width:0"><b style="font-size:15px">Đua top khu vườn tháng ${monthKey().slice(4).replace(/^0/, '')}</b><div style="font-size:12.5px;color:#D6D8F5;line-height:1.5;margin-top:3px">Cuối tháng: <b style="color:#FFD66B">Hạng 1</b> nhận <b>1 tháng gói Astra</b> miễn phí · <b style="color:#C9CCF2">Hạng 2</b> nhận <b>1 tháng gói Pro</b> miễn phí.</div></div></div>
-    <div id="lbTabs" class="seg" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn" data-t="pts0" style="padding:7px 12px">Điểm tháng này</button><button class="btn" data-t="pts1" style="padding:7px 12px">Tháng trước</button><button class="btn" data-t="m5" style="padding:7px 12px">Nhiều cây nở rộ nhất</button></div>
+    <div id="lbTabs" class="seg" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn" data-t="0" style="padding:7px 12px">Tháng này</button><button class="btn" data-t="1" style="padding:7px 12px">Tháng trước (đã chốt)</button></div>
     <p class="sub" id="lbMine" style="font-size:12px;margin:4px 0"></p>
     <div id="lbList"></div>
     <h3 style="margin:18px 0 4px">Các khu vườn khác</h3>
     <p class="sub">Ghé xem các khu vườn đang được chăm mỗi ngày — thả tim cho vườn đẹp. Vườn chỉ hiện cây, hoa và thú, không hiện từ vựng của bạn ấy.</p><div id="vlist"><p class="sub" style="text-align:center;padding:18px"><i class="fa-solid fa-spinner fa-spin"></i> Đang tìm các khu vườn…</p></div>`;
   $('#sheet').classList.add('show'); $('#closeS').onclick = () => $('#sheet').classList.remove('show');
-  document.querySelectorAll('#lbTabs [data-t]').forEach(b => b.onclick = () => { const t = b.dataset.t; LB.tab = t === 'm5' ? 'm5' : 'pts'; LB.off = t === 'pts1' ? 1 : 0; paintBoard(); });
+  document.querySelectorAll('#lbTabs [data-t]').forEach(b => b.onclick = () => { LB.off = +b.dataset.t; paintBoard(); });
   paintBoard();
   let L = [];
   try { const snap = await getDocs(query(collection(db, 'gardens'), orderBy('up', 'desc'), limit(60))); snap.forEach(d => { const x = d.data(); x.uid = d.id; if (d.id !== S.user.uid) L.push(x); }); }
@@ -951,7 +954,7 @@ window.addEventListener('message', e => {
   if (!se) return;
   if (m.nvSrs) {
     const x = se.cur[m.nvSrs.i]; if (!x || !S.data.w[x.id]) return;
-    const w = S.data.w[x.id], g = m.nvSrs.g, wasNew = w.b === 0, b0 = w.b;
+    const w = S.data.w[x.id], g = m.nvSrs.g, wasNew = w.b === 0;
     if (g === 'perfect') { w.b = Math.min(5, Math.max(1, w.b + 1)); se.moved.up++; }
     else if (g === 'ok') { w.b = Math.max(1, w.b); se.moved.keep++; }
     else { if (w.b > 1) w.x = (w.x || 0) + 1; w.b = 1; se.moved.down++; }
@@ -959,7 +962,6 @@ window.addEventListener('message', e => {
     w.d = dueAt(g === 'fail' ? 1 : GAP[w.b]); w.r = (w.r || 0) + 1;
     const d = S.data.day.d === today() ? S.data.day : (S.data.day = { d: today(), nw: 0, rv: 0 });
     if (wasNew) d.nw++; else d.rv++;
-    addPts((g === 'perfect' ? 3 : g === 'ok' ? 2 : 0) + (w.b === 5 && b0 < 5 ? 5 : 0));
     se.n++; S.dirty = true;
     const st = S.data.streak, st0 = st.n; if (st.last !== today()) { const y = new Date(Date.now() - 3 * 36e5 - DAY); const yd = y.getFullYear() + '-' + (y.getMonth() + 1) + '-' + y.getDate(); st.n = st.last === yd ? (st.n || 0) + 1 : 1; st.last = today();
       if (st.n !== st0 && (MS.includes(st.n) || (st.n > 365 && st.n % 30 === 0))) { S.data.mg = (S.data.mg || 0) + st.n * 2; S.mgNew = st.n; } }

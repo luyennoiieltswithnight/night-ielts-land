@@ -29,7 +29,7 @@
       '<div class="art"><img class="s" src="' + IMG + 'gardening_jouro.webp" alt=""><img src="' + IMG + 'flower_seichou9.webp" alt=""><img class="s" src="' + IMG + 'gardening_man.webp" alt=""></div>' +
       '<div class="b"><span class="k">Đua top tháng ' + mo + '</span>' +
       '<h2>Khu vườn trên mây</h2>' +
-      '<p>Học từ vựng bằng cách nghe – gõ để tưới cây. Tưới càng chuẩn, cây càng cao, điểm càng nhiều. Xếp hạng cuối mỗi tháng:</p>' +
+      '<p>Học từ vựng bằng cách nghe – gõ để tưới cây. Mỗi cây tính điểm theo tầng: tầng cao nhất (Vườn hoa) 6 điểm, Hoa 5, Nụ 4… Hạt giống 1. Ai tổng điểm vườn cao nhất cuối tháng sẽ nhận:</p>' +
       '<div class="pz"><div><i style="background:#F5B700">1</i><span><b>Hạng 1 · 1 tháng gói Astra</b><small>Miễn phí — mở tất cả khoá học + AI chấm không giới hạn</small></span></div>' +
       '<div><i style="background:#A9B4C2">2</i><span><b>Hạng 2 · 1 tháng gói Pro</b><small>Miễn phí — AI chấm Speaking, Writing không giới hạn</small></span></div></div>' +
       '<a class="go" href="/vuon.html?board=1">Vào vườn và xem bảng xếp hạng</a>' +
