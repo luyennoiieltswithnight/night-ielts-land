@@ -955,7 +955,7 @@
   if (document.body) showSupportBtn(); else document.addEventListener('DOMContentLoaded', showSupportBtn);
   try { hideKeyUI(); } catch (e) {}
   /* Thông báo đang cập nhật — tắt: đổi UPDATE_NOTICE thành '' */
-  var UPDATE_NOTICE = '🛠️ <b>Thông báo:</b> Tất cả các kỹ năng và bài test đang trong quá trình cập nhật. Nếu gặp lỗi, các bạn <a data-zalo style="color:#fff;font-weight:800;text-decoration:underline;cursor:pointer">nhắn Zalo</a> cho Night IELTS nhé!';
+  var UPDATE_NOTICE = '';
   function showUpdateNotice() {
     if (LITE) return;
     if (!UPDATE_NOTICE || document.getElementById('ni-update-notice')) return;
