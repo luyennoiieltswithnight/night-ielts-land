@@ -38,7 +38,25 @@ for (const d of DIRS) {
     out = new Map();
   }
 }
+/* Bộ câu hỏi Speaking (đọc câu hỏi trong speaking.html) — lấy từ Firestore speakingPackages (công khai) */
+async function speakingPackages() {
+  try {
+    const r = await fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/speakingPackages?pageSize=300');
+    const j = await r.json(); let c = 0;
+    for (const d of j.documents || []) {
+      const id = d.name.split('/').pop(), qs = (d.fields.questions && d.fields.questions.arrayValue.values) || [];
+      out = new Map();
+      qs.forEach((v) => { const t = v.mapValue && v.mapValue.fields && v.mapValue.fields.text; if (t && t.stringValue) add(t.stringValue); });
+      const t = [...out.values()];
+      if (t.length) { LESSONS['sp/' + id] = { h: require('crypto').createHash('sha1').update(JSON.stringify(t)).digest('hex').slice(0, 10), t }; c++; }
+    }
+    console.log('bộ câu hỏi Speaking:', c);
+  } catch (e) { console.log('không đọc được speakingPackages:', e.message); }
+}
+(async () => {
+await speakingPackages();
 const all = Object.values(LESSONS).flatMap((x) => x.t);
 fs.mkdirSync(path.join(ROOT, 'khoahoc', 'audio'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'khoahoc', 'audio', 'lessons.json'), JSON.stringify(LESSONS));
 console.log(`${n} bài · ${all.length} câu · ${all.reduce((a, t) => a + t.length, 0)} ký tự` + (bad.length ? ' · không đọc được: ' + bad.join(', ') : ''));
+})();

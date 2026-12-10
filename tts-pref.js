@@ -74,8 +74,47 @@
       };
       if (AUD[key]) return play(AUD[key]);
       if (!text) return fallback();
+      var pre = preSeg(text, vid);
+      if (pre) return playPre(pre, me, u, fallback);
+      if (limited()) return fallback();   // hôm nay hết lượt giọng AI -> đọc ngay bằng giọng máy (không chờ)
       var t = setTimeout(fallback, 15000);
-      getAudio(text, vid).then(function (b) { clearTimeout(t); play(b); }, function () { clearTimeout(t); fallback(); });
+      getAudio(text, vid).then(function (b) { clearTimeout(t); play(b); }, function (e) { clearTimeout(t); noteErr(e); fallback(); });
+    }
+    /* ---- hết lượt giọng AI trong ngày: nhớ lại để lần sau đọc bằng giọng máy ngay ---- */
+    function today() { var d = new Date(Date.now() + 7 * 36e5); return d.toISOString().slice(0, 10); }
+    function limited() { try { return localStorage.getItem('nvTtsLimit') === today(); } catch (e) { return false; } }
+    function noteErr(e) { if (e && /TTS_LIMIT/.test(String(e.message || e))) try { localStorage.setItem('nvTtsLimit', today()); } catch (er) {} }
+    /* ---- audio tạo sẵn (Kokoro) theo mục lục: /khoahoc/audio/idx/<id>.json ---- */
+    var PRE = {}, PRE_EL = {}, PRE_REL = 'https://github.com/luyennoiieltswithnight/night-ielts-land/releases/download/course-audio/';
+    function preNorm(t) {
+      return String(t || '').replace(/<[^>]+>/g, ' ').replace(/\*+/g, '').replace(/\s*[|·•]\s*/g, ', ').replace(/[()‿↗↘_]/g, ' ').replace(/\s+/g, ' ').trim()
+        .toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function preSeg(text, vid) {
+      var k = preNorm(text);
+      for (var id in PRE) { var e = PRE[id] && PRE[id][vid]; if (e && e.k[k]) return { f: e.f, s: e.k[k][0], d: e.k[k][1] }; }
+      return null;
+    }
+    function usePrebuilt(id) {
+      if (!id || PRE[id] !== undefined) return;
+      PRE[id] = null;
+      fetch('/khoahoc/audio/idx/' + id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { PRE[id] = j; }).catch(function () {});
+    }
+    function playPre(seg, me, u, fallback) {
+      var a = PRE_EL[seg.f]; if (!a) { a = PRE_EL[seg.f] = new Audio(); a.preload = 'auto'; a.src = PRE_REL + seg.f; }
+      me.a = a;
+      var rate = Math.max(0.75, Math.min(1.2, (u.rate || 0.95) / 0.95)), timer = 0;
+      var go = function () {
+        if (cur !== me) return;
+        try { a.currentTime = seg.s; } catch (e) {}
+        a.playbackRate = rate;
+        var arm = function () { a.removeEventListener('playing', arm); if (cur !== me) return; if (u.onstart) try { u.onstart({}); } catch (e) {}
+          clearTimeout(timer); timer = setTimeout(function () { if (cur !== me) return; try { a.pause(); } catch (e) {} cur = null; if (u.onend) try { u.onend({}); } catch (e) {} }, seg.d / rate * 1000 + 120); };
+        a.addEventListener('playing', arm);
+        var p = a.play(); if (p && p.catch) p.catch(function () { a.removeEventListener('playing', arm); fallback(); });
+      };
+      me.stop = function () { clearTimeout(timer); try { a.pause(); } catch (e) {} };
+      if (a.readyState >= 1) go(); else { var once = function () { a.removeEventListener('loadedmetadata', once); go(); }; a.addEventListener('loadedmetadata', once); try { a.load(); } catch (e) {} }
     }
     speechSynthesis.cancel = function () { stopG(); return origCancel(); };
     /* Trang chưa có NightPlan (cần để gọi giọng AI) -> tải bản nhẹ (không hiện nút / thông báo) */
@@ -154,12 +193,12 @@
     }
     // tạo sẵn giọng đọc cho vài đoạn sắp dùng (vd câu hỏi hiện tại + câu kế) để lúc bấm là đọc ngay
     function prefetch(list, tries) {
-      var vid = curVoice(); if (!vid) return;
-      list = (list || []).filter(Boolean);
+      var vid = curVoice(); if (!vid || limited()) return;
+      list = (list || []).filter(function (t) { return t && !preSeg(t, vid); });
       if (!window.NightPlan || !NightPlan.tts) { needPlan(); if ((tries || 0) < 10) setTimeout(function () { prefetch(list, (tries || 0) + 1); }, 800); return; }
-      list.reduce(function (pr, t) { return pr.then(function () { return getAudio(t, vid).catch(function () {}); }); }, Promise.resolve());
+      list.reduce(function (pr, t) { return pr.then(function () { return limited() ? null : getAudio(t, vid).catch(noteErr); }); }, Promise.resolve());
     }
-    window.NightVoice = { prefetch: prefetch, openPicker: openPicker, voice: curVoice, getAudio: getAudio, unlock: function (a) { try { a.src = SILENT; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }, stopAll: function () { stopG(); try { origCancel(); } catch (e) {} } };
+    window.NightVoice = { usePrebuilt: usePrebuilt, preSeg: preSeg, limited: limited, prefetch: prefetch, openPicker: openPicker, voice: curVoice, getAudio: getAudio, unlock: function (a) { try { a.src = SILENT; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }, stopAll: function () { stopG(); try { origCancel(); } catch (e) {} } };
     speechSynthesis.speak = function (u) {
       try {
         var l = String(u.lang || (u.voice && u.voice.lang) || '').toLowerCase();
