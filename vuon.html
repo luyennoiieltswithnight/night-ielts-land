@@ -1012,8 +1012,12 @@ A.onAuthStateChanged(auth, async u => {
   S.user = u || null; S.ok = false; S.data = null;
   if (u) {
     try {
-      const s = await getDoc(doc(db, 'users', u.uid)), x = s.exists() ? s.data() : {}, r = x.role || 'user'; IMP.udoc = x; S.me = { name: x.name || u.displayName || 'Bạn', photo: x.photo || u.photoURL || '' };
-      S.role = r; S.ok = r === 'admin' || r === 'student' || (r === 'pro' && Number(x.proUntil) > Date.now());
+      // đọc hồ sơ qua REST trước (iPad/Safari hay kẹt kết nối Firestore -> trước đây vườn tưởng là tài khoản thường)
+      let s = null; try { if (window.nvUserDocREST) s = await window.nvUserDocREST(u, 5000); } catch (e0) {}
+      if (!s) s = await getDoc(doc(db, 'users', u.uid));
+      const x = s.exists() ? s.data() : {}, r = x.role || 'user'; IMP.udoc = x; S.me = { name: x.name || u.displayName || 'Bạn', photo: x.photo || u.photoURL || '' };
+      const pu = x.proUntil && typeof x.proUntil === 'object' ? (x.proUntil.seconds ? x.proUntil.seconds * 1000 : (x.proUntil.toMillis ? x.proUntil.toMillis() : 0)) : Number(x.proUntil);
+      S.role = r; S.ok = r === 'admin' || r === 'student' || (r === 'pro' && pu > Date.now());
     } catch (e) {}
     if (S.ok) {
       try { const s = await getDoc(doc(db, 'srs', u.uid)); S.data = s.exists() ? Object.assign(blank(), s.data()) : blank(); } catch (e) { S.data = blank(); }
