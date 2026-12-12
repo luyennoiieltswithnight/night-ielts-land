@@ -22,6 +22,11 @@ function walk(v, k) {
   else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
   else if (v && typeof v === 'object') for (const kk in v) walk(v[kk], kk);
 }
+/* câu "Nói như người bản xứ" trong Góc văn hoá (nằm sẵn trong night-engine.js, hiện ở mọi buổi Giao tiếp) */
+const CULTURE_SAY = (() => {
+  const e = fs.readFileSync(path.join(ROOT, 'khoahoc', 'night-engine.js'), 'utf8'), b = e.slice(e.indexOf('const EN_CULTURE'), e.indexOf('function CultureCorner'));
+  return [...b.matchAll(/say: "([^"]+)"/g)].map((m) => m[1].replace(/…/g, ''));
+})();
 let n = 0, bad = [];
 for (const d of DIRS) {
   for (const f of fs.readdirSync(path.join(ROOT, 'khoahoc', d)).filter((x) => /\.html$/.test(x)).sort()) {
@@ -33,7 +38,7 @@ for (const d of DIRS) {
     ctx.localStorage = { getItem: () => null, setItem() {} }; ctx.location = { search: '', pathname: '/' }; ctx.addEventListener = () => {}; ctx.setTimeout = () => 0;
     vm.createContext(ctx);
     for (const b of blocks) { try { vm.runInContext(b, ctx, { timeout: 2000 }); } catch (e) {} }
-    if (got) { n++; add('Hello! This is how I sound.'); const t = [...out.values()]; if (t.length) LESSONS[d + '/' + f.replace(/\.html$/, '')] = { h: require('crypto').createHash('sha1').update(JSON.stringify(t)).digest('hex').slice(0, 10), t }; }
+    if (got) { n++; add('Hello! This is how I sound.'); if (d === 'giaotiep') CULTURE_SAY.forEach(add); const t = [...out.values()]; if (t.length) LESSONS[d + '/' + f.replace(/\.html$/, '')] = { h: require('crypto').createHash('sha1').update(JSON.stringify(t)).digest('hex').slice(0, 10), t }; }
     else if (/NightLesson/.test(src)) bad.push(d + '/' + f);
     out = new Map();
   }

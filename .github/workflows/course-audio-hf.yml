@@ -1,0 +1,30 @@
+# Chép audio khoá học từ Release "course-audio" sang Hugging Face (để web tải sẵn, bấm loa phát ngay).
+# Tự chạy sau mỗi lần "Audio khoá học" xong; bấm tay được. Cần secret HF_TOKEN (token Hugging Face quyền ghi).
+name: Audio khoá học → Hugging Face
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Audio khoá học']
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: course-audio-hf
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Chép sang Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "Chưa có secret HF_TOKEN — bỏ qua."; exit 0; fi
+          pip install -q huggingface_hub
+          python tools/course-audio/hf-mirror.py

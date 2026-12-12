@@ -86,6 +86,16 @@
     function noteErr(e) { if (e && /TTS_LIMIT/.test(String(e.message || e))) try { localStorage.setItem('nvTtsLimit', today()); } catch (er) {} }
     /* ---- audio tạo sẵn (Kokoro) theo mục lục: /khoahoc/audio/idx/<id>.json ---- */
     var PRE = {}, PRE_EL = {}, PRE_REL = 'https://github.com/luyennoiieltswithnight/night-ielts-land/releases/download/course-audio/';
+    /* 12/12: tải sẵn file MP3 từ Hugging Face vào bộ nhớ (Cache Storage) -> bấm loa phát ngay; lỗi thì dùng đường cũ */
+    var PRE_HF = 'https://huggingface.co/datasets/nightruan31/night-course-audio/resolve/main/', PRE_BLOB = {}, PRE_WARM = {};
+    function preWarm(f) {
+      if (!f || PRE_WARM[f] || !window.fetch) return;
+      PRE_WARM[f] = 1;
+      var u = PRE_HF + f, cc = null;
+      var done = function (r) { if (!r) return; r.blob().then(function (b) { if (b.size < 2000) return; PRE_BLOB[f] = URL.createObjectURL(b); var el = PRE_EL[f]; if (el && el.paused) el.src = PRE_BLOB[f]; }).catch(function () {}); };
+      var net = function () { fetch(u).then(function (x) { if (!x.ok) return; if (cc) try { cc.put(u, x.clone()); } catch (e) {} done(x); }).catch(function () {}); };
+      try { caches.open('nv-course-audio-v1').then(function (c) { cc = c; return c.match(u); }).then(function (r) { if (r) done(r); else net(); }, net); } catch (e) { net(); }
+    }
     function preNorm(t) {
       return String(t || '').replace(/<[^>]+>/g, ' ').replace(/\*+/g, '').replace(/\s*[|·•]\s*/g, ', ').replace(/[()‿↗↘_]/g, ' ').replace(/\s+/g, ' ').trim()
         .toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -98,10 +108,17 @@
     function usePrebuilt(id) {
       if (!id || PRE[id] !== undefined) return;
       PRE[id] = null;
-      fetch('/khoahoc/audio/idx/' + id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { PRE[id] = j; }).catch(function () {});
+      fetch('/khoahoc/audio/idx/' + id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        PRE[id] = j; if (!j) return;
+        var w = ''; try { w = localStorage.getItem('nightVoice_en') || ''; } catch (e) {}
+        var m = w.match(/^__cloud:((?:us|gb)-[fm])$/), v = m ? m[1] : 'us-f';
+        if (j[v] && j[v].f) preWarm(j[v].f);
+      }).catch(function () {});
     }
     function playPre(seg, me, u, fallback) {
-      var a = PRE_EL[seg.f]; if (!a) { a = PRE_EL[seg.f] = new Audio(); a.preload = 'auto'; a.src = PRE_REL + seg.f; }
+      preWarm(seg.f);
+      var a = PRE_EL[seg.f]; if (!a) { a = PRE_EL[seg.f] = new Audio(); a.preload = 'auto'; a.src = PRE_BLOB[seg.f] || (PRE_REL + seg.f); }
+      else if (PRE_BLOB[seg.f] && a.src !== PRE_BLOB[seg.f] && a.paused) a.src = PRE_BLOB[seg.f];
       me.a = a;
       var rate = Math.max(0.75, Math.min(1.2, (u.rate || 0.95) / 0.95)), timer = 0;
       var go = function () {

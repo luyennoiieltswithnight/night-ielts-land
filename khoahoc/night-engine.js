@@ -7,7 +7,7 @@
    Gồm: giọng đọc UK/US, dịch khi bôi đen, ô ghi chú, phụ đề trực tiếp (CC), quiz, từ vựng (ảnh Irasutoya/ảnh/emoji), nút In / PDF, các khối
    Speaking (cards, criteria, formula, models, speak + nút AI). Trước đây là giaotiep-engine.js + speaking-engine.js. */
 (function() {
-  try { if (!window.__nightVoicePref) { const s = document.createElement("script"); s.src = "/tts-pref.js?v=9"; document.head.appendChild(s); } } catch (e) {}
+  try { if (!window.__nightVoicePref) { const s = document.createElement("script"); s.src = "/tts-pref.js?v=10"; document.head.appendChild(s); } } catch (e) {}
   const { useState, useRef, useEffect, useCallback } = React;
   /* Kho tiến độ (night-progress.js gắn vào khi đã đăng nhập). Mặc định: không lưu. */
   let NVP = { get: (k, d) => d, set() {}, track: false, onRemote: () => () => {} };
@@ -82,6 +82,27 @@
      mục lục vị trí từng câu ở /khoahoc/audio/idx/<khoá>__<buổi>.json. Bấm loa là tua tới đúng câu và phát ngay.
      Câu chưa có trong file -> giọng AI tạo khi bấm (tts-pref.js) như cũ. */
   const CA = { idx: null, els: {}, seq: 0, timer: 0, cur: null, REL: "https://github.com/luyennoiieltswithnight/night-ielts-land/releases/download/course-audio/" };
+  /* 12/12: tải sẵn cả file MP3 của buổi (giọng đang chọn) vào bộ nhớ ngay khi mở trang, từ Hugging Face (có CORS, nhanh),
+     giữ trong Cache Storage cho lần sau -> bấm loa là phát ngay, kể cả iPhone. Hugging Face lỗi / chưa có file -> dùng đường cũ (Release). */
+  CA.HF = "https://huggingface.co/datasets/nightruan31/night-course-audio/resolve/main/"; CA.blob = {}; CA.warm = {};
+  function caUrl(f) { return CA.blob[f] || CA.REL + f; }
+  function caWarm(f) {
+    if (!f || CA.warm[f]) return CA.warm[f];
+    CA.warm[f] = (async () => {
+      const u = CA.HF + f; let r = null, c = null;
+      try { c = await caches.open("nv-course-audio-v1"); r = await c.match(u); } catch (e) {}
+      if (!r) {
+        try { const x = await fetch(u); if (x.ok) { r = x; if (c) { try { await c.put(u, x.clone()); const pre = f.replace(/\.[0-9a-f]+\.mp3$/, "."); (await c.keys()).forEach((k) => { const n = k.url.slice(CA.HF.length); if (n !== f && n.indexOf(pre) === 0) c.delete(k); }); } catch (e) {} } } } catch (e) {}
+      }
+      if (!r) return null;
+      const b = await r.blob(); if (b.size < 2000) return null;
+      CA.blob[f] = URL.createObjectURL(b);
+      const el = CA.els[f]; if (el && el.paused && el !== CA.cur) { el.src = CA.blob[f]; }
+      return CA.blob[f];
+    })().catch(() => null);
+    return CA.warm[f];
+  }
+  function caWarmVoice(vid) { const e = CA.idx && CA.idx[vid]; if (e && e.f) caWarm(e.f); }
   function caNorm(t) {
     return String(t || "").replace(/<[^>]+>/g, " ").replace(/\*+/g, "").replace(/\s*[|·•]\s*/g, ", ").replace(/[()‿↗↘_]/g, " ").replace(/\s+/g, " ").trim()
       .toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -89,7 +110,12 @@
   (function caLoad() {
     try {
       const m = location.pathname.match(/\/khoahoc\/([^/]+)\/(buoi-[^/.]+)/); if (!m) return;
-      fetch("/khoahoc/audio/idx/" + m[1] + "__" + m[2] + ".json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => { CA.idx = j; }).catch(() => {});
+      fetch("/khoahoc/audio/idx/" + m[1] + "__" + m[2] + ".json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        CA.idx = j; if (!j) return;
+        caWarmVoice(caVid());   // giọng đang chọn: tải ngay
+        setTimeout(() => { const v = caVid(), o = v.slice(0, 3) + (v.slice(-1) === "f" ? "m" : "f"); caWarmVoice(o); }, 4000);   // giọng còn lại (hội thoại nam/nữ)
+      }).catch(() => {});
+      window.addEventListener("nv-accent", () => setTimeout(() => caWarmVoice(caVid()), 50));
     } catch (e) {}
   })();
   /* giọng đang chọn: giọng Mỹ/Anh theo nút UK·US, nam/nữ theo "Chọn giọng" (mặc định nữ) */
@@ -100,7 +126,9 @@
   /* phát 1 đoạn trong file của buổi; done() khi xong. Trả về false nếu câu này chưa có sẵn */
   function caPlaySeg(seg, rate, seq, done) {
     let a = CA.els[seg.f];
-    if (!a) { a = CA.els[seg.f] = new Audio(); a.preload = "auto"; a.src = CA.REL + seg.f; }
+    caWarm(seg.f);
+    if (!a) { a = CA.els[seg.f] = new Audio(); a.preload = "auto"; a.src = caUrl(seg.f); }
+    else if (CA.blob[seg.f] && a.src !== CA.blob[seg.f] && a.paused) a.src = CA.blob[seg.f];
     CA.cur = a;
     const pr = Math.max(0.75, Math.min(1, (rate || 0.9) / 0.9));
     const go = () => {
