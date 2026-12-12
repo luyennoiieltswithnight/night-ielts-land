@@ -16,7 +16,7 @@
   var authP = null;
   function auth() {
     return authP || (authP = Promise.all([import('https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js'), import('https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js'), import('https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js')]).then(function (m) {
-      var app = m[0].getApps()[0] || m[0].initializeApp(FB), au = m[1].getAuth(app), db = m[2].getFirestore(app);
+      var app = m[0].getApps()[0] || m[0].initializeApp(FB), au = m[1].getAuth(app), db = (function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app);
       return new Promise(function (res) { var un = m[1].onAuthStateChanged(au, function (u) { un(); res(u); }); }).then(function (u) {
         ME.user = u; if (!u) return ME;
         return m[2].getDoc(m[2].doc(db, 'users', u.uid)).then(function (s) { ME.doc = s.exists() ? s.data() : { role: 'user' }; })
@@ -240,7 +240,7 @@
   function boot(o) {
     var body = frame(o.title, o.sub);
     body.innerHTML = '<p class="ng-note">Đang tải…</p>';
-    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261210c'; document.head.appendChild(p); }
+    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261212fs'; document.head.appendChild(p); }
     auth().then(function () { picker(body, o); });
     return body;
   }

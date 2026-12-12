@@ -1,5 +1,5 @@
 /* Một key AI cho cả web: nạp night-plan.js (chế độ gọn) để mọi lời gọi AI đi qua máy chủ của Night IELTS */
-(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261210c'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
+(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212fs'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
 /* Night IELTS — khung bài học dùng chung cho MỌI khóa (khoahoc/night-engine.js).
    Mỗi trang bài học nằm trong thư mục khóa (khoahoc/<khóa>/buoi-XX.html), nạp <script src="../night-engine.js"></script>
    rồi gọi NightLesson.render({...}). Tên thư mục = mã khóa (giaotiep, speaking6, …) → dùng cho link "Lộ trình"
@@ -261,7 +261,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V) V.open(word, { sentence: V.sentenceOf(range, word) }); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261212fs", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }
@@ -269,7 +269,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V && V.saveWord) V.saveWord(word, V.sentenceOf(range, word)); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261212fs", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }

@@ -1,6 +1,6 @@
 (function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=9';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Một key AI cho cả web: nạp night-plan.js (chế độ gọn) để mọi lời gọi AI đi qua máy chủ của Night IELTS */
-(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261210c'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
+(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212fs'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
 /* Night IELTS — "Giải đề cùng giáo viên" cho Listening (chỉ tài khoản admin/giáo viên thấy nút).
    Quy trình của giáo viên, mỗi Section:
      1) Từ cần nhớ: cặp từ trong đề ↔ cách nói trong transcript (phiên âm, loa, ảnh Irasutoya) → học sinh chép.
@@ -619,10 +619,10 @@
         if (!app) return setTimeout(wait, 200);
         m[1].onAuthStateChanged(m[1].getAuth(app), function (u) {
           if (!u) { try { localStorage.removeItem(CK); } catch (e) {} return removeBtn(); }
-          m[2].getDoc(m[2].doc(m[2].getFirestore(app), 'users', u.uid)).then(function (d) {
+          m[2].getDoc(m[2].doc((function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app), 'users', u.uid)).then(function (d) {
             var ok = d.exists() && d.data().role === 'admin';
             try { ok ? localStorage.setItem(CK, u.uid) : localStorage.removeItem(CK); } catch (e) {}
-            if (ok) FBX = Promise.resolve({ fs: m[2], db: m[2].getFirestore(app), uid: u.uid });
+            if (ok) FBX = Promise.resolve({ fs: m[2], db: (function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app), uid: u.uid });
             ok ? addBtn() : removeBtn();
           }).catch(function () {});
         });

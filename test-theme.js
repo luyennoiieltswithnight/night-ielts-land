@@ -36,7 +36,7 @@
     };
     var load = function () {
       if (window.NightPlan) return Promise.resolve(window.NightPlan);
-      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261210c'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
+      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212fs'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
     };
     load().then(function (P) { return P.init().then(function () { return P; }); }).then(function (P) {
       var r = P.role();
@@ -172,7 +172,7 @@
 /* Nộp đề Reading / Listening → màn hình ăn mừng + chuỗi học + huy hiệu (night-fame.js) */
 (function () {
   if (window.__nightFameHook) return; window.__nightFameHook = true;
-  var src; try { src = new URL('../../night-fame.js?v=20261210a', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/night-fame.js'; }
+  var src; try { src = new URL('../../night-fame.js?v=20261212fs', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/night-fame.js?v=20261212fs'; }
   function wrapSave() {
     var orig = window.saveProgressRecord;
     if (typeof orig !== 'function' || orig.__fame) return;
@@ -194,7 +194,7 @@
 /* Reading: chế độ "Giải đề" của giáo viên (reading-solver.js tự kiểm tra admin, người khác không thấy gì) */
 (function () {
   if (window.__nightSolverHook || !/\/reading\//.test(location.pathname)) return; window.__nightSolverHook = true;
-  var src; try { src = new URL('reading-solver.js?v=20261104a', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/reading-solver.js'; }
+  var src; try { src = new URL('reading-solver.js?v=20261212fs', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/reading-solver.js?v=20261212fs'; }
   var add = function () { var s = document.createElement('script'); s.src = src; document.head.appendChild(s); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
 })();
@@ -202,7 +202,7 @@
 /* Listening: chế độ "Giải đề cùng giáo viên" (listening-solver.js tự kiểm tra admin, người khác không thấy gì) */
 (function () {
   if (window.__nightLSolverHook || !/\/listening\//.test(location.pathname)) return; window.__nightLSolverHook = true;
-  var src; try { src = new URL('listening-solver.js?v=20261106c', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/listening-solver.js'; }
+  var src; try { src = new URL('listening-solver.js?v=20261212fs', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/listening-solver.js?v=20261212fs'; }
   var add = function () { var s = document.createElement('script'); s.src = src; document.head.appendChild(s); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
 })();
@@ -216,7 +216,7 @@
 /* Reading / Listening: "In đề" cho giáo viên (test-print.js tự kiểm tra admin) */
 (function () {
   if (window.__nightPrintHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightPrintHook = true;
-  var src; try { src = new URL('test-print.js?v=' + Math.floor(Date.now() / 300000), document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/test-print.js'; }
+  var src; try { src = new URL('test-print.js?v=' + Math.floor(Date.now() / 300000), document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/test-print.js?v=20261212fs'; }
   var add = function () { var s = document.createElement('script'); s.src = src; document.head.appendChild(s); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
 })();
@@ -305,7 +305,7 @@
   if (window.__nightVocabHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightVocabHook = true;
   var add = function () {
     if (window.NightVocabTeach || document.querySelector('script[src*="vocab-teach.js"]')) return;
-    var src; try { src = new URL('vocab-teach.js', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js'; }
+    var src; try { src = new URL('vocab-teach.js?v=20261212fs', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212fs').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261212fs'; }
     var s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
@@ -623,7 +623,7 @@
 (function () {
   if (!/\/(reading|listening)\//.test(location.pathname) || window.__nvPen) return;
   window.__nvPen = true;
-  var src; try { src = new URL('night-board.js?v=20261209a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
+  var src; try { src = new URL('night-board.js?v=20261209a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212fs').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
   var sc = document.createElement('script'); sc.src = src;
   sc.onload = function () { if (window.NightBoard) window.NightBoard.setup({}); };
   (document.head || document.documentElement).appendChild(sc);
@@ -646,7 +646,7 @@
       import('https://www.gstatic.com/firebasejs/' + V + '/firebase-auth.js'),
       import('https://www.gstatic.com/firebasejs/' + V + '/firebase-firestore.js')
     ]).then(function (m) {
-      var app = m[0].getApps().length ? m[0].getApp() : m[0].initializeApp(CFG), auth = m[1].getAuth(app), db = m[2].getFirestore(app);
+      var app = m[0].getApps().length ? m[0].getApp() : m[0].initializeApp(CFG), auth = m[1].getAuth(app), db = (function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app);
       return new Promise(function (ok) { var un = m[1].onAuthStateChanged(auth, function (u) { un(); ok({ fs: m[2], db: db, user: u }); }); });
     });
     return fbP;
@@ -807,7 +807,7 @@
   function plan() {
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     if (planP) return planP;
-    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261210c'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
+    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212fs'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
     return planP;
   }
   function canHost(P) { var r = P.role(), me = P.me(); return r === 'admin' || r === 'student' || (r === 'pro' && P.tierOf(me) === 'astra'); }

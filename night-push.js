@@ -9,7 +9,7 @@
  */
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { getFirestore, doc, setDoc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getFirestore, initializeFirestore, doc, setDoc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js";
 
 // Firebase Console → Project settings → Cloud Messaging → Web Push certificates → "Key pair"
@@ -102,7 +102,7 @@ async function start() {
   if (!('Notification' in window) || !(await isSupported())) return;
 
   const app = getApp();
-  const db = getFirestore(app);
+  const db = (function(a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?initializeFirestore(a,{experimentalForceLongPolling:true}):getFirestore(a)}catch(e){return getFirestore(a)}})(app);
   const messaging = getMessaging(app);
 
   onMessage(messaging, (p) => {

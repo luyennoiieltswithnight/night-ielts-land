@@ -1,6 +1,6 @@
 (function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=9';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Một key AI cho cả web: nạp night-plan.js (chế độ gọn) để mọi lời gọi AI đi qua máy chủ của Night IELTS */
-(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261210c'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
+(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212fs'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
 /*
  * NIGHT IELTS — vocab-teach.js (dùng chung cho cả web)
  * Bôi đen 1 từ / cụm từ ngắn → nút "🎀 Giảng vocab" → thẻ to, dễ thương cho cả lớp nhìn:
@@ -10,7 +10,7 @@
  *     · dán ảnh Ctrl+V / kéo thả / dán link · nút 🔎 Google mở Google Ảnh
  *   - Nghĩa + ảnh lưu theo từ trên máy (localStorage), lần sau mở lại có sẵn
  * Nạp ở cuối trang:
- *   <script src="https://nightielts.id.vn/vocab-teach.js" defer></script>
+ *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261212fs" defer></script>
  * Trang dùng night-engine.js: nút nằm sẵn trong thanh bôi đen của engine (engine gọi NightVocabTeach.open).
  */
 (function () {
@@ -428,7 +428,7 @@
   function fbMods() {
     return fbP || (fbP = Promise.all([import('https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js'), import('https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js'), import('https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js')]).then(function (m) {
       var app = m[0].getApps()[0] || m[0].initializeApp(FB_CFG);
-      return { auth: m[1].getAuth(app), A: m[1], F: m[2], db: m[2].getFirestore(app) };
+      return { auth: m[1].getAuth(app), A: m[1], F: m[2], db: (function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app) };
     }));
   }
   function toastSW(html, bad) {

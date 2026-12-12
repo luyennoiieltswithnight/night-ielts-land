@@ -94,7 +94,7 @@
         })();
       }).then(function (app) {
         return new Promise(function (r) { setTimeout(r, 50); }).then(function () {
-          return { authM: m[1], fs: m[2], auth: m[1].getAuth(app), db: m[2].getFirestore(app) };
+          return { authM: m[1], fs: m[2], auth: m[1].getAuth(app), db: (function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app) };
         });
       });
     });

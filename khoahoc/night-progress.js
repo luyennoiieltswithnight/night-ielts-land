@@ -31,7 +31,7 @@
     ]).then(function (m) {
       var app;
       try { app = m[0].getApp(); } catch (e) { app = m[0].initializeApp(FB_CONFIG); }
-      return { authM: m[1], fs: m[2], auth: m[1].getAuth(app), db: m[2].getFirestore(app) };
+      return { authM: m[1], fs: m[2], auth: m[1].getAuth(app), db: (function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app) };
     });
     return fbP;
   }
@@ -106,7 +106,7 @@
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     return new Promise(function (res) {
       var sc = document.createElement('script');
-      try { sc.src = new URL('../night-plan.js?v=20261210c', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js'; }
+      try { sc.src = new URL('../night-plan.js?v=20261212fs', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js?v=20261212fs'; }
       sc.onload = function () { res(window.NightPlan || null); }; sc.onerror = function () { res(null); };
       document.head.appendChild(sc);
     });
@@ -205,7 +205,7 @@
     var go = function () { if (window.NightFame) window.NightFame.event(ev); };
     if (window.NightFame) return go();
     var sc = document.createElement('script');
-    try { sc.src = new URL('../night-fame.js?v=20261210a', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-fame.js'; }
+    try { sc.src = new URL('../night-fame.js?v=20261212fs', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-fame.js?v=20261212fs'; }
     sc.onload = go; document.head.appendChild(sc);
   }
   /* ---------- Tiến độ 1 bài ---------- */

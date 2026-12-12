@@ -35,7 +35,7 @@
         var t0 = Date.now();
         (function w() { if (m[0].getApps().length) return res(m[0].getApp()); if (Date.now() - t0 > 6000) return res(m[0].initializeApp(FB_CONFIG)); setTimeout(w, 150); })();
       }).then(function (app) {
-        var o = { authM: m[1], fs: m[2], auth: m[1].getAuth(app), db: m[2].getFirestore(app) };
+        var o = { authM: m[1], fs: m[2], auth: m[1].getAuth(app), db: (function(F,a){try{return (/iP(hone|ad|od)|CriOS|FxiOS/.test(navigator.userAgent)||(/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)))?F.initializeFirestore(a,{experimentalForceLongPolling:true}):F.getFirestore(a)}catch(e){return F.getFirestore(a)}})(m[2],app) };
         return new Promise(function (res) { var u = o.authM.onAuthStateChanged(o.auth, function (user) { u(); o.user = user; res(o); }); });
       });
     });
