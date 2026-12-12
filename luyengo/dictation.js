@@ -1,4 +1,4 @@
-(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=10';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
+(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=11';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Night IELTS — CHÉP CHÍNH TẢ đề Listening (dùng chung cho trang đề và trang chinhta.html)
    NVDict.sentences(root, n)        -> các câu của transcript Section n (kèm vị trí từ để tra mốc thời gian)
    NVDict.timing(alignUrl)          -> Promise mốc thời gian từng từ (file testN-align.json, dò sẵn từ audio gốc)
@@ -81,7 +81,7 @@
   function plan() {
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     if (planP) return planP;
-    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = ROOT + 'night-plan.js?v=20261212t1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
+    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = ROOT + 'night-plan.js?v=20261212v1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
     return planP;
   }
   function canUse(silent) {
@@ -96,7 +96,7 @@
   function engine() {
     if (window.LTG_EN) return Promise.resolve(window.LTG_EN);
     if (engP) return engP;
-    engP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = ROOT + 'luyengo/engine-en.js?v=20261110'; s.onload = function () { res(window.LTG_EN); }; s.onerror = rej; document.head.appendChild(s); });
+    engP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = ROOT + 'luyengo/engine-en.js?v=20261212k'; s.onload = function () { res(window.LTG_EN); }; s.onerror = rej; document.head.appendChild(s); });
     return engP;
   }
   /* ===== V3: giao diện TỐI GIẢN (kiểu "nghe – gõ" nền giấy): nghĩa tiếng Việt to ở giữa, câu tiếng Anh là các ô từ

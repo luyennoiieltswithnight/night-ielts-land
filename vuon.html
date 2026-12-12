@@ -317,7 +317,8 @@ body.intro .wrap{visibility:hidden}
 .tips .st .pt{position:absolute;top:-8px;right:-4px;font-size:10.5px;font-weight:900;color:#2A1A08;background:linear-gradient(90deg,#FFD66B,#FF9E5E);padding:2px 7px;border-radius:999px}
 @media(max-width:640px){.tips{flex-direction:column;text-align:center;padding:18px 14px}.tips .man{width:92px;height:92px}.tips .steps{gap:6px}.tips .st b{font-size:11px}.tips .st small{font-size:10px}}
 </style>
-<script src="/tts-pref.js?v=10"></script>
+<script>window.NV_BANK = 1;</script>
+<script src="/tts-pref.js?v=11"></script>
 </head>
 <body class="intro">
 <div id="sky"></div>
@@ -354,10 +355,10 @@ body.intro .wrap{visibility:hidden}
 <div id="player"><iframe id="pFrame" title="Ôn từ vựng" allow="autoplay"></iframe></div>
 
 <script src="luyengo/garden-art.js?v=4"></script>
-<script src="luyengo/engine-en.js?v=20261210a"></script>
-<script src="luyengo/engine-zh.js?v=20261209a"></script>
+<script src="luyengo/engine-en.js?v=20261212k"></script>
+<script src="luyengo/engine-zh.js?v=20261212k"></script>
 <script src="night-login.js"></script>
-<script src="night-plan.js?v=20261212t1"></script>
+<script src="night-plan.js?v=20261212v1"></script>
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import * as A from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -408,11 +409,23 @@ function idOf(t, l) { let h = 0; const s = (l || 'en') + ':' + String(t).toLower
 function addWord(o) {
   const t = String(o.t || '').trim(); if (!t) return false;
   const l = o.l || 'en', id = idOf(t, l);
-  if (S.data.w[id]) { const x = S.data.w[id]; if (!x.s && o.s) { x.s = o.s; x.sv = o.sv || x.sv; S.dirty = true; } return false; }
+  if (S.data.w[id]) { const x = S.data.w[id]; if (!x.s && o.s) { x.s = o.s; x.sv = o.sv || x.sv; S.dirty = true; if (l === 'en') bankW([x.s]); } return false; }
   const fl = o.f || (S.data.set.fl && S.data.set.fl !== 'mix' ? S.data.set.fl : '');
   S.data.w[id] = { t, m: String(o.m || '').trim(), s: String(o.s || '').trim(), sv: String(o.sv || '').trim(), l, py: o.py || '', spy: o.spy || '', b: 0, d: 0, a: Date.now(), r: 0, x: 0, src: (o.src || '').slice(0, 60) };
   if (fl) S.data.w[id].f = fl;
+  if (l === 'en') bankW([t, S.data.w[id].s]);
   S.dirty = true; return true;
+}
+/* 12/12: từ mới / từ sắp tưới -> nhờ máy tạo giọng (Hugging Face) làm sẵn file giọng chuẩn, lúc nghe là phát ngay */
+function bankW(list) { try { if (window.NightVoice && NightVoice.bankWant) NightVoice.bankWant(list); } catch (e) {} }
+function bankPrep() {
+  try {
+    if (!S.data || S.lang !== 'en') return;
+    const W = words(), due = W.filter(isDue).sort((a, b) => a.d - b.d), seeds = W.filter(x => x.b === 0).sort((a, b) => a.a - b.a);
+    const rest = W.filter(x => !isDue(x) && x.b !== 0), L = [];
+    due.concat(seeds, rest).slice(0, 150).forEach(x => { L.push(x.t); if (x.s) L.push(x.s); });
+    bankW(L);
+  } catch (e) {}
 }
 
 /* ---------- lưu: 1 file / học sinh ---------- */
@@ -1048,7 +1061,7 @@ A.onAuthStateChanged(auth, async u => {
     } catch (e) {}
     if (S.ok) {
       try { const s = await getDoc(doc(db, 'srs', u.uid)); S.data = s.exists() ? Object.assign(blank(), s.data()) : blank(); } catch (e) { S.data = blank(); }
-      render(); importNotebook(true); pubGarden();
+      render(); importNotebook(true).then(bankPrep, bankPrep); pubGarden();
     }
     if (QS.get('visit') && QS.get('visit') !== u.uid) visitGarden(QS.get('visit'));
     if (QS.get('board')) setTimeout(openVisit, 300);

@@ -1,4 +1,4 @@
-(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=10';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
+(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=11';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Night IELTS — games-core.js: phần dùng chung cho các game học tập (/games/*.html)
    - Tài khoản + quyền: buổi 1–3 của mỗi khoá ai cũng chơi; toàn bộ khoá cho Astra / người mua khoá / học sinh khoá đó / giáo viên
    - Nguồn kiến thức: từ vựng + trắc nghiệm các khoá (games/data-<khoá>.json, sinh bằng tools/build-games-data.js), từ trong Vườn của tôi (srs/{uid})
@@ -240,7 +240,7 @@
   function boot(o) {
     var body = frame(o.title, o.sub);
     body.innerHTML = '<p class="ng-note">Đang tải…</p>';
-    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261212t1'; document.head.appendChild(p); }
+    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261212v1'; document.head.appendChild(p); }
     auth().then(function () { picker(body, o); });
     return body;
   }

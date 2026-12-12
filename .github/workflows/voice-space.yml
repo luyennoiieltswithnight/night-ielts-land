@@ -1,0 +1,52 @@
+# Máy tạo giọng đọc trên Hugging Face (Space nightruan31/night-voice) cho Khu vườn & Nghe – Gõ.
+# - Sửa code trong tools/voice-space -> tự đăng lại lên Space.
+# - Mỗi 12 tiếng gọi máy 1 lần để máy miễn phí không ngủ (ngủ sau 48 tiếng không ai dùng).
+name: Máy tạo giọng (Hugging Face)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/voice-space/**'
+  schedule:
+    - cron: '23 */12 * * *'
+jobs:
+  deploy:
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Đăng lên Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Chưa có HF_TOKEN"; exit 0; }
+          pip install -q huggingface_hub
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ['HF_TOKEN'])
+          SP = 'nightruan31/night-voice'
+          api.create_repo('nightruan31/night-word-audio', repo_type='dataset', exist_ok=True)
+          api.create_repo(SP, repo_type='space', space_sdk='docker', exist_ok=True)
+          api.add_space_secret(SP, 'HF_TOKEN', os.environ['HF_TOKEN'])
+          api.upload_folder(folder_path='tools/voice-space', repo_id=SP, repo_type='space', commit_message='cập nhật máy tạo giọng')
+          print('đã đăng', SP)
+          PY
+  wake:
+    needs: [deploy]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gọi máy dậy
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+            r=$(curl -s -m 30 https://nightruan31-night-voice.hf.space/ || true)
+            echo "$r" | head -c 300; echo
+            echo "$r" | grep -q '"ok":true' && echo "$r" | grep -q '"ready":true' && exit 0
+            sleep 30
+          done
+          echo "máy chưa dậy"; exit 1

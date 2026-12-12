@@ -126,7 +126,8 @@ textarea{min-height:170px;resize:vertical}
 .note{background:var(--peach-l);color:#9A3412;border-radius:16px;padding:12px 14px;font-size:13px;line-height:1.5;margin-top:10px}
 .note a,.note button.lk{color:#C2410C;font-weight:800;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 </style>
-<script src="/tts-pref.js?v=10"></script>
+<script>window.NV_BANK = 1;</script>
+<script src="/tts-pref.js?v=11"></script>
 </head>
 <body>
 <div class="frame">
@@ -154,11 +155,11 @@ textarea{min-height:170px;resize:vertical}
 
 <div id="player"><div class="bar"><button id="pClose"><i class="fa-solid fa-arrow-left"></i>Thoát</button><b id="pTitle"></b></div><iframe id="pFrame" title="Bài luyện" allow="autoplay"></iframe></div>
 
-<script src="luyengo/engine-en.js?v=20261210a"></script>
-<script src="luyengo/engine-zh.js?v=20261209a"></script>
+<script src="luyengo/engine-en.js?v=20261212k"></script>
+<script src="luyengo/engine-zh.js?v=20261212k"></script>
 <script src="luyengo/from-course.js?v=20261209a"></script>
 <script src="night-login.js"></script>
-<script src="night-plan.js?v=20261212t1"></script>
+<script src="night-plan.js?v=20261212v1"></script>
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import * as A from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -541,6 +542,7 @@ async function generate() {
     const order = LEVELS[S.lang].map(l => l[0]);
     items.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
     S.result = { items, levels: S.levels.slice() };
+    bankItems(items);
     S.status = items.length ? `Xong — ${items.length} mục thuộc ${S.levels.join(', ')}.${bad ? ` (Bỏ ${bad} mục AI ghi pinyin chưa khớp số chữ.)` : ''} Xem lại bên ${innerWidth < 900 ? 'dưới' : 'phải'} nhé.` : 'Văn bản này không có từ nào thuộc mức bạn chọn. Thử chọn thêm mức khác nhé.';
     S.statusCls = items.length ? 'ok' : 'err';
   } catch (e) {
@@ -564,6 +566,7 @@ function manual() {
     }
   });
   S.result = { items, levels: [] };
+  bankItems(items);
   S.status = items.length ? `Đã đọc ${items.length} mục.${errs.length ? ' Dòng thiếu dữ liệu: ' + errs.slice(0, 8).join(', ') + '.' : ''}` : 'Chưa đọc được dòng nào — kiểm tra lại định dạng nhé.';
   S.statusCls = items.length ? 'ok' : 'err';
   render();
@@ -593,6 +596,8 @@ function needName() {
   toast('Đặt tên bài trước nhé');
   return '';
 }
+/* 12/12: bài tiếng Anh vừa tạo -> gửi trước cho máy tạo giọng (Hugging Face) để lúc nghe là có giọng chuẩn ngay */
+function bankItems(it) { try { if (S.lang === 'en' && window.NightVoice && NightVoice.bankWant) NightVoice.bankWant((it || []).reduce((a, x) => a.concat([x && x.phrase, x && x.sentence]), [])); } catch (e) {} }
 async function saveMine() {
   if (!S.user) return needLogin();
   const title = needName(); if (!title) return;

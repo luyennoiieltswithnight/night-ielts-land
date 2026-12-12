@@ -36,7 +36,7 @@
     };
     var load = function () {
       if (window.NightPlan) return Promise.resolve(window.NightPlan);
-      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212t1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
+      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212v1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
     };
     load().then(function (P) { return P.init().then(function () { return P; }); }).then(function (P) {
       var r = P.role();
@@ -418,7 +418,7 @@
   } catch (e) {}
 })();
 
-(function(){try{if(window.__nightVoicePref)return;var s=document.createElement('script');s.src='/tts-pref.js?v=10';document.head.appendChild(s);}catch(e){}})();
+(function(){try{if(window.__nightVoicePref)return;var s=document.createElement('script');s.src='/tts-pref.js?v=11';document.head.appendChild(s);}catch(e){}})();
 
 /* Bắt buộc đăng nhập mới được làm đề Reading / Listening */
 (function () {
@@ -810,7 +810,7 @@
   function plan() {
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     if (planP) return planP;
-    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212t1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
+    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212v1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
     return planP;
   }
   function canHost(P) { var r = P.role(), me = P.me(); return r === 'admin' || r === 'student' || (r === 'pro' && P.tierOf(me) === 'astra'); }
@@ -882,7 +882,7 @@
   if (REVIEW) setTimeout(function () { mark(0); }, 1500);
 
   var dP = null;
-  function lib() { if (window.NVDict) return Promise.resolve(window.NVDict); if (dP) return dP; dP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/luyengo/dictation.js?v=4'; s.onload = function () { res(window.NVDict); }; s.onerror = rej; document.head.appendChild(s); }); return dP; }
+  function lib() { if (window.NVDict) return Promise.resolve(window.NVDict); if (dP) return dP; dP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/luyengo/dictation.js?v=6'; s.onload = function () { res(window.NVDict); }; s.onerror = rej; document.head.appendChild(s); }); return dP; }
   function audioSrc() { try { return typeof AUDIO_SRC !== 'undefined' && AUDIO_SRC ? new URL(AUDIO_SRC, location.href).href : ''; } catch (e) { return ''; } }
   function alignUrl() { var a = audioSrc(); return a ? a.replace(/-audio\.mp3$|\.mp3$/, '') + '-align.json' : ''; }
   function title(n) { var b = document.getElementById('passage-' + n + '-text'); return (b && b.getAttribute('data-title')) || ''; }

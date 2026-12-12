@@ -72,14 +72,157 @@
         a.onerror = fallback;
         var pr = a.play(); if (pr && pr.catch) pr.catch(fallback);
       };
-      if (AUD[key]) return play(AUD[key]);
+      var viaCloud = function () {
+        if (cur !== me) return;
+        if (AUD[key]) return play(AUD[key]);
+        if (limited()) return fallback();   // hôm nay hết lượt giọng AI -> đọc ngay bằng giọng máy (không chờ)
+        var t = setTimeout(fallback, 15000);
+        getAudio(text, vid).then(function (b) { clearTimeout(t); play(b); }, function (e) { clearTimeout(t); noteErr(e); fallback(); });
+      };
       if (!text) return fallback();
       var pre = preSeg(text, vid);
       if (pre) return playPre(pre, me, u, fallback);
-      if (limited()) return fallback();   // hôm nay hết lượt giọng AI -> đọc ngay bằng giọng máy (không chờ)
-      var t = setTimeout(fallback, 15000);
-      getAudio(text, vid).then(function (b) { clearTimeout(t); play(b); }, function (e) { clearTimeout(t); noteErr(e); fallback(); });
+      /* 12/12: kho giọng (Khu vườn, Nghe – Gõ): có file sẵn thì phát ngay; chưa có thì nhờ máy tạo giọng (tối đa 7 giây), lỗi -> đường cũ */
+      if (bkUse(text)) {
+        var playUrl = function (url) {
+          if (cur !== me) return;
+          a.src = url;
+          a.playbackRate = Math.max(0.5, Math.min(1.5, u.rate || 1));
+          a.onplaying = function () { if (u.onstart) try { u.onstart({}); } catch (e) {} };
+          a.onended = function () { if (cur !== me) return; cur = null; if (u.onend) try { u.onend({}); } catch (e) {} };
+          a.onerror = function () { delete BK_MEM[vid + '|' + text]; viaCloud(); };
+          var pr = a.play(); if (pr && pr.catch) pr.catch(function (e) { if (!/NotAllowed/i.test(e && e.name || '')) viaCloud(); else fallback(); });
+        };
+        if (BK_MEM[vid + '|' + text]) return playUrl(BK_MEM[vid + '|' + text]);
+        var gone = false, tb = setTimeout(function () { if (!gone) { gone = true; viaCloud(); } }, 7000);
+        bkGet(text, vid).then(function (url) { clearTimeout(tb); if (gone) return; gone = true; if (url) playUrl(url); else viaCloud(); }, function () { clearTimeout(tb); if (!gone) { gone = true; viaCloud(); } });
+        return;
+      }
+      viaCloud();
     }
+    /* ===== KHO GIỌNG (12/12) cho Khu vườn & Nghe – Gõ =====
+       Mỗi từ/câu = 1 file MP3 giọng Kokoro (cùng giọng với khoá học) trên Hugging Face: dataset nightruan31/night-word-audio,
+       do máy nightruan31/night-voice tạo. Học sinh thêm từ / mở bài -> gửi trước lên máy -> lúc bấm loa đã có file trong máy
+       (Cache Storage 'nv-word-audio-v1'). Máy lỗi / chưa đăng nhập -> dùng đường cũ (giọng Google), không ảnh hưởng gì. */
+    var BK_DS = 'https://huggingface.co/datasets/nightruan31/night-word-audio/resolve/main/',
+      BK_API = 'https://nightruan31-night-voice.hf.space', BK_C = 'nv-word-audio-v1',
+      BK_MEM = {}, BK_P = {}, BK_Q = {}, BK_SET = {}, BK_D = {}, BK_T = 0, BK_DOWN = 0;
+    function bkNorm(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+    function bkOk(t) { return !!t && t.length <= 300 && /[A-Za-z]/.test(t) && !/[\u3400-\u9fff]/.test(t); }
+    function bkCan() { try { return !!(window.fetch && window.caches && window.crypto && crypto.subtle && window.TextEncoder); } catch (e) { return false; } }
+    function bkUse(t) { return (window.NV_BANK || BK_SET[t]) && bkOk(t) && bkCan(); }
+    function bkKey(t) {
+      return crypto.subtle.digest('SHA-1', new TextEncoder().encode(t)).then(function (h) {
+        var s = ''; new Uint8Array(h).forEach(function (x) { s += (x < 16 ? '0' : '') + x.toString(16); }); return s.slice(0, 20);
+      });
+    }
+    function bkPath(v, k) { return v + '/' + k.slice(0, 2) + '/' + k + '.mp3'; }
+    function bkPut(v, k, t, blob) {
+      if (!blob || blob.size < 800) return null;
+      var url = BK_MEM[v + '|' + t] = URL.createObjectURL(blob);
+      try { caches.open(BK_C).then(function (c) { return c.put(BK_DS + bkPath(v, k), new Response(blob, { headers: { 'Content-Type': 'audio/mpeg' } })); }).catch(function () {}); } catch (e) {}
+      return url;
+    }
+    function bkLocal(t, v) {   // file đã có trong máy? -> blob URL | null (không gọi mạng)
+      var id = v + '|' + t; if (BK_MEM[id]) return Promise.resolve(BK_MEM[id]);
+      return bkKey(t).then(function (k) {
+        return caches.open(BK_C).then(function (c) { return c.match(BK_DS + bkPath(v, k)); }).then(function (r) {
+          return r ? r.blob().then(function (b) { return b.size >= 800 ? (BK_MEM[id] = URL.createObjectURL(b)) : null; }) : null;
+        });
+      }).catch(function () { return null; });
+    }
+    function bkFetch(t, v, k) {   // file đã có trên kho
+      return fetch(BK_DS + bkPath(v, k)).then(function (r) { return r.ok ? r : fetch(BK_API + '/f/' + bkPath(v, k)); })
+        .then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { return b ? bkPut(v, k, t, b) : null; }).catch(function () { return null; });
+    }
+    function bkToken() {
+      return new Promise(function (res, rej) {
+        var n = 0;
+        (function w() {
+          if (window.NightPlan && NightPlan.idToken) return NightPlan.idToken().then(res, rej);
+          if (n === 0) needPlan();
+          if (++n > 25) return rej(new Error('no plan'));
+          setTimeout(w, 400);
+        })();
+      });
+    }
+    function b64blob(b) { var s = atob(b), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: 'audio/mpeg' }); }
+    // list: [{t, k}] -> resolve {k: url|null}
+    function bkAsk(list, v, now) {
+      if (BK_DOWN > Date.now()) return Promise.resolve({});
+      return bkToken().then(function (tok) {
+        return fetch(BK_API + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: tok, v: v, now: now ? 1 : 0, t: list.map(function (x) { return x.t; }) }) });
+      }).then(function (r) {
+        if (!r.ok) { if (r.status !== 401 && r.status !== 429) BK_DOWN = Date.now() + 60000; throw new Error('bank ' + r.status); }
+        return r.json();
+      }).then(function (j) {
+        var byK = {}, out = {}; list.forEach(function (x) { byK[x.k] = x.t; });
+        return Promise.all((j.r || []).map(function (x) {
+          var t = byK[x.k]; if (!t) return null;   // mã lệch -> bỏ, dùng đường cũ
+          if (x.s === 'new' && x.b) { out[x.k] = bkPut(v, x.k, t, b64blob(x.b)); return null; }
+          if (x.s === 'have') return bkFetch(t, v, x.k).then(function (url) { out[x.k] = url; });
+          return null;
+        })).then(function () { return out; });
+      }, function (e) { if (!/bank|plan|LOGIN|login/.test(String(e && e.message))) BK_DOWN = Date.now() + 60000; return {}; });
+    }
+    function bkSettle(id, url) { var d = BK_P[id]; if (!d) return; if (!url) delete BK_P[id]; d.r(url || null); }
+    function bkFlush() {
+      var q = BK_Q, groups = {}; BK_Q = {};
+      Object.keys(q).forEach(function (id) {
+        if (BK_P[id]) return;
+        var d = BK_P[id] = {}; d.p = new Promise(function (r) { d.r = r; });
+        (groups[q[id].v] = groups[q[id].v] || []).push({ t: q[id].t, id: id });
+      });
+      Object.keys(groups).forEach(function (v) {
+        var arr = groups[v];
+        Promise.all(arr.map(function (x) {
+          return bkLocal(x.t, v).then(function (url) { if (url) { bkSettle(x.id, url); return null; } return bkKey(x.t).then(function (k) { x.k = k; return x; }); });
+        })).then(function (m) {
+          m = m.filter(Boolean);
+          var chunks = [], i = 0, n = 2; while (i < m.length) { chunks.push(m.slice(i, i + n)); i += n; n = Math.min(12, n * 2); }   // nhóm đầu nhỏ để câu đầu tiên có sớm
+          return chunks.reduce(function (pr, ch) {
+            return pr.then(function () {
+              ch = ch.filter(function (x) { if (BK_MEM[x.id]) { bkSettle(x.id, BK_MEM[x.id]); return false; } return true; });
+              if (!ch.length) return;
+              return bkAsk(ch, v).then(function (out) { ch.forEach(function (x) { bkSettle(x.id, out[x.k]); }); });
+            });
+          }, Promise.resolve());
+        }).catch(function () { arr.forEach(function (x) { bkSettle(x.id, null); }); });
+      });
+    }
+    // gửi trước: các từ/câu sắp nghe -> máy tạo giọng (theo giọng đang chọn), lưu vào máy
+    function bankWant(texts, vid) {
+      vid = vid || curVoice(); if (!vid || !bkCan()) return;
+      (texts || []).forEach(function (t) {
+        t = bkNorm(t); if (!bkOk(t)) return; BK_SET[t] = 1;
+        var id = vid + '|' + t; if (BK_MEM[id] || BK_P[id] || BK_Q[id]) return;
+        BK_Q[id] = { t: t, v: vid };
+      });
+      clearTimeout(BK_T); BK_T = setTimeout(bkFlush, 250);
+    }
+    // lúc bấm loa: trong máy -> phát; chưa có -> hỏi riêng câu này (ưu tiên), song song với hàng chờ
+    function bkGet(t, v) {
+      var id = v + '|' + t;
+      return bkLocal(t, v).then(function (url) {
+        if (url) return url;
+        BK_SET[t] = 1;
+        if (!BK_D[id]) BK_D[id] = bkKey(t).then(function (k) { return bkAsk([{ t: t, k: k }], v, true).then(function (out) { delete BK_D[id]; return out[k] || null; }); }).catch(function () { delete BK_D[id]; return null; });
+        var ps = [BK_D[id]]; if (BK_P[id]) ps.push(BK_P[id].p);
+        return new Promise(function (res) { var left = ps.length; ps.forEach(function (p) { p.then(function (u2) { if (u2) res(u2); else if (--left === 0) res(null); }, function () { if (--left === 0) res(null); }); }); });
+      });
+    }
+    // bài gõ (Khu vườn / Nghe – Gõ) mở trong khung: gửi trước cả bài
+    function bkAuto() {
+      try {
+        var I = window.ITEMS;
+        if (Object.prototype.toString.call(I) !== '[object Array]' || !I.length || !I[0] || !('phrase' in I[0])) return;
+        window.NV_BANK = 1;
+        var sent = window.state && state.practiceType === 'sentence', A = [], B = [];
+        I.forEach(function (x) { A.push(x.phrase); B.push(x.sentence); });
+        bankWant(sent ? B.concat(A) : A.concat(B));
+      } catch (e) {}
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bkAuto); else setTimeout(bkAuto, 0);
     /* ---- hết lượt giọng AI trong ngày: nhớ lại để lần sau đọc bằng giọng máy ngay ---- */
     function today() { var d = new Date(Date.now() + 7 * 36e5); return d.toISOString().slice(0, 10); }
     function limited() { try { return localStorage.getItem('nvTtsLimit') === today(); } catch (e) { return false; } }
@@ -137,7 +280,7 @@
     /* Trang chưa có NightPlan (cần để gọi giọng AI) -> tải bản nhẹ (không hiện nút / thông báo) */
     function needPlan() {
       if (window.NightPlan || document.getElementById('nv-plan-lite')) return;
-      var sc = document.createElement('script'); sc.id = 'nv-plan-lite'; sc.src = '/night-plan.js?v=20261212t1'; sc.setAttribute('data-lite', '1');
+      var sc = document.createElement('script'); sc.id = 'nv-plan-lite'; sc.src = '/night-plan.js?v=20261212v1'; sc.setAttribute('data-lite', '1');
       (document.head || document.documentElement).appendChild(sc);
     }
     try { var w0 = localStorage.getItem('nightVoice_en'); if (!w0 || w0.indexOf('__cloud:') === 0) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', needPlan); else needPlan(); } } catch (e) {}
@@ -215,7 +358,7 @@
       if (!window.NightPlan || !NightPlan.tts) { needPlan(); if ((tries || 0) < 10) setTimeout(function () { prefetch(list, (tries || 0) + 1); }, 800); return; }
       list.reduce(function (pr, t) { return pr.then(function () { return limited() ? null : getAudio(t, vid).catch(noteErr); }); }, Promise.resolve());
     }
-    window.NightVoice = { usePrebuilt: usePrebuilt, preSeg: preSeg, limited: limited, prefetch: prefetch, openPicker: openPicker, voice: curVoice, getAudio: getAudio, unlock: function (a) { try { a.src = SILENT; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }, stopAll: function () { stopG(); try { origCancel(); } catch (e) {} } };
+    window.NightVoice = { bankWant: bankWant, usePrebuilt: usePrebuilt, preSeg: preSeg, limited: limited, prefetch: prefetch, openPicker: openPicker, voice: curVoice, getAudio: getAudio, unlock: function (a) { try { a.src = SILENT; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }, stopAll: function () { stopG(); try { origCancel(); } catch (e) {} } };
     speechSynthesis.speak = function (u) {
       try {
         var l = String(u.lang || (u.voice && u.voice.lang) || '').toLowerCase();
