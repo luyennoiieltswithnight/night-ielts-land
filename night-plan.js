@@ -710,7 +710,7 @@
     }).then(function (o) {
       var user = o.auth.currentUser;
       if (!user) throw new Error('Đăng nhập bằng Gmail để dùng AI.');
-      if (paidNoKey) { var chP = !!window.__aiChargeNext && classOnly(); window.__aiChargeNext = false; }   // 12/12 học sinh lớp giáo viên: lần chấm được đếm (10 Speaking + 2 Writing / ngày)
+      if (paidNoKey) { var chP = !!window.__aiChargeNext && classOnly(); window.__aiChargeNext = false; }   // 12/12 học sinh lớp giáo viên: lần chấm được đếm (Pro: 15 Speaking + 4 Writing / ngày · Astra: 20 + 7)
       if (paidNoKey) return user.getIdToken().then(function (tok) { return { idToken: tok, skill: skill, charge: chP, kind: /audio\/transcriptions/.test(url) ? 'stt' : 'chat' }; }).then(function (req) {
         if (req.kind === 'chat') { req.body = init.body; return req; }
         var fields = [], file = null, jobs = [];

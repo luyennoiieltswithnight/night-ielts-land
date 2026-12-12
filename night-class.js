@@ -40,8 +40,8 @@
   function student(u, o) {
     var v = u.viaT;
     box.innerHTML = '<div class="nvt s"><img src="' + IMG + 'international_school_good_5031.webp" alt="" onerror="this.remove()"><div class="tx"><span class="k"><i class="fa-solid fa-chalkboard-user"></i> Lớp của bạn</span>' +
-      '<h4>Lớp của ' + esc(v.tname || 'giáo viên') + ' · Night IELTS</h4><p>' + esc(v.cname || '') + ' · Bạn được dùng ' + (v.tier === 'astra' ? 'AI chấm Speaking + Writing và cả 5 khoá học' : 'AI chấm Speaking + Writing') + ' đến hết ' + dmy(Number(v.until) - 1) + '.</p><div class="nvt-notes"></div></div>' +
-      '<div class="bs"><a class="b" href="lop.html">Lớp học</a></div></div>';
+      '<h4>Lớp của ' + esc(v.tname || 'giáo viên') + ' · Night IELTS</h4><p>' + esc(v.cname || '') + ' · Học sinh của ' + esc(v.tname || 'giáo viên') + ' (' + (v.tier === 'astra' ? 'Astra' : 'Pro') + ') · AI chấm ' + (v.tier === 'astra' ? '20 lượt Speaking + 7 bài Writing mỗi ngày, học cả 5 khoá' : '15 lượt Speaking + 4 bài Writing mỗi ngày') + ', đến hết ' + dmy(Number(v.until) - 1) + '.</p><div class="nvt-notes"></div></div>' +
+      '<div class="bs"><a class="b" href="lop.html"><i class="fa-solid fa-list-check"></i> Bài cần làm</a></div></div>';
     // nhận xét mới của giáo viên trên bài đã giao
     o.fs.getDocs(o.fs.query(o.fs.collection(o.db, 'assignments'), o.fs.where('studentId', '==', u.uid))).then(function (sn) {
       var L = []; sn.forEach(function (d) { var a = d.data(); if (a.tNote && !a.tNoteSeen) L.push({ id: d.id, a: a }); });
