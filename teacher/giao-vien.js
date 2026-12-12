@@ -6,20 +6,17 @@
 
   /* ---------- Trình đọc sách ---------- */
   var R = [
-    { img: 'img-reader-upload', t: 'Tải sách PDF lên', p: 'Bấm <b>Chọn sách PDF từ máy</b> (hoặc Tải sách trên thanh trên cùng). Sách mở ngay, lật trang mượt, phóng to thu nhỏ bằng nút +/−.',
-      n: ['File nằm trên máy bạn, không bị đăng lên web.', 'Mục lục bên trái giúp nhảy nhanh tới bài cần dạy.', 'Xuất lại PDF kèm ghi chú để gửi học sinh.'] },
-    { img: 'img-reader-ai', t: 'Bút AI', p: 'Bật <b>Note</b>, chọn biểu tượng robot, khoanh vùng đoạn chữ trên trang. AI đọc đoạn đó và trả lời theo nút bạn chọn.',
-      n: ['Dịch · Giải thích sâu hơn · Gợi ý trả lời · Mẹo nhớ · Đặt câu ví dụ.', 'Nút <b>Khác</b> để hỏi bất kỳ câu nào về đoạn vừa khoanh.', 'Bấm Lưu câu trả lời hay, cuối buổi có <b>Tóm tắt phiên dạy</b>.'] },
-    { img: 'img-reader-note', t: 'Ghi chú lên trang sách', p: 'Viết, khoanh, gạch chân bằng nhiều màu như viết lên sách giấy; có bút tô sáng, chữ gõ và cục tẩy.',
-      n: ['Trên iPad viết bằng bút Apple Pencil rất mượt.', 'Mở lại sách, ghi chú vẫn còn nguyên.', 'Chụp hình một vùng trang để dán vào slide hoặc gửi nhóm lớp.'] },
-    { img: 'img-reader-audio', t: 'Mở file nghe kèm sách', p: 'Bấm biểu tượng tai nghe để mở file audio của sách ngay trong trình đọc: vừa nhìn trang vừa phát cho cả lớp nghe.',
-      n: ['Tua lại 5 giây, đổi tốc độ 0.75x – 1.5x.', 'Sóng âm phóng to để bấm đúng đoạn cần nghe lại.', 'Kéo trình phát sang góc màn hình cho gọn.'] }
+    { img: 'img-reader-upload', t: 'Mở sách PDF', p: 'Kéo thả file PDF, mở ngay trên web.', n: ['Sách nằm trên máy bạn, không bị đăng lên web', 'Mục lục bên trái, nhảy nhanh tới bài cần dạy', 'Phóng to, lật trang mượt khi chiếu lên lớp'] },
+    { img: 'img-reader-ai', t: 'Bút AI', p: 'Khoanh một đoạn trên trang, AI trả lời ngay bên cạnh.', n: ['Dịch, giải thích ngữ pháp, gợi ý đáp án', 'Hỏi thêm bất kỳ câu nào về đoạn vừa khoanh', 'Lưu câu trả lời hay để dùng lại'] },
+    { img: 'img-reader-note', t: 'Ghi chú lên trang', p: 'Viết, khoanh, tô sáng như trên sách giấy.', n: ['Nhiều màu bút, bút tô sáng, cục tẩy', 'Viết mượt bằng Apple Pencil trên iPad', 'Mở lại sách, ghi chú vẫn còn'] },
+    { img: 'img-reader-audio', t: 'File nghe kèm sách', p: 'Vừa xem trang vừa phát audio cho cả lớp.', n: ['Tua lại 5 giây, đổi tốc độ 0.75x – 1.5x', 'Sóng âm giúp bấm đúng đoạn cần nghe lại', 'Kéo trình phát sang góc cho gọn'] }
   ];
   function showR(i) {
     var r = R[i];
-    $('#rpane').innerHTML = '<img class="shot" src="teacher/' + r.img + '.webp" alt="' + esc(r.t) + '" loading="lazy">' +
-      '<div><h3 style="font-size:20px">' + r.t + '</h3><p style="margin:8px 0 0;line-height:1.6">' + r.p + '</p><div class="note">' + r.n.map(function (x) { return '<div style="padding:3px 0"><i class="fa-solid fa-lightbulb" style="color:#B45309;margin-right:6px"></i>' + x + '</div>'; }).join('') + '</div></div>';
+    $('#rpane').innerHTML = '<img src="teacher/' + r.img + '.webp" alt="' + esc(r.t) + '" loading="lazy">' +
+      '<div><h3>' + r.t + '</h3><p>' + r.p + '</p><ul>' + r.n.map(function (x) { return '<li><i class="fa-solid fa-circle-check"></i>' + x + '</li>'; }).join('') + '</ul><a class="btn li" href="mindset0/docsach.html" style="margin-top:18px">Mở Trình đọc sách</a></div>';
     document.querySelectorAll('#rtabs button').forEach(function (b) { b.classList.toggle('on', +b.dataset.r === i); });
+    var rp = $('#rpane'); rp.classList.remove('sw'); void rp.offsetWidth; rp.classList.add('sw');
   }
   document.querySelectorAll('#rtabs button').forEach(function (b) { b.onclick = function () { showR(+b.dataset.r); }; });
   showR(0);
@@ -31,19 +28,19 @@
     var t = P.tier, m = P.m;
     var cards = [15, 30, 60].map(function (s) {
       var pr = price(t, s, m), base = price(t, s, 1) * m, save = base > pr ? Math.round((1 - pr / base) * 100) : 0;
-      return '<div class="pc' + (s === 30 ? ' hot' : '') + '">' + (s === 30 ? '<span class="rib">Phổ biến</span>' : '') +
-        '<div class="seats"><i class="fa-solid fa-user-graduate" style="color:var(--lilac)"></i> ' + s + ' học sinh</div>' +
+      return '<div class="pc p' + ({ 15: 1, 30: 2, 60: 3 })[s] + (s === 30 ? ' hot' : '') + '">' + (s === 30 ? '<span class="rib">Phổ biến</span>' : '') +
+        '<div class="seats"><i class="fa-solid fa-user-graduate"></i>' + s + ' học sinh</div>' +
         '<div class="pr">' + money(pr) + ' <small>/ ' + m + ' tháng</small></div>' +
-        '<div class="per">≈ ' + money(Math.round(pr / s / m / 100) * 100) + ' mỗi em mỗi tháng' + (save ? '<span class="save">tiết kiệm ' + save + '%</span>' : '') + '</div>' +
-        '<button class="btn ' + (t === 'astra' ? 'gold' : '') + ' w" data-buy="' + s + '">Mua gói ' + s + ' học sinh</button></div>';
+        '<div class="per">≈ ' + money(Math.round(pr / s / m / 100) * 100) + ' / em / tháng' + (save ? '<span class="save">tiết kiệm ' + save + '%</span>' : '') + '</div>' +
+        '<button class="btn ' + (t === 'astra' ? 'gold' : '') + ' w" data-buy="' + s + '">Chọn gói này</button></div>';
     }).join('');
     var cs = Math.max(61, Math.min(500, Number(P.custom) || 61)), cpr = price(t, cs, m);
-    cards += '<div class="pc"><div class="seats"><i class="fa-solid fa-users" style="color:var(--lilac)"></i> Trên 60 học sinh</div>' +
+    cards += '<div class="pc p4"><div class="seats"><i class="fa-solid fa-users"></i>Trên 60 học sinh</div>' +
       '<div class="row" style="margin-top:8px;gap:6px"><input class="inp" id="pcs" type="number" min="61" max="500" value="' + cs + '"><span class="mut sm b">học sinh</span></div>' +
       '<div class="pr" style="font-size:24px">' + money(cpr) + ' <small>/ ' + m + ' tháng</small></div>' +
-      '<div class="per">Gói 60 + ' + money(t === 'astra' ? 20000 : 12000) + ' mỗi em thêm mỗi tháng</div>' +
-      '<button class="btn ' + (t === 'astra' ? 'gold' : '') + ' w" data-buy="' + cs + '">Mua gói ' + cs + ' học sinh</button></div>';
-    $('#prices').innerHTML = cards;
+      '<div class="per">+' + money(t === 'astra' ? 20000 : 12000) + ' mỗi em thêm / tháng</div>' +
+      '<button class="btn ' + (t === 'astra' ? 'gold' : '') + ' w" data-buy="' + cs + '">Chọn gói này</button></div>';
+    var pe = $('#prices'); pe.innerHTML = cards; pe.classList.remove('sw'); void pe.offsetWidth; pe.classList.add('sw');
     var inp = $('#pcs'); if (inp) inp.onchange = function () { P.custom = inp.value; draw(); };
     document.querySelectorAll('[data-buy]').forEach(function (b) { b.onclick = function () { buy(+b.dataset.buy); }; });
   }
@@ -60,4 +57,11 @@
   document.querySelectorAll('#pmon button').forEach(function (b) { b.onclick = function () { P.m = +b.dataset.m; document.querySelectorAll('#pmon button').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); }; });
   if (/[?&]tier=astra/.test(location.search)) { P.tier = 'astra'; document.querySelectorAll('#ptier button').forEach(function (x) { x.classList.toggle('on', x.dataset.t === 'astra'); }); }
   (function wait() { if (window.NightPlan && NightPlan.teacherPrice) draw(); else setTimeout(wait, 100); })();
+  /* hiện dần khi cuộn tới */
+  (function reveal() {
+    var els = document.querySelectorAll('.rv');
+    if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('in'); }); return; }
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { threshold: .12, rootMargin: '0px 0px -40px 0px' });
+    els.forEach(function (e) { io.observe(e); });
+  })();
 })();

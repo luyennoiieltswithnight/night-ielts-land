@@ -41,6 +41,9 @@
     load().then(function (P) { return P.init().then(function () { return P; }); }).then(function (P) {
       var r = P.role();
       if (r === 'admin' || r === 'student') { de.classList.remove('nv-rl-lock'); return; }
+      /* 12/12 gói giáo viên: giáo viên còn hạn + học sinh trong lớp của giáo viên còn hạn cũng làm được đề gốc */
+      var mm = P.me() || {}, nn = Date.now();
+      if ((mm.role === 'teacher' && mm.tPlan && Number(mm.tPlan.until) > nn) || (mm.viaT && Number(mm.viaT.until) > nn)) { de.classList.remove('nv-rl-lock'); return; }
       /* Bộ Night Listening (listening/nv/ — đề viết lại, dùng lại audio): mở cho mọi tài khoản đã đăng nhập. */
       if (/^\/listening\/nv\//.test(location.pathname) && P.me()) { de.classList.remove('nv-rl-lock'); return; }
       show(P.me() ? 'Đề Reading và Listening hiện chỉ dành cho học sinh lớp của Night IELTS. Bạn vẫn luyện được Chép chính tả, Speaking, Writing và Vườn từ vựng.' : 'Bạn đăng nhập ở trang chủ trước nhé. Đề Reading và Listening hiện chỉ dành cho học sinh lớp của Night IELTS.');
@@ -305,7 +308,7 @@
   if (window.__nightVocabHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightVocabHook = true;
   var add = function () {
     if (window.NightVocabTeach || document.querySelector('script[src*="vocab-teach.js"]')) return;
-    var src; try { src = new URL('vocab-teach.js?v=20261212fs', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212fs').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261212fs'; }
+    var src; try { src = new URL('vocab-teach.js?v=20261212fs', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261212fs'; }
     var s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
@@ -623,7 +626,7 @@
 (function () {
   if (!/\/(reading|listening)\//.test(location.pathname) || window.__nvPen) return;
   window.__nvPen = true;
-  var src; try { src = new URL('night-board.js?v=20261209a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212fs').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
+  var src; try { src = new URL('night-board.js?v=20261209a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
   var sc = document.createElement('script'); sc.src = src;
   sc.onload = function () { if (window.NightBoard) window.NightBoard.setup({}); };
   (document.head || document.documentElement).appendChild(sc);

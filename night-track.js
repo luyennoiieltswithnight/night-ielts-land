@@ -19,7 +19,7 @@
   try {
     if (!window.__nightTestTheme && !document.querySelector('script[src*="test-theme.js"]')) {
       var th = document.createElement('script');
-      th.src = 'https://nightielts.id.vn/test-theme.js?v=20261212fs';
+      th.src = 'https://nightielts.id.vn/test-theme.js?v=20261212t2';
       document.head.appendChild(th);
     }
   } catch (e) {}

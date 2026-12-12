@@ -3551,6 +3551,13 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             window.__currentUid = u.uid;
             document.getElementById('user-role').textContent = roleLabel(u);
             setupPlanButtons(u.role);
+            /* 12/12 gói giáo viên: giáo viên còn hạn dùng được Học phí & Lịch dạy (dữ liệu riêng của từng giáo viên) */
+            window.__tuitionOwner = null;
+            if (u.role === 'teacher' && u.tPlan && Number(u.tPlan.until) > Date.now()) {
+                window.__tuitionOwner = u.uid;
+                document.getElementById('admin-tuition-btn').classList.remove('hidden');
+            }
+            if ((window.__tuitionOwner || u.role === 'admin') && /[#&]hocphi\b/.test(location.hash)) setTimeout(() => { if (window.openTuition) window.openTuition(); }, 400);
             if (u.role === 'admin') {
                 adminBtn.classList.remove('hidden');
                 progressBtn.classList.remove('hidden');
@@ -4487,6 +4494,8 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             const nowRounded = () => { const d = new Date(); const m = d.getMinutes() < 30 ? 0 : 30; return pad(d.getHours()) + ':' + pad(m); };
             const endTime = (t, hours) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); const mins = h * 60 + m + Math.round((Number(hours) || 0) * 60); return pad(Math.floor(mins / 60) % 24) + ':' + pad(mins % 60); };
             const profById = id => TF.profiles.find(p => p.id === id);
+            const TOWN = () => window.__tuitionOwner || null;   // gói giáo viên: chỉ thấy / ghi dữ liệu có ownerId của mình
+            const own = rec => { if (TOWN()) rec.ownerId = TOWN(); return rec; };
             const windowStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() - 2, 1); };
             const windowEndMonth = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1); };
             const monthKey = s => s.slice(0, 7);
@@ -4550,14 +4559,16 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             // ---------- Dữ liệu ----------
             async function loadAll() {
                 const ws = ymd(windowStart());
+                const O = TOWN();
                 const [ps, ss, st] = await Promise.all([
-                    getDocs(collection(db, 'tuitionProfiles')),
-                    getDocs(query(collection(db, 'tuitionSessions'), where('date', '>=', ws))),
-                    getDoc(doc(db, 'tuitionSettings', 'main'))
+                    O ? getDocs(query(collection(db, 'tuitionProfiles'), where('ownerId', '==', O))) : getDocs(collection(db, 'tuitionProfiles')),
+                    O ? getDocs(query(collection(db, 'tuitionSessions'), where('ownerId', '==', O))) : getDocs(query(collection(db, 'tuitionSessions'), where('date', '>=', ws))),
+                    getDoc(doc(db, 'tuitionSettings', O || 'main'))
                 ]);
-                TF.profiles = []; ps.forEach(d => TF.profiles.push(Object.assign({ id: d.id }, d.data())));
+                const mine = d => O ? (d.date == null || d.date >= ws) : !d.ownerId;   // admin không thấy dữ liệu của giáo viên khác
+                TF.profiles = []; ps.forEach(d => { if (O || !d.data().ownerId) TF.profiles.push(Object.assign({ id: d.id }, d.data())); });
                 TF.profiles.sort((a, b) => (a.type || '').localeCompare(b.type || '') || (a.name || '').localeCompare(b.name || '', 'vi'));
-                TF.sessions = []; ss.forEach(d => TF.sessions.push(Object.assign({ id: d.id }, d.data())));
+                TF.sessions = []; ss.forEach(d => { if (mine(d.data())) TF.sessions.push(Object.assign({ id: d.id }, d.data())); });
                 TF.settings = st.exists() ? st.data() : {};
                 TF.loaded = true;
                 cleanupOld(ws).catch(e => console.warn('tuition cleanup', e));
@@ -4565,12 +4576,14 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             // Xoá buổi cũ hơn 3 tháng. Với học viên đóng trước, cộng dồn học phí các buổi bị xoá vào
             // hồ sơ (arch) để phiếu sau vẫn trừ đúng số dư.
             async function cleanupOld(ws) {
-                const old = await getDocs(query(collection(db, 'tuitionSessions'), where('date', '<', ws)));
+                const O = TOWN();
+                const old = await getDocs(O ? query(collection(db, 'tuitionSessions'), where('ownerId', '==', O)) : query(collection(db, 'tuitionSessions'), where('date', '<', ws)));
                 if (old.empty) return;
                 const add = {};
                 const dels = [];
                 old.forEach(d => {
-                    const s = d.data(); const p = profById(s.pid);
+                    const s = d.data(); if (O ? !(s.date < ws) : s.ownerId) return;
+                    const p = profById(s.pid);
                     if (p && p.payMode === 'pre' && s.status !== 'off') {
                         const start = payStart(p);
                         if (start && s.date >= start) add[p.id] = (add[p.id] || 0) + (Number(s.fee) || 0);
@@ -4703,7 +4716,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 const btn = body.querySelector('#tf-q-ok'); btn.disabled = true; btn.textContent = 'Đang lưu...';
                 try {
                     const rec = { pid: p.id, date, time, hours: Number(p.hours) || 1, fee: Number(p.fee) || 0, status: 'done', note: '', createdAt: Date.now() };
-                    const ref = await addDoc(collection(db, 'tuitionSessions'), rec);
+                    const ref = await addDoc(collection(db, 'tuitionSessions'), own(rec));
                     TF.sessions.push(Object.assign({ id: ref.id }, rec));
                     TF.selDate = date; const d = parseYmd(date); TF.month = new Date(d.getFullYear(), d.getMonth(), 1);
                     renderCal();
@@ -4776,7 +4789,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                         if (!rec.date) return toast('Chọn ngày', true);
                         if (rec.date < ymd(windowStart())) return toast('Chỉ lưu được trong 3 tháng gần nhất', true);
                         try {
-                            if (isNew) { rec.createdAt = Date.now(); const ref = await addDoc(collection(db, 'tuitionSessions'), rec); TF.sessions.push(Object.assign({ id: ref.id }, rec)); }
+                            if (isNew) { rec.createdAt = Date.now(); const ref = await addDoc(collection(db, 'tuitionSessions'), own(rec)); TF.sessions.push(Object.assign({ id: ref.id }, rec)); }
                             else { await setDoc(doc(db, 'tuitionSessions', s.id), rec, { merge: true }); Object.assign(s, rec); }
                             TF.selDate = rec.date; const d2 = parseYmd(rec.date); TF.month = new Date(d2.getFullYear(), d2.getMonth(), 1);
                             renderCal(); toast('Đã lưu');
@@ -4896,7 +4909,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                     try {
                         if (isNew) {
                             rec.createdAt = Date.now();
-                            const ref = await addDoc(collection(db, 'tuitionProfiles'), rec);
+                            const ref = await addDoc(collection(db, 'tuitionProfiles'), own(rec));
                             TF.profiles.push(Object.assign({ id: ref.id }, rec));
                             TF.quickPid = ref.id;
                         } else {
@@ -4965,7 +4978,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 };
                 body.querySelector('#tf-s-save').onclick = async () => {
                     const rec = { bankBin: body.querySelector('#tf-s-bin').value, bank: body.querySelector('#tf-s-bank').value.trim(), acc: body.querySelector('#tf-s-acc').value.trim(), holder: body.querySelector('#tf-s-holder').value.trim(), foot: body.querySelector('#tf-s-foot').value.trim(), qr, updatedAt: Date.now() };
-                    try { await setDoc(doc(db, 'tuitionSettings', 'main'), rec); TF.settings = rec; toast('Đã lưu'); } catch (e) { toast(errMsg(e), true); }
+                    try { await setDoc(doc(db, 'tuitionSettings', TOWN() || 'main'), own(rec)); TF.settings = rec; toast('Đã lưu'); } catch (e) { toast(errMsg(e), true); }
                 };
             }
             function shrinkImage(file, max) {

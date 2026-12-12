@@ -32,7 +32,8 @@ function modal(html, wide) {
   document.body.appendChild(ov); return ov;
 }
 const api = (action, extra) => DEMO ? Promise.reject(new Error('Đây là bản xem thử. Mua gói giáo viên để dùng thật nhé.')) : window.NightPlan.payApi(action, extra);
-const avatar = (u, size) => u && u.photo ? '<img class="av" src="' + esc(u.photo) + '" alt="" referrerpolicy="no-referrer"' + (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : '') + '>' : '<span class="av">' + esc(((u && (u.name || u.email)) || '?').trim().charAt(0).toUpperCase()) + '</span>';
+const avc = s => { let h = 0; s = String(s || ''); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return 'c' + (h % 6 + 1); };
+const avatar = (u, size) => u && u.photo ? '<img class="av" src="' + esc(u.photo) + '" alt="" referrerpolicy="no-referrer"' + (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : '') + '>' : '<span class="av ' + avc(u && (u.name || u.email || u.id)) + '"' + (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : '') + '>' + esc(((u && (u.name || u.email)) || '?').trim().charAt(0).toUpperCase()) + '</span>';
 const nameOf = u => (u && (u.name || (u.email || '').split('@')[0])) || 'Học sinh';
 function copy(text, label) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Đã copy ' + (label || '')), () => prompt('Copy:', text)); }
 
@@ -166,70 +167,148 @@ function scoreOf(a) {
   return a.completed ? 'Xong' : '';
 }
 
-/* ============ GIÁO VIÊN: GIAO DIỆN ============ */
-const TABS = [['home', 'fa-house', 'Tổng quan'], ['classes', 'fa-users', 'Lớp học'], ['assign', 'fa-paper-plane', 'Giao bài'], ['progress', 'fa-chart-simple', 'Tiến độ'], ['reader', 'fa-book', 'Trình đọc sách']];
+/* ============ GIÁO VIÊN: GIAO DIỆN (sidebar icon + bảng điều khiển pastel) ============ */
+const TABS = [['home', 'fa-house', 'Tổng quan'], ['classes', 'fa-users', 'Lớp học'], ['assign', 'fa-paper-plane', 'Giao bài'], ['progress', 'fa-chart-simple', 'Tiến độ'], ['fee', 'fa-coins', 'Học phí'], ['reader', 'fa-book-open', 'Trình đọc sách']];
+const TONES = ['t1', 't2', 't3', 't4', 't5'];
+const toneOf = cid => TONES[Math.max(0, S.classes.findIndex(c => c.id === cid)) % TONES.length];
+function go(tab) { S.tab = tab; try { sessionStorage.setItem('lop-tab', tab); } catch (e) {} renderTeacher(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 function renderTeacher() {
   const tabs = TABS.concat(isAdmin() ? [['admin', 'fa-crown', 'Cấp gói']] : []);
   if (!tabs.find(t => t[0] === S.tab)) S.tab = 'home';
-  $('#app').innerHTML = '<nav class="tabs">' + tabs.map(t => '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '"><i class="fa-solid ' + t[1] + '"></i>' + t[2] + '</button>').join('') + '</nav><div id="pane"></div>';
-  $('#app').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; try { sessionStorage.setItem('lop-tab', S.tab); } catch (e) {} renderTeacher(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
-  ({ home: paneHome, classes: paneClasses, assign: paneAssign, progress: paneProgress, reader: paneReader, admin: paneAdmin })[S.tab]();
+  $('#shell').classList.remove('noside');
+  $('#snav').innerHTML = tabs.map(t => '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '" aria-label="' + t[2] + '"><i class="fa-solid ' + t[1] + '"></i><span class="tip">' + t[2] + '</span></button>').join('');
+  $('#snav').querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(b.dataset.t));
+  const u = S.user || {};
+  $('#sme').innerHTML = avatar({ name: S.me.name || u.displayName, email: u.email, photo: u.photoURL });
+  $('#app').innerHTML = (S.tab === 'home' ? hello() : '') + '<div id="pane"></div>';
+  ({ home: paneHome, classes: paneClasses, assign: paneAssign, progress: paneProgress, fee: paneFee, reader: paneReader, admin: paneAdmin })[S.tab]();
+  const sb = $('#seatPill'); if (sb) sb.onclick = () => go('classes');
+  motion();
+}
+/* lời chào: 1 câu có số liệu thật, không nói chung chung */
+function hello() {
+  const now = Date.now(), all = S.asg.filter(a => a.createdAt > now - TTL);
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const dueSoon = new Set(all.filter(a => a.deadlineAt && a.deadlineAt >= now && a.deadlineAt < today0.getTime() + 3 * DAY && !doneOf(a)).map(a => a.batchId || a.id)).size;
+  const lateKids = new Set(all.filter(a => stateOf(a) === 'bad').map(a => a.studentId)).size;
+  const nm = (S.me.name || (S.user && S.user.displayName) || 'thầy cô').trim();
+  let line;
+  if (!S.classes.length) line = 'Tạo lớp đầu tiên, gửi mã cho học sinh là bắt đầu được.';
+  else if (lateKids || dueSoon) line = (dueSoon ? '<b>' + dueSoon + ' bài</b> sắp đến hạn' : '') + (dueSoon && lateKids ? ', ' : '') + (lateKids ? '<b>' + lateKids + ' em</b> đang trễ bài' : '') + '.';
+  else line = 'Chưa em nào trễ hạn. Lớp đang chạy tốt.';
+  const p = plan(), seats = Number(p.seats) || 0;
+  return '<div class="hello rise"><div><h1>Chào ' + esc(nm) + ',</h1><p>' + line + '</p></div><span class="sp"></span>' +
+    '<button class="pill" id="seatPill" title="Chỗ học sinh đã dùng"><i class="fa-solid fa-user-graduate"></i>' + used() + (seats && seats < 9999 ? '/' + seats : '') + '</button>' +
+    '<span class="pill ' + (tOk() ? 'lil' : 'gold') + '">' + (isAdmin() ? 'Admin' : tOk() ? (p.tier === 'astra' ? 'Astra' : 'Pro') : 'Hết hạn') + '</span>' +
+    '<a class="icb" href="giao-vien.html" title="Gói giáo viên"><i class="fa-solid fa-circle-info"></i></a></div>';
+}
+/* chuyển động: các khối hiện lần lượt; số đếm lên */
+function motion() {
+  const P = $('#pane'); if (!P) return;
+  [...P.querySelectorAll('.pc, .panel, .cal, .tl .r, :scope > .card, :scope > .cls, :scope > .plan, .rise-me')].forEach((el, i) => { el.classList.add('rise'); el.style.animationDelay = Math.min(i, 10) * 50 + 'ms'; });
+  P.querySelectorAll('[data-count]').forEach(el => {
+    const to = +el.dataset.count, t0 = performance.now(), D = 900;
+    const step = t => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
 }
 function planCard() {
   const p = plan(), on = tOk(), u = used(), seats = Number(p.seats) || 0, unl = seats >= 9999;
-  const tierN = p.tier === 'astra' ? 'Giáo viên Astra' : 'Giáo viên Pro';
   const left = Math.ceil((Number(p.until) - Date.now()) / DAY);
-  return '<div class="card plan"><div class="row"><span class="tag gold"><i class="fa-solid fa-crown"></i> ' + (isAdmin() ? 'Admin · không giới hạn' : esc(tierN)) + '</span><span class="sp"></span>' +
-    (isAdmin() ? '' : '<a class="btn gold s" href="giao-vien.html#gia">' + (on ? 'Gia hạn / thêm chỗ' : 'Gia hạn gói') + '</a>') + '</div>' +
-    (on ? '<div class="row" style="margin-top:12px;align-items:flex-end"><div><div style="font-size:30px;font-weight:800;line-height:1">' + u + (unl ? '' : '<span style="font-size:18px;opacity:.7"> / ' + seats + '</span>') + '</div><div class="mut sm">học sinh trong lớp</div></div><span class="sp"></span>' +
-      (isAdmin() ? '' : '<div style="text-align:right"><b>' + (left > 0 ? 'Còn ' + left + ' ngày' : 'Hết hạn') + '</b><div class="mut xs">đến hết ' + dmy(Number(p.until) - 1) + '</div></div>') + '</div>' +
-      (unl ? '' : '<div class="bar"><i style="width:' + Math.min(100, Math.round(u / Math.max(1, seats) * 100)) + '%"></i></div>') +
-      '<p class="mut xs" style="margin:10px 0 0">Học sinh trong lớp đang được dùng: <b style="color:#fff">' + (p.tier === 'astra' ? 'AI chấm Speaking + Writing và cả 5 khoá học' : 'AI chấm Speaking + Writing') + '</b> (mỗi em 10 lượt chấm Speaking + 2 bài Writing mỗi ngày).</p>'
-      : '<p style="margin:12px 0 0">Gói giáo viên đã hết hạn ngày ' + (p.until ? dmy(Number(p.until) - 1) : '') + '. Học sinh tạm về tài khoản thường; lớp và bài cũ vẫn giữ nguyên. Gia hạn là các em dùng lại ngay.</p>') + '</div>';
+  return '<div class="plan"><img class="pimg" src="khoahoc/img/ira/school_class_8861.webp" alt="" onerror="this.remove()">' +
+    '<div class="row" style="margin-right:120px"><span class="tag gold"><i class="fa-solid fa-crown"></i> ' + (isAdmin() ? 'Admin' : p.tier === 'astra' ? 'Giáo viên Astra' : 'Giáo viên Pro') + '</span>' +
+    (isAdmin() ? '' : '<span class="tag ' + (on ? 'grey' : 'bad') + '">' + (on ? 'còn ' + left + ' ngày' : 'hết hạn') + '</span>') + '<span class="sp"></span>' +
+    (isAdmin() ? '' : '<a class="btn s gold" href="giao-vien.html#gia">' + (on ? 'Gia hạn / thêm chỗ' : 'Gia hạn') + '</a>') + '</div>' +
+    '<div class="big" style="margin-top:16px"><span data-count="' + u + '" style="color:var(--ink);font-size:34px;font-weight:800">' + u + '</span>' + (unl ? '' : '<span> / ' + seats + '</span>') + '</div><div class="mut sm">học sinh trong lớp</div>' +
+    (unl ? '' : '<div class="bar" style="margin-right:120px"><i style="width:' + Math.min(100, Math.round(u / Math.max(1, seats) * 100)) + '%"></i></div>') + '</div>';
+}
+const KC = { reading: 'k-reading', listening: 'k-listening', writing: 'k-writing', speaking: 'k-speaking', vocab: 'k-vocab', manual: 'k-manual' };
+const tAgo = t => { const m = Math.round((Date.now() - t) / 6e4); if (m < 60) return Math.max(1, m) + ' phút trước'; const h = Math.round(m / 60); if (h < 24) return h + ' giờ trước'; return dmy(t).slice(0, -5) + ', ' + new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); };
+function activityOf(a) {
+  const k = kindOf(a), sc = scoreOf(a);
+  if (k === 'writing') return a.ai && (a.ai.overall || a.ai.band) ? 'Writing · ' + sc : 'Nộp Writing';
+  if (k === 'speaking') return 'Speaking' + (a.scoreText ? ' · ' + a.scoreText : '');
+  if (k === 'vocab') return 'Gõ xong ' + (a.vocabList || []).length + ' từ';
+  if (k === 'reading' || k === 'listening') return KIND[k].n + (a.percent ? ' · ' + Math.round(a.percent) + '%' : '');
+  return 'Hoàn thành bài';
 }
 function paneHome() {
-  const bs = batches().filter(b => b.createdAt > Date.now() - TTL);
-  const all = bs.flatMap(b => b.items), done = all.filter(doneOf).length;
-  const late = {};
-  all.forEach(a => { if (stateOf(a) === 'bad') late[a.studentId] = (late[a.studentId] || 0) + 1; });
-  const lateList = Object.keys(late).sort((a, b) => late[b] - late[a]).slice(0, 8);
-  const idle = Object.values(S.roster).filter(r => r.id && !(r.lastStudy > Date.now() - 5 * DAY)).slice(0, 8);
-  const tile = (ic, bg, col, n, l) => '<div class="stat"><div class="ic" style="background:' + bg + ';color:' + col + '"><i class="fa-solid ' + ic + '"></i></div><b>' + n + '</b><span>' + l + '</span></div>';
-  let h = planCard();
-  h += '<div class="grid g4" style="margin-top:14px">' + tile('fa-users-rectangle', '#EDEEFD', '#4F46E5', S.classes.length, 'lớp học') + tile('fa-user-graduate', '#FFF1E7', '#C2410C', used(), 'học sinh') +
-    tile('fa-paper-plane', '#E0F2FE', '#0369A1', bs.length, 'bài đã giao (20 ngày)') + tile('fa-circle-check', '#DCFCE7', '#15803D', all.length ? Math.round(done / all.length * 100) + '%' : '—', 'tỉ lệ hoàn thành') + '</div>';
-  if (!S.classes.length) {
-    h += '<div class="card"><h3>Bắt đầu trong 3 bước</h3><ol style="margin:10px 0 0;padding-left:20px;line-height:2"><li><b>Tạo lớp</b>: đặt tên, máy tự tạo mã lớp.</li><li><b>Gửi mã / link / QR</b> cho học sinh: các em đăng nhập Gmail và bấm Vào lớp.</li><li><b>Giao bài</b> và theo dõi bảng tiến độ.</li></ol><button class="btn li" data-go="classes" style="margin-top:12px"><i class="fa-solid fa-plus"></i> Tạo lớp đầu tiên</button></div>';
-  }
-  h += '<div class="grid g2">';
-  h += '<div class="card"><div class="row"><h3><i class="fa-solid fa-triangle-exclamation" style="color:var(--bad)"></i> Cần nhắc</h3><span class="sp"></span><button class="btn s gh" data-go="progress">Bảng tiến độ</button></div>' +
-    (lateList.length ? lateList.map(id => { const r = S.roster[id] || { id }; return '<div class="st">' + avatar(r) + '<div class="mid"><div class="nm">' + esc(nameOf(r)) + '</div><div class="em">' + late[id] + ' bài quá hạn chưa làm</div></div></div>'; }).join('')
-      : '<div class="empty" style="margin-top:10px">Không có em nào trễ hạn. Tuyệt!</div>') + '</div>';
-  h += '<div class="card"><div class="row"><h3><i class="fa-solid fa-moon" style="color:var(--lilac)"></i> 5 ngày chưa học</h3></div>' +
-    (idle.length ? idle.map(r => '<div class="st">' + avatar(r) + '<div class="mid"><div class="nm">' + esc(nameOf(r)) + '</div><div class="em">' + (r.lastStudy ? 'Học lần cuối ' + dmy(r.lastStudy) : 'Chưa thấy học trên web') + '</div></div></div>').join('')
-      : '<div class="empty" style="margin-top:10px">' + (used() ? 'Cả lớp đều học đều.' : 'Chưa có học sinh.') + '</div>') + '</div>';
+  const now = Date.now(), bs = batches().filter(b => b.createdAt > now - TTL);
+  const all = bs.flatMap(b => b.items), done = all.filter(doneOf).length, pct = all.length ? Math.round(done / all.length * 100) : 0;
+  const p = plan(), seats = Number(p.seats) || 0, unl = seats >= 9999;
+  let h = '<div class="home"><div class="hm-main">';
+  // ---- hàng thẻ lớp
+  h += '<div class="sh"><h2>Lớp của bạn</h2><span class="cnt">' + S.classes.length + '</span><span class="sp"></span><button class="nav2" data-sc="-1" aria-label="Trước"><i class="fa-solid fa-chevron-left"></i></button><button class="nav2" data-sc="1" aria-label="Sau"><i class="fa-solid fa-chevron-right"></i></button></div>';
+  h += '<div class="cards-row" id="crow"><div class="pc sum"><div class="big"><b data-count="' + used() + '">' + used() + '</b>' + (unl ? '' : '<span>/' + seats + '</span>') + '</div><div class="lb2">Học sinh trong lớp</div>' +
+    '<div class="big" style="margin-top:18px;font-size:22px"><b data-count="' + pct + '">' + pct + '</b></div><div class="lb2">% bài đã xong (20 ngày)</div>' +
+    '<span class="face"><img src="khoahoc/img/ira/school_class_8861.webp" alt="" onerror="this.parentNode.remove()"></span>' +
+    '<div class="meter" style="margin-top:22px"><i style="width:' + (unl ? pct : Math.min(100, Math.round(used() / Math.max(1, seats) * 100))) + '%"></i></div></div>';
+  S.classes.forEach((c, i) => {
+    const ids = c.studentIds || [], it = all.filter(a => a.classId === c.id || ids.indexOf(a.studentId) >= 0), d = it.filter(doneOf).length, cp = it.length ? Math.round(d / it.length * 100) : 0;
+    h += '<div class="pc cl ' + TONES[i % TONES.length] + '" data-cls="' + c.id + '"><i class="fa-solid fa-users ic"></i><span class="pcode">#' + esc(c.id) + '</span><div class="nm">' + esc(c.name) + '</div>' +
+      '<div class="dn" style="--p:' + cp + '" data-p="' + cp + '"></div><span class="hs">' + ids.length + ' HS</span></div>';
+  });
+  h += '<div class="pc add" data-go="classes"><i class="fa-solid fa-plus"></i>Tạo lớp</div></div>';
+  // ---- 2 danh sách
+  const acts = all.filter(doneOf).map(a => ({ a, t: a.completedAt || a.submittedAt || a.gradedAt || a.updatedAt || a.createdAt })).sort((x, y) => y.t - x.t).slice(0, 12);
+  h += '<div class="two"><section><div class="sh"><h2>Hoạt động</h2><span class="cnt">' + acts.length + '</span><span class="sp"></span><button class="icb" data-go="progress" title="Bảng tiến độ"><i class="fa-solid fa-sliders"></i></button></div>' +
+    '<div class="panel"><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="qa" placeholder="Tìm học sinh"></label><div class="list-scroll" id="la">' +
+    (acts.length ? acts.map(({ a, t }) => { const r = S.roster[a.studentId] || { id: a.studentId }; return '<div class="it" data-q="' + esc(nameOf(r).toLowerCase()) + '">' + avatar(r) + '<div class="mid"><div class="t1">' + esc(nameOf(r)) + '</div><div class="t2">' + esc(a.title) + '</div></div><div class="when"><b>' + esc(tAgo(t)) + '</b>' + esc(activityOf(a)) + '</div><button class="chev" data-a="' + a.id + '" aria-label="Xem"><i class="fa-solid fa-chevron-right"></i></button></div>'; }).join('')
+      : '<div class="empty">Khi học sinh làm xong bài, tên các em hiện ở đây.</div>') + '</div></div></section>';
+  h += '<section><div class="sh"><h2>Bài đã giao</h2><span class="cnt">' + bs.length + '</span><span class="sp"></span><button class="icb" data-go="assign" title="Giao bài mới"><i class="fa-solid fa-plus"></i></button></div>' +
+    '<div class="panel"><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="qb" placeholder="Tìm bài"></label><div class="list-scroll" id="lb">' +
+    (bs.length ? bs.map(b => {
+      const dn = b.items.filter(doneOf), st = dn.slice(0, 3).map(a => avatar(S.roster[a.studentId] || { id: a.studentId })).join('') + (dn.length > 3 ? '<span class="av more">+' + (dn.length - 3) + '</span>' : '');
+      return '<div class="it" data-q="' + esc(b.title.toLowerCase()) + '" data-b="' + b.id + '" style="cursor:pointer"><span class="thumb ' + KC[b.kind] + '"><i class="fa-solid ' + KIND[b.kind].i + '"></i></span><div class="mid"><div class="t1">' + esc(b.title) + '</div><div class="t2">' + esc(clsName(b.classId)) + '</div><div class="t2">' + (b.deadlineAt ? 'Hạn ' + dmy(b.deadlineAt).slice(0, -5) : 'Không hạn') + ' · <b style="color:var(--ink)">' + dn.length + '/' + b.items.length + '</b> xong</div></div><div class="stack">' + st + '</div></div>';
+    }).join('') : '<div class="empty">Chưa giao bài nào. <a href="#" data-go="assign">Giao bài đầu tiên</a></div>') + '</div></div></section></div>';
   h += '</div>';
-  h += '<div class="card"><div class="row"><h3>Bài giao gần đây</h3><span class="sp"></span><button class="btn s li" data-go="assign"><i class="fa-solid fa-plus"></i> Giao bài mới</button></div>' +
-    (bs.length ? bs.slice(0, 6).map(b => { const d = b.items.filter(doneOf).length; return '<div class="st"><span class="kic k-' + b.kind + '"><i class="fa-solid ' + KIND[b.kind].i + '"></i></span><div class="mid"><div class="nm">' + esc(b.title) + '</div><div class="em">' + esc(clsName(b.classId)) + ' · giao ' + dmy(b.createdAt) + (b.deadlineAt ? ' · hạn ' + dmy(b.deadlineAt) : '') + '</div></div><span class="tag ' + (d === b.items.length ? 'ok' : 'grey') + '">' + d + '/' + b.items.length + '</span></div>'; }).join('')
-      : '<div class="empty" style="margin-top:10px">Chưa giao bài nào.</div>') + '</div>';
+  // ---- cột phải: lịch hạn nộp + sắp đến hạn + cần nhắc
+  h += '<aside class="hm-right"><div><div class="sh"><h2>Lịch hạn nộp</h2></div>' + calendar(bs) + '</div><div>';
+  const up = bs.filter(b => b.deadlineAt && b.deadlineAt >= now - DAY).sort((x, y) => x.deadlineAt - y.deadlineAt).slice(0, 4);
+  h += '<div class="sh" style="margin-top:26px"><h2>Sắp đến hạn</h2></div><div class="tl">' + (up.length ? up.map(b => { const d = b.items.filter(doneOf).length; return '<div class="r"><span>' + dmy(b.deadlineAt).slice(0, -5) + '</span><div class="ev ' + KC[b.kind] + '"><span class="k"><i class="fa-solid ' + KIND[b.kind].i + '"></i></span><div class="mid"><b>' + esc(b.title) + '</b><small>' + d + '/' + b.items.length + ' em đã xong</small></div></div></div>'; }).join('') : '<div class="empty">Không có bài nào sắp đến hạn.</div>') + '</div>';
+  const late = {}; all.forEach(a => { if (stateOf(a) === 'bad') late[a.studentId] = (late[a.studentId] || 0) + 1; });
+  const ll = Object.keys(late).sort((a, b) => late[b] - late[a]).slice(0, 5);
+  if (ll.length) h += '<div class="sh" style="margin-top:26px"><h2>Cần nhắc</h2><span class="cnt">' + Object.keys(late).length + '</span></div><div class="panel" style="padding:10px 12px">' + ll.map(id => { const r = S.roster[id] || { id }; return '<div class="it">' + avatar(r) + '<div class="mid"><div class="t1">' + esc(nameOf(r)) + '</div><div class="t2" style="color:var(--bad)">' + late[id] + ' bài quá hạn</div></div></div>'; }).join('') + '</div>';
+  h += '</div></aside></div>';
   $('#pane').innerHTML = h;
-  $('#pane').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.tab = b.dataset.go; renderTeacher(); });
+  const P = $('#pane');
+  P.querySelectorAll('[data-go]').forEach(b => b.onclick = e => { e.preventDefault(); go(b.dataset.go); });
+  P.querySelectorAll('[data-cls]').forEach(b => b.onclick = () => { S.cls = b.dataset.cls; go('progress'); });
+  P.querySelectorAll('[data-a]').forEach(b => b.onclick = () => openResult(b.dataset.a));
+  P.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { const x = batches().find(y => y.id === b.dataset.b); if (x && x.classId) S.cls = x.classId; go('progress'); });
+  P.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => $('#crow').scrollBy({ left: +b.dataset.sc * 380, behavior: 'smooth' }));
+  const filt = (inp, list) => { const i = $(inp); if (i) i.oninput = () => { const q = i.value.trim().toLowerCase(); $(list).querySelectorAll('.it').forEach(r => r.style.display = !q || (r.dataset.q || '').indexOf(q) >= 0 ? '' : 'none'); }; };
+  filt('#qa', '#la'); filt('#qb', '#lb');
+  P.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { S.calM = (S.calM || 0) + +b.dataset.cm; paneHome(); });
+}
+function calendar(bs) {
+  const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + (S.calM || 0));
+  const y = base.getFullYear(), m = base.getMonth(), first = (new Date(y, m, 1).getDay()), dim = new Date(y, m + 1, 0).getDate(), prevDim = new Date(y, m, 0).getDate();
+  const dots = {}; bs.forEach(b => { if (!b.deadlineAt) return; const d = new Date(b.deadlineAt); if (d.getFullYear() === y && d.getMonth() === m) (dots[d.getDate()] = dots[d.getDate()] || []).push(b.kind); });
+  const DC = { reading: '#F08A4B', listening: '#7C7FE8', writing: '#4E9BE6', speaking: '#D96BB5', vocab: '#3CB892', manual: '#E0AE3E' };
+  const t = new Date(), isT = d => t.getFullYear() === y && t.getMonth() === m && t.getDate() === d;
+  let g = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'].map(w => '<div class="wd">' + w + '</div>').join('');
+  for (let i = first - 1; i >= 0; i--) g += '<div class="d o">' + (prevDim - i) + '</div>';
+  for (let d = 1; d <= dim; d++) g += '<div class="d' + (isT(d) ? ' today' : '') + '" title="' + (dots[d] ? dots[d].length + ' bài đến hạn' : '') + '"><span>' + d + '</span>' + (dots[d] ? '<i style="--dc:' + DC[dots[d][0]] + '"></i>' : '') + '</div>';
+  const tail = (7 - (first + dim) % 7) % 7; for (let d = 1; d <= tail; d++) g += '<div class="d o">' + d + '</div>';
+  return '<div class="cal"><div class="hd"><b>Tháng ' + (m + 1) + ', ' + y + '</b><button data-cm="-1" aria-label="Tháng trước"><i class="fa-solid fa-chevron-left"></i></button><button data-cm="1" aria-label="Tháng sau"><i class="fa-solid fa-chevron-right"></i></button></div><div class="g">' + g + '</div>' +
+    '<div class="lg"><span style="--dc:#F08A4B">Reading</span><span style="--dc:#7C7FE8">Listening</span><span style="--dc:#4E9BE6">Writing</span><span style="--dc:#D96BB5">Speaking</span></div></div>';
 }
 const clsName = id => { const c = S.classes.find(x => x.id === id); return c ? c.name : 'Lớp đã xoá'; };
 const joinLink = code => SITE + 'lop.html?join=' + code;
+const CBG = ['var(--mint)', 'var(--pink)', 'var(--butter)', 'var(--sky)', 'var(--peach)'];
 
 function paneClasses() {
-  let h = planCard();
-  h += '<div class="card"><h3>Tạo lớp mới</h3><div class="row" style="margin-top:10px"><input class="inp" id="nc" maxlength="60" placeholder="Tên lớp, VD: IELTS 6.5 tối T3-T5" style="flex:1;min-width:200px"><button class="btn li" id="mk"' + (tOk() ? '' : ' disabled') + '><i class="fa-solid fa-plus"></i> Tạo lớp</button></div></div>';
-  if (!S.classes.length) h += '<div class="card"><div class="empty">Chưa có lớp nào. Tạo lớp ở trên để nhận mã mời học sinh.</div></div>';
-  S.classes.forEach(c => {
+  let h = '<div class="page-h"><div><h1>Lớp học</h1><p>Gửi mã, link hoặc QR cho học sinh. Các em đăng nhập Gmail rồi bấm Vào lớp.</p></div></div>' + planCard();
+  h += '<div class="card"><div class="row"><input class="inp" id="nc" maxlength="60" placeholder="Tên lớp mới, VD: IELTS 6.5 tối T3-T5" style="flex:1;min-width:200px"><button class="btn li" id="mk"' + (tOk() ? '' : ' disabled') + '><i class="fa-solid fa-plus"></i> Tạo lớp</button></div></div>';
+  if (!S.classes.length) h += '<div class="card"><div class="empty">Chưa có lớp nào.</div></div>';
+  S.classes.forEach((c, ci) => {
     const ids = c.studentIds || [];
-    h += '<div class="card"><div class="row"><div style="min-width:0;flex:1"><h3>' + esc(c.name) + '</h3><div class="mut xs">' + ids.length + ' học sinh · tạo ' + dmy(c.createdAt || Date.now()) + '</div></div>' +
+    h += '<div class="cls" style="--cbg:' + CBG[ci % CBG.length] + '"><div class="row"><div style="min-width:0;flex:1"><h3 style="font-size:19px;font-weight:800">' + esc(c.name) + '</h3><div class="mut xs" style="margin-top:2px">' + ids.length + ' học sinh · tạo ' + dmy(c.createdAt || Date.now()) + '</div></div>' +
       '<button class="ib" data-rn="' + c.id + '" title="Đổi tên"><i class="fa-solid fa-pen"></i></button><button class="ib" data-del="' + c.id + '" title="Xoá lớp"><i class="fa-solid fa-trash"></i></button></div>' +
-      '<div class="row" style="margin-top:12px"><span class="mut sm b">Mã lớp</span><span class="code">' + esc(c.id) + '</span><span class="sp"></span>' +
-      '<button class="btn s ol" data-cp="' + c.id + '"><i class="fa-solid fa-link"></i> Copy link mời</button><button class="btn s ol" data-qr="' + c.id + '"><i class="fa-solid fa-qrcode"></i> Mã QR</button></div>' +
-      '<div style="margin-top:12px">' + (ids.length ? ids.map(id => { const r = S.roster[id] || { id }; return '<div class="st">' + avatar(r) + '<div class="mid"><div class="nm">' + esc(nameOf(r)) + '</div><div class="em">' + esc(r.email || '') + (r.lastStudy ? ' · học ' + dmy(r.lastStudy) : '') + '</div></div><button class="ib" data-rm="' + c.id + '|' + id + '" title="Xoá khỏi lớp"><i class="fa-solid fa-user-minus"></i></button></div>'; }).join('')
-        : '<div class="empty">Chưa có học sinh. Gửi link mời hoặc mã QR cho các em: đăng nhập Gmail, bấm <b>Vào lớp</b> là xong.</div>') + '</div></div>';
+      '<div class="row" style="margin-top:14px"><span class="code">' + esc(c.id) + '</span><button class="btn s gh" data-cp="' + c.id + '"><i class="fa-solid fa-link"></i> Copy link mời</button><button class="btn s gh" data-qr="' + c.id + '"><i class="fa-solid fa-qrcode"></i> Mã QR</button></div>' +
+      '<div style="margin-top:12px;background:rgba(255,255,255,.55);border-radius:20px;padding:6px">' + (ids.length ? ids.map(id => { const r = S.roster[id] || { id }; return '<div class="st">' + avatar(r) + '<div class="mid"><div class="nm">' + esc(nameOf(r)) + '</div><div class="em">' + esc(r.email || '') + (r.lastStudy ? ' · học ' + dmy(r.lastStudy).slice(0, -5) : '') + '</div></div><button class="ib" data-rm="' + c.id + '|' + id + '" title="Xoá khỏi lớp"><i class="fa-solid fa-user-minus"></i></button></div>'; }).join('')
+        : '<div class="empty" style="border:0">Chưa có học sinh.</div>') + '</div></div>';
   });
   $('#pane').innerHTML = h;
   const P = $('#pane');
@@ -263,14 +342,29 @@ function showQR(code) {
 }
 
 /* ============ GIAO BÀI ============ */
-let READ = null, LIS = null, COURSES = null;
+let LIB = null, COURSES = null;
+/* Thư viện đề cho giáo viên: Reading (Orange inspired + VOL, giao diện Luyện Reading), Listening (Orange inspired + VOL + Night Listening) */
 async function loadLib() {
   const j = u => fetch(u, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
-  if (!READ) READ = (await j('luyen-doc/index.json')) || [];
-  if (!LIS) LIS = (await j('listening/nv/manifest.json')) || { listening: {} };
   if (!COURSES) COURSES = (await j('teacher/courses.json')) || [];
+  if (LIB) return;
+  const [rd, ls, nv] = await Promise.all([j('luyen-doc/index.json'), j('listening/manifest.json'), j('listening/nv/manifest.json')]);
+  const R = { cam: { n: 'Orange inspired', c: '#EA580C', books: {} }, real: { n: 'VOL', c: '#0284C7', books: {} } };
+  (rd || []).filter(x => x.avail !== false && R[x.set]).forEach(x => {
+    const bk = R[x.set].books[x.book] = R[x.set].books[x.book] || {};
+    const t = bk[x.test] = bk[x.test] || { path: 'luyen-doc/de/' + x.id.replace(/p\d$/, '') + '.html', ps: [], title: '' };
+    t.ps.push({ v: String(x.part), t: 'Passage ' + x.part + ' · ' + x.title }); if (x.part === 1) t.title = x.title;
+  });
+  const L = { cam: { n: 'Orange inspired', c: '#EA580C', books: {} }, real: { n: 'VOL', c: '#0284C7', books: {} }, nv: { n: 'Night Listening', c: '#5B5FEF', books: {} } };
+  const addL = (src, data) => Object.keys(data || {}).forEach(b => Object.keys(data[b] || {}).forEach(t => {
+    const e = data[b][t], path = e && typeof e === 'object' ? e.path : e; if (!path) return;
+    (L[src].books[b] = L[src].books[b] || {})[t] = { path, title: e && e.title && !/^Test \d+$/.test(e.title) ? e.title : '', ps: [1, 2, 3, 4].map(i => ({ v: String(i), t: 'Section ' + i })) };
+  }));
+  addL('cam', ls && ls.listening && ls.listening.cam); addL('real', ls && ls.listening && ls.listening.real); addL('nv', nv && nv.listening && nv.listening.nv);
+  LIB = { reading: R, listening: L };
 }
-const F = { kind: 'reading', sel: {} };
+const F = { kind: 'reading', sel: {}, pick: {} };
+const nsort = o => Object.keys(o).sort((a, b) => a - b);
 function paneAssign() {
   if (!S.classes.length) { $('#pane').innerHTML = '<div class="card center"><h3>Chưa có lớp</h3><p class="mut">Tạo lớp và mời học sinh trước, rồi quay lại giao bài.</p><button class="btn li" id="g1">Tạo lớp</button></div>'; $('#g1').onclick = () => { S.tab = 'classes'; renderTeacher(); }; return; }
   if (!tOk()) { $('#pane').innerHTML = planCard(); return; }
@@ -278,14 +372,15 @@ function paneAssign() {
   const kinds = [['reading', 'Reading'], ['listening', 'Listening'], ['writing', 'Writing'], ['speaking', 'Speaking'], ['vocab', 'Nghe – Gõ'], ['course', 'Buổi học khoá'], ['link', 'Link khác']];
   const c = S.classes.find(x => x.id === S.cls) || S.classes[0];
   const dl = new Date(Date.now() + 3 * DAY); const dls = dl.getFullYear() + '-' + String(dl.getMonth() + 1).padStart(2, '0') + '-' + String(dl.getDate()).padStart(2, '0');
-  let h = '<div class="card"><h2>Giao bài</h2>';
-  h += '<label class="lb">1. Giao cho</label><select class="inp" id="acls">' + S.classes.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.name) + ' (' + (x.studentIds || []).length + ' học sinh)</option>').join('') + '</select>' +
+  let h = '<div class="page-h"><div><h1>Giao bài</h1><p>Chọn lớp, chọn bài, đặt hạn. Học sinh nhận thông báo ngay.</p></div></div><div class="card">';
+  h += '<div class="step" style="margin-top:0"><b>1</b>Giao cho</div><select class="inp" id="acls">' + S.classes.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.name) + ' (' + (x.studentIds || []).length + ' học sinh)</option>').join('') + '</select>' +
     '<div class="chks" id="astu" style="margin-top:8px"></div>';
-  h += '<label class="lb">2. Loại bài</label><div class="seg" id="akind">' + kinds.map(k => '<button data-k="' + k[0] + '" class="' + (F.kind === k[0] ? 'on' : '') + (k[0] === 'course' && !astra ? ' lock' : '') + '"><i class="fa-solid ' + ({ reading: 'fa-book-open', listening: 'fa-headphones', writing: 'fa-pen-nib', speaking: 'fa-microphone', vocab: 'fa-keyboard', course: 'fa-graduation-cap', link: 'fa-link' })[k[0]] + '"></i>' + k[1] + (k[0] === 'course' && !astra ? ' <i class="fa-solid fa-lock" style="font-size:11px"></i>' : '') + '</button>').join('') + '</div>';
+  const KSUB = { reading: '51 đề', listening: '92 đề', writing: 'Đề của bạn', speaking: 'Đề dự đoán', vocab: 'Từ vựng lớp', course: astra ? '5 khoá' : 'Gói Astra', link: 'Bất kỳ' };
+  const KCL = { reading: 'k-reading', listening: 'k-listening', writing: 'k-writing', speaking: 'k-speaking', vocab: 'k-vocab', course: 'k-manual', link: 'k-manual' };
+  h += '<div class="step"><b>2</b>Loại bài</div><div class="kinds" id="akind">' + kinds.map(k => '<button data-k="' + k[0] + '" class="' + KCL[k[0]] + (F.kind === k[0] ? ' on' : '') + (k[0] === 'course' && !astra ? ' lock' : '') + '"><i class="fa-solid ' + ({ reading: 'fa-book-open', listening: 'fa-headphones', writing: 'fa-pen-nib', speaking: 'fa-microphone', vocab: 'fa-keyboard', course: 'fa-graduation-cap', link: 'fa-link' })[k[0]] + '"></i><span style="color:var(--ink)">' + k[1] + '</span><small>' + KSUB[k[0]] + '</small></button>').join('') + '</div><div class="step"><b>3</b>Chọn bài</div>';
   h += '<div id="afields"><p class="mut sm"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải thư viện bài…</p></div>';
-  h += '<label class="lb">Hạn nộp</label><input type="date" class="inp" id="adl" value="' + dls + '" style="max-width:220px">';
-  h += '<p class="mut xs" style="margin:10px 0 0"><i class="fa-solid fa-bell"></i> Học sinh đã bật thông báo sẽ nhận "ting ting" ngay khi bài được giao.</p>';
-  h += '<button class="btn li w" id="asend" style="margin-top:14px;padding:13px"><i class="fa-solid fa-paper-plane"></i> Giao bài</button></div>';
+  h += '<div class="step"><b>4</b>Hạn nộp</div><input type="date" class="inp" id="adl" value="' + dls + '" style="max-width:240px">';
+  h += '<button class="btn li w" id="asend" style="margin-top:22px;padding:15px;font-size:15.5px"><i class="fa-solid fa-paper-plane"></i> Giao bài</button></div>';
   $('#pane').innerHTML = h;
   const drawStu = () => {
     const cc = S.classes.find(x => x.id === $('#acls').value); S.cls = cc.id;
@@ -305,16 +400,8 @@ function opt(v, t, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' sel
 function drawFields() {
   const k = F.kind, el = $('#afields'); if (!el) return;
   let h = '';
-  if (k === 'reading') {
-    const tests = {}; (READ || []).filter(x => x.avail !== false).forEach(x => { const id = x.id.replace(/p\d$/, ''); (tests[id] = tests[id] || { id, set: x.set, book: x.book, test: x.test, ps: [] }).ps.push(x); });
-    const list = Object.values(tests).sort((a, b) => (a.set === b.set ? 0 : a.set === 'real' ? -1 : 1) || (+a.book - +b.book) || (a.test - b.test));
-    F.rTests = tests;
-    h += '<label class="lb">Đề Reading</label><select class="inp" id="rt">' + list.map(t => opt(t.id, (t.set === 'cam' ? 'Orange inspired ' : 'VOL ') + t.book + ' · Test ' + t.test + ' — ' + (t.ps[0] ? t.ps[0].title : ''))).join('') + '</select>' +
-      '<label class="lb">Phạm vi</label><select class="inp" id="rs"></select>';
-  } else if (k === 'listening') {
-    const nv = ((LIS.listening || {}).nv) || {};
-    h += '<label class="lb">Đề Listening (Night Listening)</label><select class="inp" id="lt">' + Object.keys(nv).sort((a, b) => a - b).map(b => Object.keys(nv[b]).sort((x, y) => x - y).map(t => opt(nv[b][t].path, 'Night Listening ' + b + ' · ' + (nv[b][t].title || 'Test ' + t))).join('')).join('') + '</select>' +
-      '<label class="lb">Phạm vi</label><select class="inp" id="ls">' + opt('all', 'Cả đề (4 Section)') + [1, 2, 3, 4].map(i => opt(String(i), 'Section ' + i)).join('') + '</select>';
+  if (k === 'reading' || k === 'listening') {
+    h += '<div id="picker"></div>';
   } else if (k === 'writing') {
     h += '<label class="lb">Tên bài</label><input class="inp" id="wt" placeholder="VD: Task 2 · Opinion · Remote work">' +
       '<label class="lb">Đề bài</label><textarea class="inp" id="wp" placeholder="Dán đề Writing Task 1 hoặc Task 2 vào đây"></textarea><p class="mut xs" style="margin:6px 0 0">Học sinh viết bài trên web, AI chấm band ngay khi nộp; bạn xem bài và thêm nhận xét ở tab Tiến độ.</p>';
@@ -336,9 +423,36 @@ function drawFields() {
     h += '<label class="lb">Tên bài</label><input class="inp" id="lkt" placeholder="VD: Xem video phát âm /θ/"><label class="lb">Đường link</label><input class="inp" id="lku" placeholder="https://…"><p class="mut xs" style="margin:6px 0 0">Học sinh mở link rồi tự bấm "Đã hoàn thành".</p>';
   }
   el.innerHTML = h;
-  if (k === 'reading') { const fill = () => { const t = F.rTests[$('#rt').value]; $('#rs').innerHTML = opt('all', 'Cả bài (3 Passage)') + t.ps.map(p => opt(String(p.part), 'Passage ' + p.part + ' · ' + p.title)).join(''); }; $('#rt').onchange = fill; fill(); }
+  if (k === 'reading' || k === 'listening') drawPicker();
   if (k === 'course') { const fill = () => { const c = COURSES[+$('#cc').value]; $('#cs').innerHTML = c.s.map((s, i) => opt(String(i), s.t)).join(''); }; $('#cc').onchange = fill; fill(); }
   if (k === 'speaking') el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { F.spm = b.dataset.m; drawFields(); });
+}
+/* chọn đề: Bộ đề → Sách → Test → Phạm vi (nút bấm có màu, không phải danh sách dài) */
+function drawPicker() {
+  const k = F.kind, lib = LIB && LIB[k], el = $('#picker'); if (!el || !lib) return;
+  const P = F.pick[k] = F.pick[k] || {};
+  const srcs = Object.keys(lib).filter(x => Object.keys(lib[x].books).length);
+  if (!lib[P.src]) P.src = srcs[0];
+  const S0 = lib[P.src], books = nsort(S0.books);
+  if (!S0.books[P.book]) P.book = books[books.length - 1];
+  const tests = S0.books[P.book] || {}, tk = nsort(tests);
+  if (!tests[P.test]) P.test = tk[0];
+  const T = tests[P.test]; if (!T) { el.innerHTML = '<div class="empty">Chưa có đề.</div>'; return; }
+  if (!P.sc || (P.sc !== 'all' && !T.ps.find(x => x.v === P.sc))) P.sc = 'all';
+  const chip = (attr, v, label, on, c) => '<button type="button" ' + attr + '="' + esc(v) + '" style="--c:' + c + '" class="' + (on ? 'on' : '') + '">' + label + '</button>';
+  el.innerHTML = '<label class="lb" style="margin-top:0">Bộ đề</label><div class="seg">' + srcs.map(x => chip('data-src', x, '<i class="fa-solid ' + (k === 'reading' ? 'fa-book-open' : 'fa-headphones') + '"></i>' + esc(lib[x].n) + ' <span style="opacity:.7;font-weight:700">' + Object.values(lib[x].books).reduce((a, b) => a + Object.keys(b).length, 0) + ' đề</span>', x === P.src, lib[x].c)).join('') + '</div>' +
+    '<label class="lb">Cuốn</label><div class="seg">' + books.map(b => chip('data-book', b, (P.src === 'nv' ? 'Bộ ' : 'Cuốn ') + esc(b), b === P.book, S0.c)).join('') + '</div>' +
+    '<label class="lb">Test</label><div class="seg">' + tk.map(t => chip('data-test', t, 'Test ' + esc(t) + (tests[t].title ? ' <span style="opacity:.75;font-weight:600">· ' + esc(tests[t].title.length > 32 ? tests[t].title.slice(0, 30) + '…' : tests[t].title) + '</span>' : ''), t === P.test, S0.c)).join('') + '</div>' +
+    '<label class="lb">Phạm vi</label><div class="seg">' + chip('data-sc', 'all', k === 'reading' ? 'Cả đề (3 Passage)' : 'Cả đề (4 Section)', P.sc === 'all', '#24242A') + T.ps.map(p => chip('data-sc', p.v, esc(p.t.length > 44 ? p.t.slice(0, 42) + '…' : p.t), P.sc === p.v, '#24242A')).join('') + '</div>' +
+    '<div class="note" style="margin-top:12px"><i class="fa-solid fa-circle-check" style="color:var(--ok)"></i> Sẽ giao: <b>' + esc(pickTitle(k)) + '</b></div>';
+  el.querySelectorAll('[data-src]').forEach(b => b.onclick = () => { P.src = b.dataset.src; P.book = P.test = null; drawPicker(); });
+  el.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { P.book = b.dataset.book; P.test = null; drawPicker(); });
+  el.querySelectorAll('[data-test]').forEach(b => b.onclick = () => { P.test = b.dataset.test; drawPicker(); });
+  el.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { P.sc = b.dataset.sc; drawPicker(); });
+}
+function pickTitle(k) {
+  const P = F.pick[k], S0 = LIB[k][P.src];
+  return S0.n + ' ' + P.book + ' - Test ' + P.test + ' - ' + (P.sc === 'all' ? 'Cả đề' : (k === 'reading' ? 'Passage ' : 'Section ') + P.sc);
 }
 async function sendAssign() {
   if (DEMO) return toast('Đây là bản xem thử. Mua gói giáo viên để dùng thật nhé.', 3000);
@@ -347,14 +461,11 @@ async function sendAssign() {
   const dv = $('#adl').value, deadlineAt = dv ? new Date(dv + 'T23:59:59').getTime() : null, now = Date.now();
   const base = { teacherId: S.user.uid, teacherName: S.me.name || S.user.displayName || '', classId: S.cls, batchId: 'b' + now.toString(36) + Math.random().toString(36).slice(2, 6), createdAt: now, deadlineAt, emailNotify: true };
   const k = F.kind; let pay, linkFor = null;
-  if (k === 'reading') {
-    const t = F.rTests[$('#rt').value], sc = $('#rs').value;
-    pay = { title: (t.set === 'cam' ? 'Orange inspired ' : 'VOL ') + t.book + ' - Test ' + t.test + ' - ' + (sc === 'all' ? 'Cả đề' : 'Passage ' + sc), kind: 'reading', completed: false, percent: 0, expiresAt: now + TTL };
-    linkFor = id => 'luyen-doc/de/' + t.id + '.html?assignmentId=' + id + '&scope=' + sc;
-  } else if (k === 'listening') {
-    const sel = $('#lt'), p = sel.value, sc = $('#ls').value;
-    pay = { title: sel.options[sel.selectedIndex].text + ' - ' + (sc === 'all' ? 'Cả đề' : 'Section ' + sc), kind: 'listening', completed: false, percent: 0, expiresAt: now + TTL };
-    linkFor = id => p + '?assignmentId=' + id + '&scope=' + sc;
+  if (k === 'reading' || k === 'listening') {
+    if (!LIB || !F.pick[k]) return toast('Thư viện đề chưa tải xong');
+    const P = F.pick[k], T = LIB[k][P.src].books[P.book][P.test];
+    pay = { title: pickTitle(k), kind: k, completed: false, percent: 0, expiresAt: now + TTL };
+    linkFor = id => T.path + '?assignmentId=' + id + '&scope=' + P.sc;
   } else if (k === 'writing') {
     const t = $('#wt').value.trim(), p = $('#wp').value.trim();
     if (!t || !p) return toast('Điền tên bài và đề bài');
@@ -401,7 +512,7 @@ function paneProgress() {
   const c = S.classes.find(x => x.id === S.cls) || S.classes[0]; S.cls = c.id;
   const ids = c.studentIds || [];
   const bs = batches().filter(b => b.items.some(a => a.classId === c.id || ids.indexOf(a.studentId) >= 0)).slice(0, 14);
-  let h = '<div class="card"><div class="row"><h2 style="flex:1">Bảng tiến độ</h2><select class="inp" id="pcls" style="max-width:260px">' + S.classes.map(x => opt(x.id, x.name, x.id === c.id)).join('') + '</select><button class="ib" id="prf" title="Tải lại"><i class="fa-solid fa-rotate"></i></button></div>' +
+  let h = '<div class="page-h"><div><h1>Tiến độ</h1><p>Bấm vào một ô để xem bài làm và nhận xét.</p></div></div><div class="card white"><div class="row"><h2 style="flex:1">' + esc(c.name) + '</h2><select class="inp" id="pcls" style="max-width:260px">' + S.classes.map(x => opt(x.id, x.name, x.id === c.id)).join('') + '</select><button class="ib" id="prf" title="Tải lại"><i class="fa-solid fa-rotate"></i></button></div>' +
     '<div class="legend"><span><i class="c-ok"></i>Đã xong</span><span><i class="c-mid"></i>Đang làm</span><span><i class="c-bad"></i>Quá hạn</span><span><i class="c-no"></i>Chưa làm</span></div>';
   if (!ids.length || !bs.length) h += '<div class="empty" style="margin-top:12px">' + (!ids.length ? 'Lớp chưa có học sinh.' : 'Chưa giao bài nào cho lớp này.') + '</div>';
   else {
@@ -416,7 +527,7 @@ function paneProgress() {
         const st = stateOf(a), sc = scoreOf(a);
         return '<td><button class="cell c-' + st + '" data-a="' + a.id + '">' + (sc ? esc(sc) : st === 'ok' ? '<i class="fa-solid fa-check"></i>' : st === 'bad' ? '<i class="fa-solid fa-clock"></i>' : st === 'mid' ? '…' : '<i class="fa-regular fa-circle"></i>') + (a.tNote ? ' <i class="fa-solid fa-comment" style="font-size:10px"></i>' : '') + '</button></td>';
       }).join('') + '</tr>';
-    }).join('') + '</tbody></table></div><p class="mut xs" style="margin:8px 0 0">Bấm vào từng ô để xem bài làm, điểm AI và thêm nhận xét cho học sinh.</p>';
+    }).join('') + '</tbody></table></div>';
   }
   h += '</div>';
   $('#pane').innerHTML = h;
@@ -470,25 +581,24 @@ function openResult(id) {
 }
 
 /* ============ TRÌNH ĐỌC SÁCH ============ */
-function paneReader() {
-  $('#pane').innerHTML = '<div class="card"><div class="row"><div style="flex:1;min-width:240px"><span class="tag gold"><i class="fa-solid fa-gift"></i> Có sẵn trong gói giáo viên</span><h2 style="margin-top:10px">Trình đọc sách</h2>' +
-    '<p class="mut" style="margin:6px 0 0">Mở sách PDF ngay trên web để soạn bài và dạy trên lớp: bút AI giải thích, ghi chú, chụp hình trang sách, phát file nghe kèm sách.</p></div>' +
-    '<a class="btn li" href="mindset0/docsach.html" target="_blank" rel="noopener" style="padding:13px 20px"><i class="fa-solid fa-book-open"></i> Mở Trình đọc sách</a></div>' +
-    '<div class="grid g2" style="margin-top:16px">' + READER_FEATS.map(f => '<div class="stat"><div class="ic" style="background:' + f[2] + ';color:' + f[3] + '"><i class="fa-solid ' + f[0] + '"></i></div><b style="font-size:16px">' + f[1] + '</b><span style="font-weight:600">' + f[4] + '</span></div>').join('') + '</div>' +
-    '<p class="mut sm" style="margin:14px 0 0">Xem hướng dẫn có hình ở <a href="giao-vien.html#reader">trang giới thiệu gói giáo viên</a>.</p></div>';
+function paneFee() {
+  $('#pane').innerHTML = '<div class="page-h"><div><h1>Học phí & lịch dạy</h1><p>Ghi buổi học, xuất phiếu học phí gửi phụ huynh.</p></div><span class="sp"></span><a class="btn li" href="index.html#hocphi" style="padding:14px 20px"><i class="fa-solid fa-coins"></i> Mở Học phí</a></div>' +
+    '<div class="grid g2" style="margin-top:18px">' +
+    '<div class="card rise-me" style="background:var(--butter);margin:0;padding:18px"><img src="teacher/img-tuition.webp" alt="" loading="lazy" style="width:100%;border-radius:18px;display:block;box-shadow:0 14px 30px -20px rgba(31,31,39,.5)"><h3 style="margin-top:14px">Ghi buổi bằng 1 chạm</h3><p class="sm" style="margin:4px 0 0;color:var(--mut2)">Chọn học sinh, bấm Ghi buổi học. Cuối tháng tự cộng số buổi và tiền.</p></div>' +
+    '<div class="card rise-me" style="background:var(--mint);margin:0;padding:18px"><img src="teacher/img-bill.webp" alt="" loading="lazy" style="width:100%;max-height:330px;object-fit:cover;object-position:top;border-radius:18px;display:block;box-shadow:0 14px 30px -20px rgba(31,31,39,.5)"><h3 style="margin-top:14px">Xuất phiếu ảnh hoặc PDF</h3><p class="sm" style="margin:4px 0 0;color:var(--mut2)">Liệt kê từng buổi, có mã QR chuyển đúng số tiền. Gửi Zalo cho phụ huynh.</p></div></div>';
 }
-const READER_FEATS = [
-  ['fa-file-pdf', 'Tải sách PDF lên', '#FEE2E2', '#DC2626', 'Kéo thả file PDF, mở ngay trên web. Sách nằm trên máy bạn, không bị đăng công khai.'],
-  ['fa-wand-magic-sparkles', 'Bút AI', '#EDEEFD', '#4F46E5', 'Quét chọn một đoạn: AI dịch, giải thích ngữ pháp, từ vựng, gợi ý đáp án.'],
-  ['fa-note-sticky', 'Ghi chú', '#FEF3C7', '#B45309', 'Ghi chú và tô sáng ngay trên trang sách, mở lại vẫn còn.'],
-  ['fa-headphones', 'File nghe kèm sách', '#E0F2FE', '#0369A1', 'Mở file audio của sách ngay trong trình đọc, vừa nhìn trang vừa phát.'],
-  ['fa-camera', 'Chụp hình trang sách', '#DCFCE7', '#15803D', 'Cắt một vùng trang thành hình để dán vào slide hoặc gửi học sinh.'],
-  ['fa-chalkboard', 'Trình chiếu trên lớp', '#F3E8FF', '#7E22CE', 'Phóng to, chuyển trang mượt khi chiếu màn hình cho cả lớp.']
-];
+function paneReader() {
+  const T = [['img-reader-upload', 'Mở sách PDF', 'Kéo thả file, mở ngay. Sách không bị đăng lên web.', 'var(--peach)'],
+    ['img-reader-ai', 'Bút AI', 'Khoanh một đoạn: dịch, giải thích, gợi ý đáp án.', 'var(--lilac-l)'],
+    ['img-reader-note', 'Ghi chú lên trang', 'Viết, khoanh, tô sáng như sách giấy.', 'var(--butter)'],
+    ['img-reader-audio', 'File nghe kèm sách', 'Vừa xem trang vừa phát audio cho cả lớp.', 'var(--sky)']];
+  $('#pane').innerHTML = '<div class="page-h"><div><h1>Trình đọc sách</h1><p>Soạn bài và dạy trên lớp với sách PDF của bạn.</p></div><span class="sp"></span><a class="btn li" href="mindset0/docsach.html" target="_blank" rel="noopener" style="padding:14px 20px"><i class="fa-solid fa-book-open"></i> Mở Trình đọc sách</a></div>' +
+    '<div class="grid g2" style="margin-top:18px">' + T.map(t => '<div class="card rise-me" style="background:' + t[3] + ';margin:0;padding:18px"><img src="teacher/' + t[0] + '.webp" alt="" loading="lazy" style="width:100%;border-radius:18px;display:block;box-shadow:0 14px 30px -20px rgba(31,31,39,.5)"><h3 style="margin-top:14px">' + t[1] + '</h3><p class="mut sm" style="margin:4px 0 0;color:var(--mut2)">' + t[2] + '</p></div>').join('') + '</div>';
+}
 
 /* ============ ADMIN: CẤP GÓI ============ */
 async function paneAdmin() {
-  $('#pane').innerHTML = '<div class="card"><h2>Cấp gói giáo viên</h2><p class="mut sm" style="margin:4px 0 0">Dùng khi giáo viên chuyển khoản tay hoặc tặng gói. Ngày mới cộng nối tiếp ngày còn lại.</p>' +
+  $('#pane').innerHTML = '<div class="page-h"><div><h1>Cấp gói giáo viên</h1><p>Dùng khi giáo viên chuyển khoản tay hoặc được tặng gói.</p></div></div><div class="card">' +
     '<label class="lb">Gmail giáo viên</label><div class="row"><input class="inp" id="ge" placeholder="email@gmail.com" style="flex:1;min-width:200px"><button class="btn" id="gf">Tìm</button></div><div id="gu" style="margin-top:10px"></div></div>' +
     '<div class="card"><h3>Giáo viên đang có gói</h3><div id="gl" style="margin-top:8px"><p class="mut sm">Đang tải…</p></div></div>';
   $('#gf').onclick = async () => {
@@ -533,6 +643,7 @@ function startDemo() {
     else if (b.k === 'speaking') { a.status = s2 === 'ok' ? 'completed' : 'assigned'; a.totalCount = 4; a.doneCount = s2 === 'ok' ? 4 : s2 === 'mid' ? 2 : 0; if (s2 === 'ok') a.scoreText = 'Band ' + [6, 6.5, 7][si % 3]; }
     else if (b.k === 'vocab') { a.vocabList = new Array(20).fill(0).map((_, i) => ({ phrase: 'w' + i })); a.completedIndices = s2 === 'ok' ? new Array(20).fill(0) : s2 === 'mid' ? new Array(9).fill(0) : []; }
     else { a.link = 'x'; a.completed = s2 === 'ok'; a.percent = s2 === 'ok' ? [92, 77, 85, 69, 100][si % 5] : s2 === 'mid' ? 40 : 0; }
+    if (doneOf(a)) a.completedAt = Math.min(now - 20 * 6e4, a.createdAt + ((si * 7 + bi * 3) % 30 + 2) * 3600e3);
     if (bi === 1 && si === 0) a.tNote = 'Ý tưởng tốt. Đoạn 2 cần thêm ví dụ cụ thể.';
     S.asg.push(a);
   }));

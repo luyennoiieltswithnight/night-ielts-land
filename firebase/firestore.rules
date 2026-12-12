@@ -145,9 +145,26 @@ service cloud.firestore {
       allow read, update, delete: if isAdmin();
     }
 
+    // Học phí & Lịch dạy: admin xem dữ liệu của mình; giáo viên (gói giáo viên) chỉ thấy và ghi dữ liệu có ownerId của chính mình
+    match /tuitionProfiles/{id} {
+      allow read, delete: if isAdmin() || (signedIn() && resource.data.get('ownerId', '') == request.auth.uid);
+      allow create: if isAdmin() || (signedIn() && request.resource.data.get('ownerId', '') == request.auth.uid);
+      allow update: if isAdmin() || (signedIn() && resource.data.get('ownerId', '') == request.auth.uid
+                    && request.resource.data.get('ownerId', '') == request.auth.uid);
+    }
+    match /tuitionSessions/{id} {
+      allow read, delete: if isAdmin() || (signedIn() && resource.data.get('ownerId', '') == request.auth.uid);
+      allow create: if isAdmin() || (signedIn() && request.resource.data.get('ownerId', '') == request.auth.uid);
+      allow update: if isAdmin() || (signedIn() && resource.data.get('ownerId', '') == request.auth.uid
+                    && request.resource.data.get('ownerId', '') == request.auth.uid);
+    }
+    match /tuitionSettings/{id} {
+      allow read, write: if isAdmin() || (signedIn() && id == request.auth.uid);
+    }
+
     // Các phần khác của web: mở như trước
     match /{col}/{rest=**} {
-      allow read, write: if !(col in ['users', 'proRequests', 'publicSettings', 'readingEdits', 'payOrders', 'payments', 'typeCourses', 'typeMine', 'typeProgress', 'testAttempts', 'srs', 'gardens', 'wall', 'liveSpeak', 'writingRealEdits', 'tClasses', 'tReminds']);
+      allow read, write: if !(col in ['users', 'proRequests', 'publicSettings', 'readingEdits', 'payOrders', 'payments', 'typeCourses', 'typeMine', 'typeProgress', 'testAttempts', 'srs', 'gardens', 'wall', 'liveSpeak', 'writingRealEdits', 'tClasses', 'tReminds', 'tuitionProfiles', 'tuitionSessions', 'tuitionSettings']);
     }
   }
 }
