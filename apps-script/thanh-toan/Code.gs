@@ -98,6 +98,14 @@ function handle(tx) {
           catch (x) { log.key = 'lỗi cấp key: ' + String(x && x.message || x).slice(0, 120); }
         }
       }
+    } else if (order.kind === 'teacher') {      // gói giáo viên (12/12)
+      const need = teacherPrice_(order.tier, order.seats, order.months);
+      if (!need || amount < need) { log.note = 'gói giáo viên: thiếu tiền (cần ' + need + ')'; setDoc('payments/' + id, log); return { success: true, matched: false }; }
+      if ((user.role || 'user') === 'admin') { log.note = 'tài khoản admin — không đổi gói'; }
+      else {
+        const r = grantTeacher_(order.uid, order.tier, order.seats, order.months);
+        log.result = 'gói giáo viên ' + r.tier + ' ' + r.seats + ' HS đến ' + new Date(r.until).toISOString().slice(0, 10);
+      }
     }
     patchDoc('payOrders/' + code, { status: 'paid', paidAt: now, paidAmount: amount, txId: id }, ['status', 'paidAt', 'paidAmount', 'txId']);
     log.matched = true;
@@ -145,6 +153,7 @@ function api(req) {
       const k = assignKey_(who.uid, me.email || who.email);
       return k ? { ok: true, key: k } : { ok: false, empty: true };
     }
+    if (/^t[A-Z]/.test(req.action || '')) return teacherApi_(req, who, me);
     if (me.role !== 'admin') return { error: 'forbidden' };
     if (req.action === 'poolList') return poolView_();
     if (req.action === 'poolAdd') {
@@ -181,6 +190,126 @@ function api(req) {
     }
     return { error: 'unknown action' };
   } finally { lock.releaseLock(); }
+}
+
+
+// ===================== GÓI GIÁO VIÊN (12/12) =====================
+/* users/<giáo viên>: role 'teacher', tPlan { tier: 'pro'|'astra', seats, until }
+   tClasses/<mã lớp 6 ký tự>: { ownerId, ownerName, name, studentIds[], createdAt }
+   users/<học sinh trong lớp>: viaT { tid, cid, tier, until, tname }, teacherIds[]  (chỉ máy chủ ghi — luật Firestore khoá)
+   Học sinh được dùng như Pro (tier 'pro') hoặc Astra (tier 'astra') tới đúng ngày hết hạn gói của giáo viên. */
+/* Giá do MÁY CHỦ tự tính (không tin số tiền ghi trong đơn) — khớp TEACHER_PRICES trong night-plan.js */
+const T_PRICE = {
+  pro:   { 15: { 1: 250000, 3: 690000, 6: 1290000 }, 30: { 1: 450000, 3: 1250000, 6: 2390000 }, 60: { 1: 790000, 3: 2190000, 6: 4190000 } },
+  astra: { 15: { 1: 390000, 3: 1050000, 6: 1890000 }, 30: { 1: 690000, 3: 1860000, 6: 3290000 }, 60: { 1: 1190000, 3: 3190000, 6: 5690000 } }
+};
+const T_EXTRA = { pro: 12000, astra: 20000 };     // mỗi học sinh vượt 60, mỗi tháng
+function teacherPrice_(tier, seats, months) {
+  tier = tier === 'astra' ? 'astra' : 'pro'; seats = Number(seats) || 0; months = Number(months) || 0;
+  if ([1, 3, 6].indexOf(months) < 0) return 0;
+  if (seats === 15 || seats === 30 || seats === 60) return T_PRICE[tier][seats][months];
+  if (seats > 60 && seats <= 500) return T_PRICE[tier][60][months] + (seats - 60) * T_EXTRA[tier] * months;
+  return 0;
+}
+function teacherOk_(u) { return !!u && ((u.role === 'teacher' && u.tPlan && Number(u.tPlan.until) > Date.now()) || u.role === 'admin'); }
+function teacherPlan_(u) { return u.role === 'admin' ? { tier: 'astra', seats: 9999, until: Date.now() + 3650 * DAY } : (u.tPlan || {}); }
+function grantTeacher_(uid, tier, seats, months) {
+  const u = getDoc('users/' + uid) || {}, now = Date.now(), old = u.tPlan || {};
+  tier = tier === 'astra' ? 'astra' : 'pro'; seats = Math.max(1, Number(seats) || 15); months = Math.max(1, Number(months) || 1);
+  const base = Math.max(now, Number(old.until) || 0);
+  const plan = { tier: tier, seats: seats, until: base + months * MONTH };
+  patchDoc('users/' + uid, { role: u.role === 'admin' ? 'admin' : 'teacher', tPlan: plan }, ['role', 'tPlan']);
+  syncTeacher_(uid);
+  return plan;
+}
+function runQuery_(col, field, op, value) {
+  const body = { structuredQuery: { from: [{ collectionId: col }], where: { fieldFilter: { field: { fieldPath: field }, op: op, value: toValue(value) } }, limit: 500 } };
+  const r = UrlFetchApp.fetch(FS + ':runQuery', { method: 'post', contentType: 'application/json', headers: headers(), muteHttpExceptions: true, payload: JSON.stringify(body) });
+  if (r.getResponseCode() !== 200) throw new Error('Truy vấn ' + col + ' lỗi: ' + r.getContentText().slice(0, 200));
+  return JSON.parse(r.getContentText()).filter(x => x.document).map(x => { const o = fromFields(x.document.fields || {}); o.id = x.document.name.split('/').pop(); return o; });
+}
+function classesOf_(tid) { return runQuery_('tClasses', 'ownerId', 'EQUAL', tid); }
+/* Cập nhật quyền của mọi học sinh theo gói hiện tại của giáo viên (gia hạn / đổi Pro ↔ Astra) */
+function syncTeacher_(tid) {
+  const t = getDoc('users/' + tid) || {}, plan = teacherPlan_(t), name = t.name || t.email || 'Giáo viên';
+  classesOf_(tid).forEach(c => (c.studentIds || []).forEach(sid => {
+    patchDoc('users/' + sid, { viaT: { tid: tid, cid: c.id, tier: plan.tier || 'pro', until: Number(plan.until) || 0, tname: name, cname: c.name || '' } }, ['viaT']);
+  }));
+}
+function newCode_() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let k = 0; k < 8; k++) { let c = ''; for (let i = 0; i < 6; i++) c += A[Math.floor(Math.random() * A.length)]; if (!getDoc('tClasses/' + c)) return c; }
+  throw new Error('Không tạo được mã lớp, thử lại.');
+}
+function teacherApi_(req, who, me) {
+  const now = Date.now();
+  if (req.action === 'tJoin') {                       // học sinh nhập mã lớp
+    const code = String(req.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const c = code && getDoc('tClasses/' + code);
+    if (!c) return { error: 'Mã lớp không đúng. Kiểm tra lại với giáo viên nhé.' };
+    if (c.ownerId === who.uid) return { error: 'Đây là lớp của chính bạn.' };
+    if (me.role === 'admin' || me.role === 'teacher') return { error: 'Tài khoản giáo viên không vào lớp như học sinh được.' };
+    const t = getDoc('users/' + c.ownerId) || {};
+    if (!teacherOk_(t)) return { error: 'Gói giáo viên của lớp này đã hết hạn. Nhắn giáo viên gia hạn nhé.' };
+    const ids = c.studentIds || [];
+    if (ids.indexOf(who.uid) < 0) {
+      const plan = teacherPlan_(t);
+      const used = classesOf_(c.ownerId).reduce((a, x) => a + (x.studentIds || []).length, 0);
+      if (used >= Number(plan.seats || 0)) return { error: 'Lớp đã đủ chỗ (' + plan.seats + ' học sinh). Nhắn giáo viên mở thêm chỗ nhé.' };
+      // đang ở lớp của giáo viên khác -> rời lớp cũ
+      if (me.viaT && me.viaT.cid && me.viaT.cid !== code) { const oc = getDoc('tClasses/' + me.viaT.cid); if (oc) patchDoc('tClasses/' + me.viaT.cid, { studentIds: (oc.studentIds || []).filter(x => x !== who.uid) }, ['studentIds']); }
+      ids.push(who.uid);
+      patchDoc('tClasses/' + code, { studentIds: ids }, ['studentIds']);
+      const tids = (me.teacherIds || []).filter(x => x !== c.ownerId).concat([c.ownerId]);
+      patchDoc('users/' + who.uid, { viaT: { tid: c.ownerId, cid: code, tier: plan.tier || 'pro', until: Number(plan.until) || 0, tname: t.name || t.email || 'Giáo viên', cname: c.name || '' }, teacherIds: tids }, ['viaT', 'teacherIds']);
+    }
+    return { ok: true, cls: { id: code, name: c.name || '', teacher: t.name || '' } };
+  }
+  if (req.action === 'tLeave') {                      // học sinh tự rời lớp
+    const v = me.viaT || {};
+    if (v.cid) { const c = getDoc('tClasses/' + v.cid); if (c) patchDoc('tClasses/' + v.cid, { studentIds: (c.studentIds || []).filter(x => x !== who.uid) }, ['studentIds']); }
+    patchDoc('users/' + who.uid, { viaT: null, teacherIds: (me.teacherIds || []).filter(x => x !== v.tid) }, ['viaT', 'teacherIds']);
+    return { ok: true };
+  }
+  // ---- từ đây: chỉ giáo viên còn hạn (hoặc admin) ----
+  if (!teacherOk_(me)) return { error: 'Cần gói Giáo viên còn hạn.' };
+  const plan = teacherPlan_(me);
+  const mine = cid => { const c = getDoc('tClasses/' + cid); if (!c || (c.ownerId !== who.uid && me.role !== 'admin')) throw new Error('Không phải lớp của bạn.'); return c; };
+  if (req.action === 'tCreateClass') {
+    const list = classesOf_(who.uid);
+    if (list.length >= 20) return { error: 'Tối đa 20 lớp.' };
+    const code = newCode_(), name = String(req.name || 'Lớp mới').slice(0, 60);
+    setDoc('tClasses/' + code, { ownerId: who.uid, ownerName: me.name || me.email || '', name: name, studentIds: [], createdAt: now });
+    return { ok: true, id: code };
+  }
+  if (req.action === 'tRenameClass') { mine(req.cid); patchDoc('tClasses/' + req.cid, { name: String(req.name || '').slice(0, 60) }, ['name']); syncTeacher_(who.uid); return { ok: true }; }
+  if (req.action === 'tRemove') {
+    const c = mine(req.cid);
+    patchDoc('tClasses/' + req.cid, { studentIds: (c.studentIds || []).filter(x => x !== req.sid) }, ['studentIds']);
+    const s = getDoc('users/' + req.sid) || {};
+    patchDoc('users/' + req.sid, { viaT: s.viaT && s.viaT.cid === req.cid ? null : (s.viaT || null), teacherIds: (s.teacherIds || []).filter(x => x !== c.ownerId) }, ['viaT', 'teacherIds']);
+    return { ok: true };
+  }
+  if (req.action === 'tDeleteClass') {
+    const c = mine(req.cid);
+    (c.studentIds || []).forEach(sid => { const s = getDoc('users/' + sid) || {}; patchDoc('users/' + sid, { viaT: s.viaT && s.viaT.cid === req.cid ? null : (s.viaT || null), teacherIds: (s.teacherIds || []).filter(x => x !== c.ownerId) }, ['viaT', 'teacherIds']); });
+    UrlFetchApp.fetch(FS + '/tClasses/' + req.cid, { method: 'delete', headers: headers(), muteHttpExceptions: true });
+    return { ok: true };
+  }
+  if (req.action === 'tSync') { syncTeacher_(who.uid); return { ok: true }; }
+  if (req.action === 'tGrant') {                      // admin duyệt tay gói giáo viên cho 1 tài khoản
+    if (me.role !== 'admin') return { error: 'forbidden' };
+    const r = grantTeacher_(req.uid, req.tier, req.seats, req.months);
+    return { ok: true, plan: r };
+  }
+  if (req.action === 'tEnd') {                        // admin huỷ gói giáo viên
+    if (me.role !== 'admin') return { error: 'forbidden' };
+    const u = getDoc('users/' + req.uid) || {};
+    patchDoc('users/' + req.uid, { role: 'user', tPlan: Object.assign({}, u.tPlan || {}, { until: 0 }) }, ['role', 'tPlan']);
+    syncTeacher_(req.uid);
+    return { ok: true };
+  }
+  return { error: 'unknown action' };
 }
 
 // ===================== FIRESTORE (REST) =====================

@@ -104,10 +104,16 @@
   /* ---------- Vai trò ---------- */
   function effRole(u) {
     if (!u) return 'guest';
-    var r = u.role || 'user';
-    if (r === 'pro' && !(Number(u.proUntil) > Date.now())) return 'user';
+    var r = u.role || 'user', now = Date.now();
+    if (r === 'teacher') { if (u.tPlan && Number(u.tPlan.until) > now) return 'pro'; r = Number(u.proUntil) > now ? 'pro' : 'user'; }   // 12/12 gói giáo viên: dùng như Pro/Astra
+    if (r === 'pro' && !(Number(u.proUntil) > now)) r = 'user';
+    if (r === 'user' && u.viaT && Number(u.viaT.until) > now) return 'pro';                // học sinh trong lớp của giáo viên còn hạn
     return r;
   }
+  /* gói giáo viên còn hạn? */
+  /* chỉ có quyền nhờ lớp của giáo viên (tài khoản thường + viaT còn hạn) */
+  function classOnly(u) { u = u || me; return !!u && (u.role || 'user') === 'user' && !!u.viaT && Number(u.viaT.until) > Date.now(); }
+  function isTeacher(u) { return !!u && u.role === 'teacher' && !!u.tPlan && Number(u.tPlan.until) > Date.now(); }
   var me = lsGet(LS_ME), settings = lsGet(LS_SET) || {};
   var initP = null;
   function boot() {
@@ -123,7 +129,7 @@
           window.nvUserDocREST(user).catch(function () { return o.fs.getDoc(o.fs.doc(o.db, 'users', user.uid)); }).then(function (s) {
             var d = s.exists() ? s.data() : { role: 'user' };
             if (s.exists() && !d.role) o.fs.updateDoc(o.fs.doc(o.db, 'users', user.uid), { role: 'user' }).catch(function () {});   // hồ sơ thiếu vai trò -> User (không tự thành Học sinh)
-            me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'user', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {} };
+            me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'user', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {}, tPlan: d.tPlan || null, viaT: d.viaT || null };
             lsSet(LS_ME, me); syncManagedKey(); res();
             waitPaid(o, user.uid);
           }).catch(function () { res(); });
@@ -316,7 +322,19 @@
     var v = sp && Number(sp[m]); return v > 0 ? v : PLAN_DEF[plan].prices[m];
   }
   /* Gói của tài khoản Pro còn hạn: tier 'pro' = chỉ AI; 'astra' hoặc không ghi (Pro mua trước khi chia gói) = AI + khoá học */
-  function tierOf(u) { return effRole(u) === 'pro' ? (u.tier === 'pro' ? 'pro' : 'astra') : ''; }
+  /* Gói giáo viên (12/12): [số học sinh][số tháng] = giá (đồng) */
+  var TEACHER_PRICES = {
+    pro: { 15: { 1: 250000, 3: 690000, 6: 1290000 }, 30: { 1: 450000, 3: 1250000, 6: 2390000 }, 60: { 1: 790000, 3: 2190000, 6: 4190000 } },
+    astra: { 15: { 1: 390000, 3: 1050000, 6: 1890000 }, 30: { 1: 690000, 3: 1860000, 6: 3290000 }, 60: { 1: 1190000, 3: 3190000, 6: 5690000 } }
+  };
+  function tierOf(u) {
+    if (effRole(u) !== 'pro') return '';
+    var now = Date.now(), own = '';
+    if (isTeacher(u)) return u.tPlan.tier === 'pro' ? 'pro' : 'astra';
+    if ((u.role === 'pro' || u.role === 'teacher') && Number(u.proUntil) > now) own = u.tier === 'pro' ? 'pro' : 'astra';
+    var via = u.viaT && Number(u.viaT.until) > now ? (u.viaT.tier === 'astra' ? 'astra' : 'pro') : '';
+    return own === 'astra' || via === 'astra' ? 'astra' : (own || via || 'astra');
+  }
   function planName(u) { var t = tierOf(u); return t ? PLAN_DEF[t].name : ''; }
 
   /* ---------- Nâng cấp Pro (người dùng) ---------- */
@@ -339,7 +357,7 @@
       var u = o.auth.currentUser; if (!u) return null;
       return o.fs.getDocFromServer(o.fs.doc(o.db, 'users', u.uid)).then(function (sn) {
         var d = sn.exists() ? sn.data() : {};
-        me = Object.assign({}, me || {}, { role: d.role || 'user', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {}, groqKey: d.groqKey || (me && me.groqKey) || '' });
+        me = Object.assign({}, me || {}, { role: d.role || 'user', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {}, groqKey: d.groqKey || (me && me.groqKey) || '', tPlan: d.tPlan || null, viaT: d.viaT || null });
         lsSet(LS_ME, me); return me;
       });
     }).catch(function () { return null; });
@@ -438,7 +456,7 @@
   }
 
   /* ---------- Quản lý tài khoản (giáo viên) ---------- */
-  var ROLE_LABEL = { user: 'User', pro: 'Pro', astra: 'Astra', student: 'Học sinh', admin: 'Giáo viên' };
+  var ROLE_LABEL = { user: 'User', pro: 'Pro', astra: 'Astra', student: 'Học sinh', admin: 'Giáo viên', teacher: 'Gói giáo viên' };
   function pendingCount() {
     return fb().then(function (o) {
       return o.fs.getDocs(o.fs.query(o.fs.collection(o.db, 'proRequests'), o.fs.where('status', '==', 'pending'))).then(function (s) { return s.size; });
@@ -688,7 +706,8 @@
     }).then(function (o) {
       var user = o.auth.currentUser;
       if (!user) throw new Error('Đăng nhập bằng Gmail để dùng AI.');
-      if (paidNoKey) return user.getIdToken().then(function (tok) { return { idToken: tok, skill: skill, charge: false, kind: /audio\/transcriptions/.test(url) ? 'stt' : 'chat' }; }).then(function (req) {
+      if (paidNoKey) { var chP = !!window.__aiChargeNext && classOnly(); window.__aiChargeNext = false; }   // 12/12 học sinh lớp giáo viên: lần chấm được đếm (10 Speaking + 2 Writing / ngày)
+      if (paidNoKey) return user.getIdToken().then(function (tok) { return { idToken: tok, skill: skill, charge: chP, kind: /audio\/transcriptions/.test(url) ? 'stt' : 'chat' }; }).then(function (req) {
         if (req.kind === 'chat') { req.body = init.body; return req; }
         var fields = [], file = null, jobs = [];
         init.body.forEach(function (v, k) {
@@ -780,12 +799,12 @@
   var LS_WAIT = 'nv-wait-pay';
   function waitPaid(o, uid) {
     var w = lsGet(LS_WAIT); if (!w || w.uid !== uid || Date.now() - w.t > 3 * 3600e3) return;
-    var base = JSON.stringify([me && me.role, me && me.proUntil, me && me.buys]);
+    var base = JSON.stringify([me && me.role, me && me.proUntil, me && me.buys, (me && me.tPlan) || null]);
     var un = o.fs.onSnapshot(o.fs.doc(o.db, 'users', uid), function (sn) {
       var d = sn.exists() ? sn.data() : null; if (!d) return;
-      if (JSON.stringify([d.role || 'user', d.proUntil || 0, d.buys || {}]) === base) return;
+      if (JSON.stringify([d.role || 'user', d.proUntil || 0, d.buys || {}, d.tPlan || null]) === base) return;
       try { un(); } catch (e) {}
-      lsSet(LS_WAIT, null); me.role = d.role || me.role; me.proUntil = d.proUntil || 0; me.tier = d.tier || ''; me.buys = d.buys || {}; lsSet(LS_ME, me);
+      lsSet(LS_WAIT, null); me.role = d.role || me.role; me.proUntil = d.proUntil || 0; me.tier = d.tier || ''; me.buys = d.buys || {}; me.tPlan = d.tPlan || null; me.viaT = d.viaT || null; lsSet(LS_ME, me);
       pill('🎉 Đã nhận tiền, tài khoản đã được nâng cấp. Đang tải lại trang…'); setTimeout(function () { location.reload(); }, 2500);
     }, function () {});
   }
@@ -796,7 +815,7 @@
       var u = sn.exists() ? sn.data() : null;
       if (u && done(u)) {
         lsSet(LS_WAIT, null);
-        me = Object.assign({}, me || {}, { role: u.role, proUntil: u.proUntil || 0, tier: u.tier || '', buys: u.buys || {}, groqKey: u.groqKey || '' }); lsSet(LS_ME, me);
+        me = Object.assign({}, me || {}, { role: u.role, proUntil: u.proUntil || 0, tier: u.tier || '', buys: u.buys || {}, groqKey: u.groqKey || '', tPlan: u.tPlan || null, viaT: u.viaT || null }); lsSet(LS_ME, me);
         try { un(); } catch (e) {} ok(u);
       }
     }, function () {});
@@ -925,10 +944,50 @@
   (function studyTimer() {
     var on = 0, t = setInterval(function () { if (document.visibilityState === 'visible') on += 15; if (on >= 120 && me) { markStudy(); clearInterval(t); } }, 15000);
   })();
+
+  /* ---------- GÓI GIÁO VIÊN: mua (12/12) ---------- */
+  var T_EXTRA = { pro: 12000, astra: 20000 };
+  function teacherPrice(tier, seats, months) {
+    tier = tier === 'astra' ? 'astra' : 'pro'; seats = Number(seats) || 0; months = Number(months) || 0;
+    if ([1, 3, 6].indexOf(months) < 0) return 0;
+    if (seats === 15 || seats === 30 || seats === 60) return TEACHER_PRICES[tier][seats][months];
+    if (seats > 60 && seats <= 500) return TEACHER_PRICES[tier][60][months] + (seats - 60) * T_EXTRA[tier] * months;
+    return 0;
+  }
+  function openTeacherBuy(tier, seats, months) {
+    css(); tier = tier === 'astra' ? 'astra' : 'pro'; seats = Number(seats) || 15; months = Number(months) || 1;
+    var price = teacherPrice(tier, seats, months), label = 'Giáo viên ' + (tier === 'astra' ? 'Astra' : 'Pro') + ' · ' + seats + ' học sinh · ' + months + ' tháng';
+    var hd = '<div class="npl-hd"><h2>Gói giáo viên</h2><button class="npl-x" aria-label="Đóng">×</button></div>';
+    var ov = modal(hd + '<p class="npl-note">Đang tạo đơn…</p>'), box = ov.querySelector('.npl-in'), stop = function () {};
+    new MutationObserver(function () { if (!ov.isConnected) stop(); }).observe(document.body, { childList: true });
+    if (!price) { box.innerHTML = hd + '<p class="npl-note">Gói này chưa có giá.</p>'; return ov; }
+    ensure().then(function () { return fb(); }).then(function (o) {
+      var user = o.auth.currentUser;
+      if (!user) { box.innerHTML = hd + '<p class="npl-note">Đăng nhập bằng Gmail trước rồi bấm mua lại nhé.</p>'; return; }
+      if (me && (me.role === 'admin')) { box.innerHTML = hd + '<p class="npl-note">Tài khoản admin đã có sẵn mọi quyền giáo viên.</p>'; return; }
+      var k = 'npl-order:' + user.uid + ':teacher:' + tier + seats + 'x' + months + ':' + price, old = lsGet(k);
+      var codeP = old && old.code && Date.now() - old.t < 3 * DAY ? Promise.resolve(old.code) : (function () {
+        var code = newCode();
+        return o.fs.setDoc(o.fs.doc(o.db, 'payOrders', code), { uid: user.uid, email: user.email || '', name: user.displayName || '', kind: 'teacher', tier: tier, seats: seats, months: months, amount: price, status: 'pending', createdAt: Date.now() })
+          .then(function () { lsSet(k, { code: code, t: Date.now() }); return code; });
+      })();
+      return codeP.then(function (code) {
+        var before = (me && me.tPlan && Number(me.tPlan.until)) || 0;
+        box.innerHTML = hd + '<p class="npl-note"><b>' + esc(label) + '</b><br>Ngày mới được cộng nối tiếp nếu bạn đang còn hạn.</p>' + payBlock(price, code);
+        wireCopy(box);
+        stop = watchMe(o, user.uid, function (u) { return u.tPlan && Number(u.tPlan.until) > Math.max(before, Date.now()) && u.role !== 'user'; }, function () {
+          var w = box.querySelector('[data-wait]');
+          if (w) { w.style.background = '#ECFDF5'; w.style.color = '#065F46'; w.innerHTML = '🎉 Đã nhận tiền! Gói giáo viên đã mở. Đang chuyển tới trang <b>Lớp học</b>…'; }
+          setTimeout(function () { location.href = siteRoot() + 'lop.html'; }, 2200);
+        });
+      });
+    }).catch(function (e) { box.innerHTML = hd + '<p class="npl-note">Không tạo được đơn: ' + esc(e && e.message || e) + '</p>'; });
+    return ov;
+  }
   window.NightPlan = {
     FREE_LESSONS: FREE_LESSONS, init: boot, role: role, effRole: effRole, me: function () { return me; }, settings: function () { return settings; },
     freeOK: freeOK, proxyOK: function () { var r = role(); return r === 'pro' || (ONE_KEY && (r === 'admin' || r === 'student')); }, courseAccess: courseAccess, lessonFree: lessonFree,
-    openUpgrade: openUpgrade, openAdmin: openAdmin, pendingCount: pendingCount,
+    openUpgrade: openUpgrade, openAdmin: openAdmin, pendingCount: pendingCount, isTeacher: function (u) { return isTeacher(u || me); }, classOnly: function () { return classOnly(); }, tierOf: tierOf, payApi: payApi, fb: fb, TEACHER_PRICES: TEACHER_PRICES, teacherPrice: teacherPrice, openTeacherBuy: openTeacherBuy, money: function (n) { return money(n); },
     groqFetch: groqFetch, tts: tts, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
   };
   /* Nút "Góp ý · Khiếu nại" -> mở Zalo của giáo viên (số nhập trong 👑 Tài khoản → Cài đặt) */

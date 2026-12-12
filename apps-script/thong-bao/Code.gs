@@ -94,17 +94,28 @@ function checkNewAssignments() {
   const docs = runQuery('assignments', [
     ['createdAt', 'GREATER_THAN', last],
     ['createdAt', 'LESS_THAN_OR_EQUAL', now],
-  ], ['studentId', 'title', 'link', 'emailNotify']).filter(a => a.studentId && a.emailNotify !== false);
-  if (!docs.length) return;
+  ], ['studentId', 'title', 'link', 'emailNotify', 'teacherName']).filter(a => a.studentId && a.emailNotify !== false);
+  // Giáo viên (gói giáo viên) bấm "Nhắc các em chưa làm" -> tReminds/<id> { tid, tname, studentIds[], title, link }
+  let reminds = [];
+  try { reminds = runQuery('tReminds', [['createdAt', 'GREATER_THAN', last], ['createdAt', 'LESS_THAN_OR_EQUAL', now]], ['tid', 'tname', 'studentIds', 'title', 'link']); } catch (e) { Logger.log('tReminds: ' + e); }
+  if (!docs.length && !reminds.length) return;
 
   const byStudent = groupBy(docs, a => a.studentId);
   const users = indexBy(listUsers(), u => u.id);
+  reminds.forEach(r => (r.studentIds || []).slice(0, 200).forEach(sid => {
+    const u = users[sid];
+    if (!u || !u.tokens.length || (u.teacherIds || []).indexOf(r.tid) < 0) return;   // chỉ học sinh đang ở lớp của giáo viên đó
+    pushToUser(u, '⏰ ' + (r.tname || 'Giáo viên') + ' nhắc bạn làm bài', r.title ? `"${r.title}" vẫn chưa xong á. Vô làm liền nha!` : 'Bạn còn bài chưa làm. Vô làm liền nha!', absLink(r.link));
+  }));
   Object.keys(byStudent).forEach(sid => {
     const u = users[sid];
     if (!u || !u.tokens.length) return;
     const list = byStudent[sid];
     let msg, link;
-    if (list.length === 1) {
+    if (list.length === 1 && list[0].teacherName) {
+      msg = ['🔔 ' + list[0].teacherName + ' vừa giao bài mới', `"${list[0].title || 'Bài mới'}" đang chờ bạn. Vô làm liền nha!`];
+      link = absLink(list[0].link);
+    } else if (list.length === 1) {
       msg = pick(MSG_NEW)(list[0].title || 'bài mới');
       link = absLink(list[0].link);
     } else {
@@ -290,7 +301,7 @@ function listUsers() {
   const out = [];
   let pageToken = '';
   do {
-    const url = FS + '/users?pageSize=300&mask.fieldPaths=role&mask.fieldPaths=email&mask.fieldPaths=name&mask.fieldPaths=fcmTokens'
+    const url = FS + '/users?pageSize=300&mask.fieldPaths=role&mask.fieldPaths=email&mask.fieldPaths=name&mask.fieldPaths=fcmTokens&mask.fieldPaths=teacherIds'
       + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
     const res = UrlFetchApp.fetch(url, { headers: authHeaders(), muteHttpExceptions: true });
     if (res.getResponseCode() !== 200) throw new Error('Đọc users lỗi: ' + res.getContentText().slice(0, 500));

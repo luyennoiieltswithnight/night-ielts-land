@@ -275,6 +275,13 @@ function doPost(e) {
       if (req.charge) { if (!(wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid))) return out_({ error: 'QUOTA', quota: quota() }); }
       else if (!useTicket_(user.uid)) return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() });
     }
+    // 12/12: học sinh dùng gói qua lớp của giáo viên: tối đa 10 lần chấm Speaking + 2 bài Writing mỗi ngày
+    if (paid && req.charge && CacheService.getScriptCache().get('vt_' + user.uid)) {
+      const ck = 'vtn_' + skill + '_' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd') + '_' + user.uid, cc = CacheService.getScriptCache();
+      const used = parseInt(cc.get(ck) || '0', 10), lim = skill === 'writing' ? 2 : 10;
+      if (used >= lim) return out_({ error: 'Hôm nay bạn đã dùng hết ' + lim + (skill === 'writing' ? ' bài Writing' : ' lần chấm Speaking') + ' của lớp. Quay lại vào ngày mai nhé.' });
+      cc.put(ck, String(used + 1), 21600);
+    }
     if (!paid && !daily_(false)) return out_({ error: 'AI miễn phí hôm nay đã đủ số lần dùng. Bạn quay lại vào ngày mai, hoặc nâng cấp Pro để dùng không giới hạn nhé.' });
 
     let resp;
@@ -335,12 +342,16 @@ function isPaid_(uid, tok) {
   if (hit) return hit === '1';
   let ok = false;
   try {
-    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + uid + '?mask.fieldPaths=role&mask.fieldPaths=proUntil',
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + uid + '?mask.fieldPaths=role&mask.fieldPaths=proUntil&mask.fieldPaths=tPlan&mask.fieldPaths=viaT',
       { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
     if (r.getResponseCode() === 200) {
       const f = JSON.parse(r.getContentText()).fields || {};
       const role = f.role && f.role.stringValue, until = Number(f.proUntil && (f.proUntil.integerValue || f.proUntil.doubleValue) || 0);
       ok = role === 'admin' || role === 'student' || (role === 'pro' && until > Date.now());   // Học sinh của thầy: không giới hạn
+      // 12/12 gói giáo viên: giáo viên còn hạn + học sinh trong lớp của giáo viên còn hạn
+      const mv = (x, k) => { const m = x && x.mapValue && x.mapValue.fields; const v = m && m[k]; return v ? Number(v.integerValue || v.doubleValue || 0) : 0; };
+      if (!ok && role === 'teacher' && mv(f.tPlan, 'until') > Date.now()) ok = true;
+      if (!ok && mv(f.viaT, 'until') > Date.now()) { ok = true; c.put('vt_' + uid, '1', 600); }
     }
   } catch (e) {}
   c.put(k, ok ? '1' : '0', ok ? 600 : 30);   // chưa trả tiền: chỉ nhớ 30 giây, để người vừa mua dùng được ngay

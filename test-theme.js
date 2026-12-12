@@ -36,7 +36,7 @@
     };
     var load = function () {
       if (window.NightPlan) return Promise.resolve(window.NightPlan);
-      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212fs'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
+      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212t1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
     };
     load().then(function (P) { return P.init().then(function () { return P; }); }).then(function (P) {
       var r = P.role();
@@ -682,7 +682,7 @@
       if (!f.user) return null;
       return f.fs.getDoc(f.fs.doc(f.db, 'users', f.user.uid)).then(function (s) {
         var u = s.exists() ? s.data() : {}, role = u.role || 'user';
-        var keep = role === 'admin' || role === 'student' || (role === 'pro' && Number(u.proUntil) > Date.now());
+        var keep = role === 'admin' || role === 'student' || (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u) === 'pro';
         var now = Date.now(), data = Object.assign({
           uid: f.user.uid, kind: KIND, path: location.pathname, title: (document.title || '').replace(/^Night IELTS\s*[-–·]\s*/i, '').slice(0, 80),
           mode: (typeof appMode !== 'undefined' ? appMode : '') || '', secs: Math.round((now - t0) / 1000), at: now, keep: keep
@@ -807,7 +807,7 @@
   function plan() {
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     if (planP) return planP;
-    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212fs'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
+    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212t1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
     return planP;
   }
   function canHost(P) { var r = P.role(), me = P.me(); return r === 'admin' || r === 'student' || (r === 'pro' && P.tierOf(me) === 'astra'); }

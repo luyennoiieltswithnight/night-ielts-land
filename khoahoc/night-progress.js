@@ -92,11 +92,16 @@
   /* Gói tài khoản (xem ../night-plan.js): admin / pro còn hạn → mọi khoá; học sinh → khoá giáo viên thêm;
      còn lại (user, pro hết hạn, học sinh chưa được thêm) → học thử FREE_N buổi đầu. */
   var FREE_N = 3;
-  function effRole(u) { var r = (u && u.role) || 'user'; return r === 'pro' && !(Number(u.proUntil) > Date.now()) ? 'user' : r; }
+  function effRole(u) { return (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u); }
   function accessOf(u, key) {
     var r = effRole(u);
     if (r === 'admin' || !key) return 'full';
-    if (r === 'pro' && u.tier !== 'pro') return 'full';   // Astra (hoặc Pro mua trước khi chia gói); gói Pro chỉ có AI
+    if (r === 'pro') {   // Astra (hoặc Pro mua trước khi chia gói); gói Pro chỉ có AI. 12/12: gói giáo viên Astra + học sinh lớp giáo viên Astra
+      var n = Date.now();
+      if (u.role === 'teacher') { if (u.tPlan && u.tPlan.tier === 'astra') return 'full'; }
+      else if (u.role === 'pro' && Number(u.proUntil) > n && u.tier !== 'pro') return 'full';
+      if (u.viaT && Number(u.viaT.until) > n && u.viaT.tier === 'astra') return 'full';
+    }
     if (r === 'student' && enrolledIn(u, key)) return 'full';
     if (boughtUntil(u, key)) return 'full';   // mua lẻ khoá này (39k / 30 ngày, tự mở qua SePay)
     return 'free';
@@ -106,7 +111,7 @@
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     return new Promise(function (res) {
       var sc = document.createElement('script');
-      try { sc.src = new URL('../night-plan.js?v=20261212fs', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js?v=20261212fs'; }
+      try { sc.src = new URL('../night-plan.js?v=20261212t1', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js?v=20261212t1'; }
       sc.onload = function () { res(window.NightPlan || null); }; sc.onerror = function () { res(null); };
       document.head.appendChild(sc);
     });

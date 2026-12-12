@@ -357,7 +357,7 @@ body.intro .wrap{visibility:hidden}
 <script src="luyengo/engine-en.js?v=20261210a"></script>
 <script src="luyengo/engine-zh.js?v=20261209a"></script>
 <script src="night-login.js"></script>
-<script src="night-plan.js?v=20261212fs"></script>
+<script src="night-plan.js?v=20261212t1"></script>
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import * as A from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -858,7 +858,7 @@ function gieo(items, src) {
 function inGarden(items) { return items.filter(x => { const o = itemToWord(x); return S.data.w[idOf(o.t || '', o.l)]; }).length; }
 function nvOpen(key, n) {
   if (n <= 3) return true; const u = IMP.udoc; if (!u) return false;
-  let r = u.role || 'user'; if (r === 'pro' && !(Number(u.proUntil) > Date.now())) r = 'user';
+  let r = (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u);
   if (r === 'admin' || (r === 'pro' && u.tier !== 'pro')) return true;
   const c = u.courses || []; if (r === 'student' && (Array.isArray(c) ? c.includes(key) : c[key])) return true;
   return !!(u.buys && Number(u.buys[key]) > Date.now());
@@ -1044,7 +1044,7 @@ A.onAuthStateChanged(auth, async u => {
       if (!s) s = await getDoc(doc(db, 'users', u.uid));
       const x = s.exists() ? s.data() : {}, r = x.role || 'user'; IMP.udoc = x; S.me = { name: x.name || u.displayName || 'Bạn', photo: x.photo || u.photoURL || '' };
       const pu = x.proUntil && typeof x.proUntil === 'object' ? (x.proUntil.seconds ? x.proUntil.seconds * 1000 : (x.proUntil.toMillis ? x.proUntil.toMillis() : 0)) : Number(x.proUntil);
-      S.role = r; S.ok = r === 'admin' || r === 'student' || (r === 'pro' && pu > Date.now());
+      S.role = r; S.ok = r === 'admin' || r === 'student' || (r === 'pro' && pu > Date.now()) || (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(x) === 'pro';
     } catch (e) {}
     if (S.ok) {
       try { const s = await getDoc(doc(db, 'srs', u.uid)); S.data = s.exists() ? Object.assign(blank(), s.data()) : blank(); } catch (e) { S.data = blank(); }

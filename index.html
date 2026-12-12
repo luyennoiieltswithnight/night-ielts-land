@@ -585,7 +585,8 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261212fs"></script>
+<script src="night-plan.js?v=20261212t1"></script>
+<script src="night-class.js?v=20261212a" defer></script>
 <script src="night-home.js?v=1d"></script>
 <script src="night-wall.js?v=5"></script>
 <script src="night-costs.js?v=3"></script>
@@ -1656,6 +1657,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 </div>
             </div>
         </section>
+        <div id="nv-teacher"></div>
 
         <!-- Bảng lời nhắn ẩn danh (night-wall.js) — đặt ngay dưới phần chào để ai cũng thấy -->
         <h3 class="nv-h" id="nv-skills"><span class="dot"></span><span class="rl-only">Luyện đề theo kỹ năng</span><span class="rl-not">Luyện kỹ năng</span></h3>
@@ -1846,6 +1848,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             <a href="don-hang.html" class="nv-fn"><span class="ic" style="background:#EF4444"><i class="fa-solid fa-receipt"></i></span><span><b>Đơn hàng & người mua</b><small>Duyệt tay chuyển khoản, xem người mua khoá 39k, Pro / Astra.</small></span></a>
             <a href="homework/night-ielts-vocabulary-game-generator.html" class="nv-fn"><span class="ic" style="background:#6C70DC"><i class="fa-solid fa-gamepad"></i></span><span><b>Vocab Shooter – Generator</b><small>Tạo game bắn từ vựng cho học sinh luyện tập.</small></span><i class="ar fa-solid fa-arrow-right"></i></a>
             <a href="homework/listening-type-generator_2.html" class="nv-fn"><span class="ic" style="background:#10B981"><i class="fa-solid fa-list-check"></i></span><span><b>Tạo bài tập</b><small>Công cụ tạo nhanh bài tập để giao cho học sinh.</small></span><i class="ar fa-solid fa-arrow-right"></i></a>
+            <a href="lop.html" class="nv-fn"><span class="ic" style="background:#1B1F4B"><i class="fa-solid fa-users"></i></span><span><b>Lớp học · Gói giáo viên</b><small>Tạo lớp, giao bài, bảng tiến độ, cấp gói giáo viên.</small></span></a>
             <a href="mindset0/docsach.html" class="nv-fn"><span class="ic" style="background:#FF9E5E"><i class="fa-solid fa-book-open-reader"></i></span><span><b>Trình Đọc Sách</b><small>Đọc sách Mindset trực tiếp trên trình duyệt.</small></span><i class="ar fa-solid fa-arrow-right"></i></a>
         </div>
 
@@ -3506,6 +3509,8 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 if (u.proUntil && Number(u.proUntil) < Date.now()) return 'Thành viên';
                 return u.tier === 'pro' ? 'Pro' : 'Astra';
             }
+            if (u.role === 'teacher') return u.tPlan && Number(u.tPlan.until) > Date.now() ? 'Giáo viên ' + (u.tPlan.tier === 'pro' ? 'Pro' : 'Astra') : 'Thành viên';
+            if ((u.role || 'user') === 'user' && u.viaT && Number(u.viaT.until) > Date.now()) return 'Học viên lớp';
             return ({ admin: 'Teacher', student: 'Học sinh', user: 'Thành viên' })[u.role] || 'Học sinh';
         }
         function setupPlanButtons(role) {
@@ -3517,7 +3522,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             if (window.NightFame) NightFame.mount(document.getElementById('night-fame-strip'));
             window.__planReady = (showPro && window.NightPlan) ? NightPlan.init().then(me => {
                 const r = NightPlan.role();
-                document.getElementById('user-pro-label').textContent = r === 'pro' && me ? NightPlan.planName(me) + ' đến ' + new Date(me.proUntil).toLocaleDateString('vi-VN') : 'Nâng cấp';
+                document.getElementById('user-pro-label').textContent = r === 'pro' && me ? NightPlan.planName(me) + ' đến ' + new Date(me.role === 'pro' ? me.proUntil : (me.viaT && me.viaT.until) || me.proUntil).toLocaleDateString('vi-VN') : 'Nâng cấp';
                 document.getElementById('user-role').textContent = r === 'pro' ? (NightPlan.tierOf(me) === 'pro' ? 'Pro' : 'Astra') : 'Thành viên';
             }).catch(() => {}) : Promise.resolve();
         }

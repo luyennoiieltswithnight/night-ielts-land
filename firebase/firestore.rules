@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    // 12/12 gói giáo viên: giáo viên của học sinh <uid> (danh sách teacherIds do máy chủ thanh toán ghi)
+    function isTeacherOf(uid) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/users/$(uid)).data.get('teacherIds', []);
+    }
+
+    match /users/{uid} {
+      allow read: if true;
+      allow create: if isAdmin() || (signedIn() && request.auth.uid == uid
+                      && request.resource.data.get('role', 'user') == 'user'
+                      && !request.resource.data.keys().hasAny(['buys', 'proUntil', 'tier', 'tPlan', 'viaT', 'teacherIds']));
+      // Học viên không tự đổi quyền / gói / khoá học / gói giáo viên / lớp; tài khoản thầy không bao giờ tự bị hạ quyền
+      allow update: if (isAdmin() || (signedIn() && request.auth.uid == uid
+                      && !request.resource.data.diff(resource.data).affectedKeys()
+                          .hasAny(['role', 'proUntil', 'courses', 'buys', 'tier', 'tPlan', 'viaT', 'teacherIds'])))
+                    && !(request.auth.uid == uid && resource.data.role == 'admin'
+                         && request.resource.data.get('role', '') != 'admin');
+      allow delete: if isAdmin();
+    }
+
+    match /proRequests/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isAdmin() || (signedIn() && request.auth.uid == uid
+                      && request.resource.data.status == 'pending');
+      allow delete: if isAdmin();
+    }
+
+    match /publicSettings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Sửa đề Reading: ai cũng đọc được, chỉ admin được lưu
+    match /readingEdits/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Đơn mua khoá / gói: học viên tạo đơn của mình, máy chủ thanh toán (SePay) xác nhận
+    match /payOrders/{code} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    // Nhật ký tiền vào (máy chủ ghi), chỉ thầy xem
+    match /payments/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // Nghe – Gõ: khoá có sẵn (ai cũng học, chỉ thầy soạn)
+    match /typeCourses/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Nghe – Gõ: bài tự tạo (mỗi người chỉ thấy, đổi tên và xoá bài của mình)
+    match /typeMine/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+                    && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Nghe – Gõ: tiến độ gõ của từng người (thầy xem được tất cả; giáo viên xem học sinh lớp mình)
+    match /typeProgress/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid) || isTeacherOf(resource.data.uid);
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+                    && id.matches(request.auth.uid + '__.*');
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // Lịch sử làm đề Reading/Listening: học viên ghi bài của mình; thầy xem tất cả; giáo viên xem học sinh lớp mình
+    match /testAttempts/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid) || isTeacherOf(resource.data.uid);
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+                    && id.matches(request.auth.uid + '_.*');
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // Khu vườn từ vựng: 1 file / học viên (mã file = mã tài khoản), thầy và giáo viên của học sinh xem được
+    match /srs/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid) || isTeacherOf(uid);
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Khu vườn từ vựng (vườn để người khác ghé thăm): ai đăng nhập cũng xem; chủ vườn tự ghi; người khác chỉ được bấm thích (+1)
+    match /gardens/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && request.auth.uid != uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+                    && request.resource.data.get('likes', 0) == resource.data.get('likes', 0) + 1;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
+    // Bảng lời nhắn ẩn danh (trang chủ): ai đăng nhập cũng xem và thả lời nhắn ≤ 90 ký tự; không sửa được; chỉ admin xoá
+    match /wall/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['t', 'c', 'at', 'uid'])
+                    && request.resource.data.t is string && request.resource.data.t.size() > 0
+                    && request.resource.data.t.size() <= 90;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Speaking — lớp học trực tiếp: chỉ admin tạo / điều khiển; học sinh đọc câu hỏi + ghi chú và gửi kết quả của mình
+    match /liveSpeak/{code} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+      match /answers/{id} {
+        allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Writing — đề thi thật 2026: giáo viên sửa câu đề / thay hình; ai cũng đọc, chỉ admin ghi
+    match /writingRealEdits/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 12/12 Gói giáo viên — lớp học: ai đăng nhập cũng đọc (để nhập mã lớp); chỉ máy chủ thanh toán (quyền quản trị) và admin ghi
+    match /tClasses/{code} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Giáo viên bấm "Nhắc các em chưa làm": chỉ tạo được phiếu nhắc đứng tên chính mình
+    match /tReminds/{id} {
+      allow create: if signedIn() && request.resource.data.tid == request.auth.uid;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Các phần khác của web: mở như trước
+    match /{col}/{rest=**} {
+      allow read, write: if !(col in ['users', 'proRequests', 'publicSettings', 'readingEdits', 'payOrders', 'payments', 'typeCourses', 'typeMine', 'typeProgress', 'testAttempts', 'srs', 'gardens', 'wall', 'liveSpeak', 'writingRealEdits', 'tClasses', 'tReminds']);
+    }
+  }
+}

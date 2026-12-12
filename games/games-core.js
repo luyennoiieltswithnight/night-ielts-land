@@ -25,7 +25,7 @@
       });
     }).catch(function (e) { console.warn('Game: chưa đăng nhập được', e); return ME; }));
   }
-  function role(u) { u = u || {}; var r = u.role || 'user'; if (r === 'pro' && !(Number(u.proUntil) > Date.now())) r = 'user'; return r; }
+  function role(u) { return (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u); }
   function open(key, n) {
     if (n <= FREE_N) return true; var u = ME.doc; if (!u) return false; var r = role(u);
     if (r === 'admin' || (r === 'pro' && u.tier !== 'pro')) return true;
@@ -240,7 +240,7 @@
   function boot(o) {
     var body = frame(o.title, o.sub);
     body.innerHTML = '<p class="ng-note">Đang tải…</p>';
-    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261212fs'; document.head.appendChild(p); }
+    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261212t1'; document.head.appendChild(p); }
     auth().then(function () { picker(body, o); });
     return body;
   }
