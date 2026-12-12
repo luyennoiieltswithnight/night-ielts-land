@@ -428,18 +428,18 @@ function showQR(code) {
 /* ============ GIAO BÀI ============ */
 let LIB = null, COURSES = null;
 /* Thư viện đề cho giáo viên:
-   Reading: Orange Test + VOL Test (đề thi đầy đủ, giao diện thi thật, reading/manifest.json) và bộ Night IELTS (luyện theo Passage, luyen-doc)
-   Listening: Orange Test + VOL Test + Night Listening */
+   Reading: Orange inspired + VOL (đề gốc, reading/manifest.json, tên bài lấy từ teacher/reading-titles.json)
+            và Night IELTS Inspired (đề Night IELTS viết lại, luyen-doc)
+   Listening: Orange inspired + VOL + Night Listening */
 async function loadLib() {
   const j = u => fetch(u, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!COURSES) COURSES = (await j('teacher/courses.json')) || [];
   if (LIB) return;
-  const [rd, rf, ls, nv] = await Promise.all([j('luyen-doc/index.json'), j('reading/manifest.json'), j('listening/manifest.json'), j('listening/nv/manifest.json')]);
-  const R = { cam: { n: 'Orange Test', c: '#EA580C', books: {} }, real: { n: 'VOL Test', c: '#0284C7', books: {} },
-    ncam: { n: 'Night IELTS · Orange', c: '#7C3AED', books: {} }, nreal: { n: 'Night IELTS · VOL', c: '#5B5FEF', books: {} } };
-  const ptitle = {};   // tên bài đọc từng Passage (lấy từ bộ Night IELTS) để giáo viên dễ chọn
+  const [rd, rf, ls, nv, rt] = await Promise.all([j('luyen-doc/index.json'), j('reading/manifest.json'), j('listening/manifest.json'), j('listening/nv/manifest.json'), j('teacher/reading-titles.json?v=20261213')]);
+  const R = { cam: { n: 'Orange inspired', c: '#EA580C', books: {} }, real: { n: 'VOL', c: '#0284C7', books: {} },
+    ncam: { n: 'Night IELTS Inspired · bộ Orange', c: '#7C3AED', books: {} }, nreal: { n: 'Night IELTS Inspired · bộ VOL', c: '#5B5FEF', books: {} } };
+  const TT = rt || {};   // tên 3 bài đọc thật của từng đề Orange inspired / VOL
   (rd || []).filter(x => x.avail !== false && (x.set === 'cam' || x.set === 'real')).forEach(x => {
-    ptitle[x.set + '|' + x.book + '|' + x.test + '|' + x.part] = x.title;
     const bk = R['n' + x.set].books[x.book] = R['n' + x.set].books[x.book] || {};
     const t = bk[x.test] = bk[x.test] || { path: 'luyen-doc/de/' + x.id.replace(/p\d$/, '') + '.html', ps: [], title: '' };
     t.ps.push({ v: String(x.part), t: 'Passage ' + x.part + ' · ' + x.title }); if (x.part === 1) t.title = x.title;
@@ -447,10 +447,10 @@ async function loadLib() {
   const full = rf && rf.reading || {};
   ['cam', 'real'].forEach(src => Object.keys(full[src] || {}).forEach(b => Object.keys(full[src][b] || {}).forEach(t => {
     const path = full[src][b][t]; if (!path) return;
-    (R[src].books[b] = R[src].books[b] || {})[t] = { path, title: ptitle[src + '|' + b + '|' + t + '|1'] || '',
-      ps: [1, 2, 3].map(i => ({ v: String(i), t: 'Passage ' + i + (ptitle[src + '|' + b + '|' + t + '|' + i] ? ' · ' + ptitle[src + '|' + b + '|' + t + '|' + i] : '') })) };
+    const tl = TT[src + '|' + b + '|' + t] || [];
+    (R[src].books[b] = R[src].books[b] || {})[t] = { path, title: tl[0] || '', ps: [1, 2, 3].map(i => ({ v: String(i), t: 'Passage ' + i + (tl[i - 1] ? ' · ' + tl[i - 1] : '') })) };
   })));
-  const L = { cam: { n: 'Orange Test', c: '#EA580C', books: {} }, real: { n: 'VOL Test', c: '#0284C7', books: {} }, nv: { n: 'Night Listening', c: '#5B5FEF', books: {} } };
+  const L = { cam: { n: 'Orange inspired', c: '#EA580C', books: {} }, real: { n: 'VOL', c: '#0284C7', books: {} }, nv: { n: 'Night Listening', c: '#5B5FEF', books: {} } };
   const addL = (src, data) => Object.keys(data || {}).forEach(b => Object.keys(data[b] || {}).forEach(t => {
     const e = data[b][t], path = e && typeof e === 'object' ? e.path : e; if (!path) return;
     (L[src].books[b] = L[src].books[b] || {})[t] = { path, title: e && e.title && !/^Test \d+$/.test(e.title) ? e.title : '', ps: [1, 2, 3, 4].map(i => ({ v: String(i), t: 'Section ' + i })) };
@@ -843,7 +843,7 @@ function startDemoStudent() {
   S.me = { uid: 'hs', role: 'user', name: 'Nguyễn Minh Anh', viaT: { tid: 'demo', cid: 'K7M2QX', tier: 'astra', until: now + 52 * DAY, tname: 'Cô Lan', cname: 'IELTS 6.5 · Tối 2-4-6' } };
   const A = (o) => Object.assign({ id: 'x' + Math.random().toString(36).slice(2, 7), teacherId: 'demo', classId: 'K7M2QX' }, o);
   S.sasg = [
-    A({ title: 'Orange Test 15 - Test 2 - Cả đề', kind: 'reading', link: 'reading/cam15/test2.html?assignmentId=x&scope=all', createdAt: now - DAY, deadlineAt: now + 1 * DAY }),
+    A({ title: 'Orange inspired 15 - Test 2 - Cả đề', kind: 'reading', link: 'reading/cam15/test2.html?assignmentId=x&scope=all', createdAt: now - DAY, deadlineAt: now + 1 * DAY }),
     A({ title: 'Part 2+3 · Describe a person you know who successfully achieved something difficult', kind: 'speaking', packageId: 'fc2026q3_p23_01', createdAt: now - 2 * DAY, deadlineAt: now + 3 * DAY, doneCount: 2, totalCount: 6, status: 'assigned' }),
     A({ title: 'IELTS Speaking 6.0 · Buổi 05: Describe a place', kind: 'manual', link: 'khoahoc/speaking6/buoi-05.html', course: { k: 'speaking6', n: 5 }, lp: { stats: { pct: 40, done: 8, total: 20, correct: 6 } }, createdAt: now - 3 * DAY, deadlineAt: now + 5 * DAY }),
     A({ title: 'Task 2 · 10/10 · Thảo luận 2 quan điểm', kind: 'writing', status: 'assigned', createdAt: now - 4 * DAY, deadlineAt: now - DAY }),
@@ -862,7 +862,7 @@ function startDemo() {
   S.classes = [{ id: 'K7M2QX', name: 'IELTS 6.5 · Tối 2-4-6', studentIds: ['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's7'], createdAt: now - 40 * DAY }, { id: 'P3TR8W', name: 'Giao tiếp · Cuối tuần', studentIds: ['s8', 's9', 's10', 's11'], createdAt: now - 20 * DAY }];
   S.cls = 'K7M2QX';
   const B = [
-    { t: 'Orange Test 15 - Test 2 - Passage 1', k: 'reading', d: 1, dl: 2 },
+    { t: 'Orange inspired 15 - Test 2 - Passage 1', k: 'reading', d: 1, dl: 2 },
     { t: 'Task 2 · Opinion · Remote work', k: 'writing', d: 3, dl: 1 },
     { t: 'Part 2+3 · Describe a useful skill', k: 'speaking', d: 4, dl: -1 },
     { t: 'Night Listening 3 · Test 1 - Section 2', k: 'listening', d: 6, dl: -2 },
