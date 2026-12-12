@@ -623,10 +623,10 @@ async function visitGarden(uid) {
 }
 function avatar(g, sz) { return g.photo ? `<img src="${esc(g.photo)}" alt="" referrerpolicy="no-referrer" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;flex:none;background:#fff">` : `<span style="width:${sz}px;height:${sz}px;border-radius:50%;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#FFD66B,#FF9E5E);color:#3A2410;font-weight:800;font-size:${Math.round(sz * .42)}px">${esc((g.name || '?').trim().charAt(0).toUpperCase())}</span>`; }
 /* ================== BẢNG XẾP HẠNG THÁNG (10/12) ==================
-   Điểm vườn = cộng điểm từng cây theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 1.
+   Điểm vườn = cộng điểm từng cây theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 0.
    Đăng ở gardens/{uid}: gs (hiện tại) + gs_YYYYMM (chốt theo tháng: lần cập nhật cuối trong tháng là điểm chốt tháng đó).
    Cuối tháng: hạng 1 tặng 1 tháng Astra, hạng 2 tặng 1 tháng Pro (giáo viên trao tay). */
-const TIER_PTS = [1, 2, 3, 4, 5, 6], TIER_NAME = ['Hạt giống', 'Mầm', 'Cây non', 'Nụ', 'Hoa', 'Vườn hoa'];
+const TIER_PTS = [0, 2, 3, 4, 5, 6]   /* hạt giống mới nhập: 0 điểm */, TIER_NAME = ['Hạt giống', 'Mầm', 'Cây non', 'Nụ', 'Hoa', 'Vườn hoa'];
 function gardenScore(tc) { return (tc || []).reduce((a, n, b) => a + (n || 0) * TIER_PTS[b], 0); }
 function monthKey(off) { const d = new Date(Date.now() + 7 * 36e5); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - (off || 0)); return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0'); }
 const LB = { off: 0 };
@@ -670,7 +670,7 @@ async function paintBoard() {
     return `<div class="srcl" data-v="${x.uid}" style="cursor:pointer;${me ? 'background:var(--peach-l);border-radius:14px;padding:10px 8px' : ''}">${medal(i)}${avatar(x, 38)}<div class="t"><b>${esc(x.name || 'Khu vườn')}${me ? ' (bạn)' : ''}${prize}</b><small>${sub}</small></div><div style="text-align:right;flex:none;min-width:48px"><b style="font-size:16px">${x.est ? '≈' : ''}${x.sc}</b><small style="display:block;color:var(--mut);font-size:11px">điểm</small></div>${me ? '' : '<button class="btn" style="background:var(--ink);color:#fff;flex:none;padding:8px 12px"><i class="fa-solid fa-door-open"></i></button>'}</div>`;
   }).join('') + (L.some(x => x.est) ? '<p class="sub" style="font-size:11.5px;margin-top:8px">≈ là điểm ước tính — sẽ tính chính xác khi bạn ấy vào lại khu vườn.</p>' : '') : `<p class="sub" style="text-align:center;padding:14px">Tháng ${mm} chưa có ai trong bảng.</p>`;
   box.querySelectorAll('[data-v]').forEach(r => r.onclick = () => { if (S.user && r.dataset.v === S.user.uid) return; visitGarden(r.dataset.v); });
-  const mine = $('#lbMine'); if (mine && S.data) { const tc = [0, 0, 0, 0, 0, 0]; Object.values(S.data.w || {}).forEach(x => tc[Math.max(0, Math.min(5, x.b || 0))]++); mine.innerHTML = `Điểm vườn của bạn: <b>${gardenScore(tc)}</b> · Mỗi cây tính theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 1. Chạm vào tên để thăm vườn.`; }
+  const mine = $('#lbMine'); if (mine && S.data) { const tc = [0, 0, 0, 0, 0, 0]; Object.values(S.data.w || {}).forEach(x => tc[Math.max(0, Math.min(5, x.b || 0))]++); mine.innerHTML = `Điểm vườn của bạn: <b>${gardenScore(tc)}</b> · Mỗi cây tính theo tầng: Vườn hoa 6 · Hoa 5 · Nụ 4 · Cây non 3 · Mầm 2 · Hạt giống 0. Chạm vào tên để thăm vườn.`; }
 }
 async function openVisit() {
   if (!S.user) return toast('Đăng nhập để đi thăm vườn bạn nhé');
