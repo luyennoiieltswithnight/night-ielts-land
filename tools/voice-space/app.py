@@ -1,7 +1,7 @@
 """Night IELTS — máy tạo giọng đọc (Kokoro) cho Khu vườn & Nghe – Gõ.
 
 Học sinh thêm từ / mở bài -> trang gửi các câu lên đây -> máy tạo MP3 giọng của em đó ngay (1–3 giây),
-3 giọng còn lại tạo sau trong lúc rảnh. File được gom đẩy lên kho dataset nightruan31/night-word-audio
+giọng Mỹ/Anh còn lại (cùng giới) tạo sau trong lúc rảnh. File được gom đẩy lên kho dataset nightruan31/night-word-audio
 (vài chục giây một lần) để học sinh khác / máy khác tải thẳng, không phải tạo lại.
 
 Tên file: <giọng>/<2 ký tự đầu mã>/<mã>.mp3, mã = sha1(câu đã gom khoảng trắng)[:20] — trang web tính y hệt.
@@ -19,6 +19,7 @@ TOKEN = os.environ.get('HF_TOKEN', '')
 PROJECT = os.environ.get('FB_PROJECT', 'night-ielts-land')
 VOICES = {'us-f': ('af_heart', 'en-us'), 'us-m': ('am_michael', 'en-us'), 'gb-f': ('bf_emma', 'en-gb'), 'gb-m': ('bm_george', 'en-gb')}
 SR = 24000
+PAIR = {'us-f': 'gb-f', 'gb-f': 'us-f', 'us-m': 'gb-m', 'gb-m': 'us-m'}
 MAX_LEN, MAX_N, DAY_CAP = 300, 30, 800
 THREADS = int(os.environ.get('THREADS', '2'))
 WS = re.compile(r'[\s   -     　﻿]+')
@@ -272,9 +273,7 @@ async def tts(req: Request):
         ev = enqueue(v, k, n, prio)
         if ev:
             waits.append(ev)
-        for ov in VOICES:                      # 3 giọng còn lại: tạo lúc rảnh
-            if ov != v:
-                enqueue(ov, k, n, 5)
+        enqueue(PAIR[v], k, n, 5)              # giọng cùng giới của giọng kia (Mỹ <-> Anh): tạo lúc rảnh
     t_end = time.time() + 40
     for ev in waits:
         left = t_end - time.time()
