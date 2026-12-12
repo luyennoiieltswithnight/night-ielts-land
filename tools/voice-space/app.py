@@ -20,6 +20,7 @@ PROJECT = os.environ.get('FB_PROJECT', 'night-ielts-land')
 VOICES = {'us-f': ('af_heart', 'en-us'), 'us-m': ('am_michael', 'en-us'), 'gb-f': ('bf_emma', 'en-gb'), 'gb-m': ('bm_george', 'en-gb')}
 SR = 24000
 MAX_LEN, MAX_N, DAY_CAP = 300, 30, 800
+THREADS = int(os.environ.get('THREADS', '2'))
 WS = re.compile(r'[\s   -     　﻿]+')
 
 
@@ -58,8 +59,16 @@ def model():
     global _K
     with _KL:
         if _K is None:
+            import onnxruntime as rt
             from kokoro_onnx import Kokoro
-            _K = Kokoro(os.environ.get('KOKORO_MODEL', 'kokoro-v1.0.onnx'), os.environ.get('KOKORO_VOICES', 'voices-v1.0.bin'))
+            # máy miễn phí chỉ có 2 lõi nhưng thấy cả lõi của máy chủ -> phải đặt số luồng, không thì chạy rất chậm
+            so = rt.SessionOptions()
+            so.intra_op_num_threads = THREADS
+            so.inter_op_num_threads = 1
+            so.execution_mode = rt.ExecutionMode.ORT_SEQUENTIAL
+            so.graph_optimization_level = rt.GraphOptimizationLevel.ORT_ENABLE_ALL
+            sess = rt.InferenceSession(os.environ.get('KOKORO_MODEL', 'kokoro-v1.0.onnx'), sess_options=so, providers=['CPUExecutionProvider'])
+            _K = Kokoro.from_session(sess, os.environ.get('KOKORO_VOICES', 'voices-v1.0.bin'))
         return _K
 
 
@@ -80,7 +89,7 @@ JOBS = {}             # (v,k) -> threading.Event
 LOCK = threading.Lock()
 Q = queue.PriorityQueue()
 SEQ = itertools.count()
-STATS = {'gen': 0, 'push': 0, 'err': 0, 'started': time.time(), 'ready': False}
+STATS = {'gen': 0, 'push': 0, 'err': 0, 'ms': 0, 'started': time.time(), 'ready': False}
 
 
 def api():
@@ -109,7 +118,9 @@ def worker():
             done = (v, k) in LOCAL or p in HAVE
         if not done:
             try:
+                t0 = time.time()
                 b = synth(text, v)
+                STATS['ms'] = int((time.time() - t0) * 1000)
                 with LOCK:
                     LOCAL[(v, k)] = b
                     PENDING[p] = b
@@ -218,7 +229,8 @@ def boot():
 @app.get('/')
 def home():
     return {'ok': True, 'ready': STATS['ready'] and _K is not None, 'have': len(HAVE), 'queue': Q.qsize(), 'pending': len(PENDING),
-            'gen': STATS['gen'], 'push': STATS['push'], 'err': STATS['err'], 'up': int(time.time() - STATS['started'])}
+            'gen': STATS['gen'], 'push': STATS['push'], 'err': STATS['err'], 'ms': STATS['ms'], 'cpu': os.cpu_count(), 'threads': THREADS,
+            'up': int(time.time() - STATS['started'])}
 
 
 @app.get('/f/{v}/{a}/{k}.mp3')

@@ -94,8 +94,19 @@
           var pr = a.play(); if (pr && pr.catch) pr.catch(function (e) { if (!/NotAllowed/i.test(e && e.name || '')) viaCloud(); else fallback(); });
         };
         if (BK_MEM[vid + '|' + text]) return playUrl(BK_MEM[vid + '|' + text]);
-        var gone = false, tb = setTimeout(function () { if (!gone) { gone = true; viaCloud(); } }, 7000);
-        bkGet(text, vid).then(function (url) { clearTimeout(tb); if (gone) return; gone = true; if (url) playUrl(url); else viaCloud(); }, function () { clearTimeout(tb); if (!gone) { gone = true; viaCloud(); } });
+        /* chưa có file trong máy: hỏi máy tạo giọng và giọng Google CÙNG LÚC (không chờ nối tiếp) —
+           file chuẩn về kịp thì phát file chuẩn; không thì sau ~1,2 giây phát giọng Google như trước, file chuẩn để lần sau */
+        var done = false, t0 = Date.now(), gB = null, gFail = false, bDone = false, tW = 0;
+        var finish = function (fn) { if (done || cur !== me) { done = true; return; } done = true; clearTimeout(tW); clearTimeout(tAll); fn(); };
+        var tAll = setTimeout(function () { finish(fallback); }, 15000);
+        var tryG = function () {
+          if (done) return;
+          if (gB) { clearTimeout(tW); var w = 1200 - (Date.now() - t0); if (w <= 0) finish(function () { play(gB); }); else tW = setTimeout(function () { finish(function () { play(gB); }); }, w); }
+          else if (gFail) { if (bDone) finish(fallback); else { clearTimeout(tW); tW = setTimeout(function () { finish(fallback); }, Math.max(0, 3000 - (Date.now() - t0))); } }
+        };
+        bkGet(text, vid).then(function (url) { bDone = true; if (url) finish(function () { playUrl(url); }); else tryG(); }, function () { bDone = true; tryG(); });
+        var gp = AUD[key] ? Promise.resolve(AUD[key]) : limited() ? Promise.reject(new Error('limit')) : getAudio(text, vid);
+        gp.then(function (b) { if (b) gB = b; else gFail = true; tryG(); }, function (e) { noteErr(e); gFail = true; tryG(); });
         return;
       }
       viaCloud();

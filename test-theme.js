@@ -418,7 +418,7 @@
   } catch (e) {}
 })();
 
-(function(){try{if(window.__nightVoicePref)return;var s=document.createElement('script');s.src='/tts-pref.js?v=11';document.head.appendChild(s);}catch(e){}})();
+(function(){try{if(window.__nightVoicePref)return;var s=document.createElement('script');s.src='/tts-pref.js?v=12';document.head.appendChild(s);}catch(e){}})();
 
 /* Bắt buộc đăng nhập mới được làm đề Reading / Listening */
 (function () {
