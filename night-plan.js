@@ -302,7 +302,7 @@
     var y = '<b style="color:#15803D">✓</b>', n = '<span style="color:#C4C4CE">—</span>';
     var rows = [
       ['AI chấm Speaking', '2 lượt / ngày', '2 lượt / ngày', y + ' không giới hạn', y + ' không giới hạn'],
-      ['AI chấm Writing + gợi ý khi viết', 'thử 2 bài', 'thử 2 bài', y + ' không giới hạn', y + ' không giới hạn'],
+      ['AI chấm Writing + gợi ý khi viết', 'thử 1 bài', 'thử 1 bài', y + ' không giới hạn', y + ' không giới hạn'],
       ['Luyện phát âm từng âm', '5 lượt / ngày', '5 lượt / ngày', y, y],
       ['Vườn từ vựng', n, n, y, y],
       ['Khoá học (Giao tiếp, Speaking 6.0, Writing, 25 Chuyên đề, Tiếng Trung)', 'buổi học thử', '<b>1 khoá</b> bạn chọn, 30 ngày', n, y + ' <b>cả 5 khoá</b>'],
@@ -721,8 +721,10 @@
         return Promise.all(jobs).then(function () { req.fields = fields; req.file = file; return req; });
       });
       var charge = !!window.__aiChargeNext; window.__aiChargeNext = false;
-      // Writing miễn phí: chỉ phần CHẤM BÀI (chấm thử 2 bài), các tính năng AI khác của Writing vẫn dành cho Pro
-      if (skill !== 'speaking' && !charge && !window.__aiScoring) { var e1 = new Error('Tính năng AI này dành cho tài khoản ⭐ Pro / 🌟 Astra.'); e1.code = 'PRO_ONLY'; throw e1; }
+      // Writing miễn phí: chấm thử 1 bài. 13/12: trong 30 phút sau lần chấm thử đó, các bước AI khác của Writing cũng dùng được
+      // (máy chủ mở "vé" sau lần chấm); hết lần thử đó thì các tính năng AI của Writing dành cho Pro / Astra.
+      var wrTrial = false; try { wrTrial = Number(localStorage.getItem('nvWrTrialUntil') || 0) > Date.now(); } catch (e) {}
+      if (skill !== 'speaking' && !charge && !window.__aiScoring && !wrTrial) { var e1 = new Error('Tính năng AI này dành cho tài khoản ⭐ Pro / 🌟 Astra.'); e1.code = 'PRO_ONLY'; throw e1; }
       if (!charge && !window.__aiScoring) { var e2 = new Error('Tài khoản miễn phí chỉ dùng AI để chấm điểm Speaking (2 lượt/ngày). Tính năng này dành cho ⭐ Pro.'); e2.code = 'PRO_ONLY'; throw e2; }
       return user.getIdToken().then(function (tok) {
         var req = { idToken: tok, skill: skill, charge: charge, kind: /audio\/transcriptions/.test(url) ? 'stt' : 'chat' };
@@ -757,6 +759,8 @@
       });
     }).then(function (j) {
       if ((j.error === 'QUOTA' || j.error === 'PRO_ONLY') && me && effRole(me) === 'pro') reportIssue('ai_denied_but_paid', { reason: j.error + ' · ' + (skill || ''), role: me.role, tier: me.tier || '', proUntil: me.proUntil || 0 });
+      if (j.error === 'PRO_ONLY' || (j.error === 'QUOTA' && skill === 'writing')) { try { localStorage.removeItem('nvWrTrialUntil'); } catch (e) {} }
+      else if (!j.error && skill === 'writing' && j.quota && j.quota.skill === 'writing') { try { if (!localStorage.getItem('nvWrTrialDone')) { localStorage.setItem('nvWrTrialUntil', String(Date.now() + 29 * 60e3)); localStorage.setItem('nvWrTrialDone', '1'); } } catch (e) {} }
       if (j.error === 'QUOTA') { var e = new Error(quotaMsg(j.quota)); e.code = 'QUOTA'; showQuota(j.quota); throw e; }
       if (j.error === 'PRO_ONLY') { var e3 = new Error('Tính năng AI này dành cho tài khoản ⭐ Pro / 🌟 Astra.'); e3.code = 'PRO_ONLY'; throw e3; }
       if (j.error) throw new Error(j.error);

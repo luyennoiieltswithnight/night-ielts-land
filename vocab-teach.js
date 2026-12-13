@@ -1,16 +1,16 @@
 (function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=12';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Một key AI cho cả web: nạp night-plan.js (chế độ gọn) để mọi lời gọi AI đi qua máy chủ của Night IELTS */
-(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212v1'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
+(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261213a'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
 /*
  * NIGHT IELTS — vocab-teach.js (dùng chung cho cả web)
  * Bôi đen 1 từ / cụm từ ngắn → nút "🎀 Giảng vocab" → thẻ to, dễ thương cho cả lớp nhìn:
  *   - Từ to + đọc mẫu (tự nhận tiếng Anh / tiếng Trung), phiên âm, từ loại
- *   - Ô nghĩa giáo viên tự gõ, hoặc ✨ AI dịch (có key Groq → dịch theo đúng câu trong bài; không có → Google Dịch)
+ *   - Ô nghĩa giáo viên tự gõ, hoặc ✨ AI dịch (chỉ tài khoản admin dùng AI, dịch theo đúng câu trong bài; người khác → Google Dịch)
  *   - Ảnh: 🎨 Irasutoya (dịch sang tiếng Nhật rồi tìm) · 📷 ảnh thật (Openverse / Wikimedia)
  *     · dán ảnh Ctrl+V / kéo thả / dán link · nút 🔎 Google mở Google Ảnh
  *   - Nghĩa + ảnh lưu theo từ trên máy (localStorage), lần sau mở lại có sẵn
  * Nạp ở cuối trang:
- *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261212fs" defer></script>
+ *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261213a" defer></script>
  * Trang dùng night-engine.js: nút nằm sẵn trong thanh bôi đen của engine (engine gọi NightVocabTeach.open).
  */
 (function () {
@@ -139,9 +139,16 @@
   var AI_PROMPT = 'You help a Vietnamese teacher explain one word or short phrase (English or Chinese) to students.\n' +
     'Given the WORD and (optionally) the SENTENCE where it appears, reply with ONLY a JSON object:\n' +
     '{"meaning":"short natural Vietnamese meaning that fits the sentence (max 10 words)","pos":"n. | v. | adj. | adv. | phr. | idiom","ipa":"British IPA with slashes for English, or pinyin with tone marks for Chinese","example":"the SENTENCE if given (trimmed to one short sentence), otherwise a short natural example","example_vi":"Vietnamese translation of example","ja":"1-2 word Japanese keyword to search a cute illustration of this idea on irasutoya.com","img":"2-4 word concrete English photo search query that shows this idea"}';
+  /* 13/12: nút dịch AI chỉ dùng AI cho tài khoản admin (thầy Night) — mọi người khác dùng Google Dịch, đỡ tốn lượt AI */
+  function isAdmin() {
+    try { var P = window.NightPlan; if (P && P.effRole && P.me && P.me()) return P.effRole(P.me()) === 'admin'; } catch (e) {}
+    try { var m = JSON.parse(localStorage.getItem('nightPlanMe') || 'null'); return !!(m && m.role === 'admin'); } catch (e) {}
+    return false;
+  }
   function ai(word, sentence) {
     var cfg = groqKey();
-    var viaGroq = !cfg.apiKey ? Promise.reject(0) : (function () {
+    if (isAdmin() && !cfg.apiKey) cfg = { apiKey: 'night-ai' };   // admin: đi qua máy chủ AI của Night IELTS
+    var viaGroq = !cfg.apiKey || !isAdmin() ? Promise.reject(0) : (function () {
       var model = cfg.model || 'openai/gpt-oss-120b';
       var body = { model: model, temperature: 0.2, max_completion_tokens: 600, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: AI_PROMPT }, { role: 'user', content: 'WORD: ' + word + (sentence ? '\nSENTENCE: ' + sentence : '') }] };
       if (/gpt-oss/i.test(model)) body.reasoning_effort = 'low';
@@ -290,7 +297,7 @@
           '<div class="nvt-chips" data-r="chips"></div>' +
           '<div class="nvt-mbox"><div class="nvt-mtop"><span class="nvt-lbl">💡 Nghĩa</span><span style="display:flex;gap:6px">' +
             '<button type="button" class="nvt-b" data-a="hide" title="Che nghĩa để học sinh đoán">🙈 Che</button>' +
-            '<button type="button" class="nvt-ai" data-a="ai">✨ AI dịch</button></span></div>' +
+            '<button type="button" class="nvt-ai" data-a="ai">' + (isAdmin() ? '✨ AI dịch' : 'Dịch nghĩa') + '</button></span></div>' +
             '<div class="nvt-mean" data-r="mean" contenteditable="true" spellcheck="false" data-ph="Giáo viên gõ nghĩa ở đây…"></div>' +
             '<button type="button" class="nvt-guess" data-a="hide" style="display:none" data-r="guess">🤔 Đoán xem nghĩa là gì?</button>' +
             '<p class="nvt-msg" data-r="msg"></p></div>' +
@@ -360,10 +367,10 @@
           kw = { ja: r.ja || '', img: r.img || '' };
           ['meaning', 'pos', 'ipa', 'example', 'example_vi'].forEach(function (k) { if (r[k]) d[k] = r[k]; });
           persist(); renderText();
-          msg(r.via === 'AI' ? '✨ AI dịch theo đúng câu trong bài' : '✨ Đã dịch bằng Google Dịch (thêm key Groq ở trang Speaking/Writing để AI dịch theo ngữ cảnh)');
+          msg(r.via === 'AI' ? '✨ AI dịch theo đúng câu trong bài' : 'Đã dịch bằng Google Dịch');
           if (!d.img && (r.ja || r.img)) loadPics(tab, tab === 'ira' ? r.ja : r.img);
         }).catch(function (err) { msg('⚠️ ' + (err && err.message || 'Lỗi, thử lại nhé')); })
-          .then(function () { b.disabled = false; b.textContent = '✨ AI dịch'; });
+          .then(function () { b.disabled = false; b.textContent = isAdmin() ? '✨ AI dịch' : 'Dịch nghĩa'; });
       }
     });
     $('mean').addEventListener('input', function (e) { d.meaning = e.currentTarget.textContent; persist(); });

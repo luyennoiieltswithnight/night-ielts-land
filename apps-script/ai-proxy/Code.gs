@@ -5,7 +5,7 @@
  *   - Thuộc tính tập lệnh OPENAI_API_KEY = sk-… (key OpenAI đã nạp tiền trước) → dùng OpenAI.
  *     Tuỳ chọn: OPENAI_CHAT_MODEL (mặc định gpt-4.1-mini), OPENAI_STT_MODEL (mặc định whisper-1 — có mốc thời gian từng từ).
  *   - Nếu OpenAI lỗi quá tải (429 / 5xx) mà vẫn còn GROQ_API_KEY → tự thử lại bằng Groq (học viên không thấy lỗi).
- *   - Admin / Pro / Astra / Học sinh: không giới hạn. User miễn phí: chấm Speaking FREE_PER_DAY lượt/ngày + chấm thử FREE_WRITING bài Writing (trọn đời).
+ *   - Admin / Pro / Astra / Học sinh: không giới hạn. User miễn phí: chấm Speaking FREE_PER_DAY lượt/ngày + chấm thử FREE_WRITING bài Writing (trọn đời) — trong 30 phút sau lần chấm đó dùng được cả các bước AI khác của Writing (vé).
  *
  * (Ghi chú cũ, vẫn đúng với phần dự phòng Groq:)
  * NIGHT IELTS — Máy chủ AI miễn phí cho tài khoản User (Groq, key của thầy)
@@ -212,7 +212,7 @@ function oaChat_(p) {
 }
 
 const FREE_PER_DAY = 2, TICKET_CALLS = 20, TICKET_MIN = 30;
-const FREE_WRITING = 2;   // tài khoản miễn phí: AI chấm thử 2 bài Writing (tính trọn đời, không reset)
+const FREE_WRITING = 1;   // 13/12: tài khoản miễn phí: AI chấm thử 1 bài Writing (tính trọn đời, không reset)
 function writingQuota_(uid) {
   const n = Number(PropertiesService.getScriptProperties().getProperty('w_' + uid) || 0);
   return { skill: 'writing', kind: 'total', used: Math.min(n, FREE_WRITING), limit: FREE_WRITING };

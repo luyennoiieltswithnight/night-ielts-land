@@ -36,7 +36,7 @@
     };
     var load = function () {
       if (window.NightPlan) return Promise.resolve(window.NightPlan);
-      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212v1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
+      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261213a'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
     };
     load().then(function (P) { return P.init().then(function () { return P; }); }).then(function (P) {
       var r = P.role();
@@ -308,7 +308,7 @@
   if (window.__nightVocabHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightVocabHook = true;
   var add = function () {
     if (window.NightVocabTeach || document.querySelector('script[src*="vocab-teach.js"]')) return;
-    var src; try { src = new URL('vocab-teach.js?v=20261212fs', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261212fs'; }
+    var src; try { src = new URL('vocab-teach.js?v=20261213a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261213a'; }
     var s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
@@ -810,7 +810,7 @@
   function plan() {
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     if (planP) return planP;
-    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261212v1'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
+    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261213a'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
     return planP;
   }
   function canHost(P) { var r = P.role(), me = P.me(); return r === 'admin' || r === 'student' || (r === 'pro' && P.tierOf(me) === 'astra'); }
