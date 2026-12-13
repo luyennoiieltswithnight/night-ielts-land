@@ -308,7 +308,7 @@
   if (window.__nightVocabHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightVocabHook = true;
   var add = function () {
     if (window.NightVocabTeach || document.querySelector('script[src*="vocab-teach.js"]')) return;
-    var src; try { src = new URL('vocab-teach.js?v=20261213a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261213a'; }
+    var src; try { src = new URL('vocab-teach.js?v=20261213b', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261213b'; }
     var s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();

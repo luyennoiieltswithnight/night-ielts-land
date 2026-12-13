@@ -5,12 +5,12 @@
  * NIGHT IELTS — vocab-teach.js (dùng chung cho cả web)
  * Bôi đen 1 từ / cụm từ ngắn → nút "🎀 Giảng vocab" → thẻ to, dễ thương cho cả lớp nhìn:
  *   - Từ to + đọc mẫu (tự nhận tiếng Anh / tiếng Trung), phiên âm, từ loại
- *   - Ô nghĩa giáo viên tự gõ, hoặc ✨ AI dịch (chỉ tài khoản admin dùng AI, dịch theo đúng câu trong bài; người khác → Google Dịch)
+ *   - Ô nghĩa giáo viên tự gõ, hoặc nút Dịch nghĩa (Google Dịch cho tất cả tài khoản, không dùng AI)
  *   - Ảnh: 🎨 Irasutoya (dịch sang tiếng Nhật rồi tìm) · 📷 ảnh thật (Openverse / Wikimedia)
  *     · dán ảnh Ctrl+V / kéo thả / dán link · nút 🔎 Google mở Google Ảnh
  *   - Nghĩa + ảnh lưu theo từ trên máy (localStorage), lần sau mở lại có sẵn
  * Nạp ở cuối trang:
- *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261213a" defer></script>
+ *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261213b" defer></script>
  * Trang dùng night-engine.js: nút nằm sẵn trong thanh bôi đen của engine (engine gọi NightVocabTeach.open).
  */
 (function () {
@@ -141,6 +141,7 @@
     '{"meaning":"short natural Vietnamese meaning that fits the sentence (max 10 words)","pos":"n. | v. | adj. | adv. | phr. | idiom","ipa":"British IPA with slashes for English, or pinyin with tone marks for Chinese","example":"the SENTENCE if given (trimmed to one short sentence), otherwise a short natural example","example_vi":"Vietnamese translation of example","ja":"1-2 word Japanese keyword to search a cute illustration of this idea on irasutoya.com","img":"2-4 word concrete English photo search query that shows this idea"}';
   /* 13/12: nút dịch AI chỉ dùng AI cho tài khoản admin (thầy Night) — mọi người khác dùng Google Dịch, đỡ tốn lượt AI */
   function isAdmin() {
+    return false;   // 13/12 (tối): thầy chọn dùng Google Dịch cho tất cả, kể cả admin — không gọi AI nữa
     try { var P = window.NightPlan; if (P && P.effRole && P.me && P.me()) return P.effRole(P.me()) === 'admin'; } catch (e) {}
     try { var m = JSON.parse(localStorage.getItem('nightPlanMe') || 'null'); return !!(m && m.role === 'admin'); } catch (e) {}
     return false;
