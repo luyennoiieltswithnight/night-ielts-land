@@ -251,6 +251,7 @@
     '.npl-btn:disabled{opacity:.55;cursor:default}' +
     '.npl-note{font-size:13px;color:#6B6B78;line-height:1.55;margin:10px 0 0}.npl-ok{background:#ECFDF5;color:#065F46;border-radius:14px;padding:10px 12px;font-size:14px;margin:8px 0}' +
     '.npl-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.npl-tab{border:0;background:#F1F1F6;color:#24242A;font:700 13px inherit;font-family:inherit;padding:8px 14px;border-radius:999px;cursor:pointer}.npl-tab[aria-selected=true]{background:#24242A;color:#fff}' +
+    '.npl-grant{background:#F7F5FF;border:1px solid #E4DEFF;border-radius:18px;padding:12px;margin:0 0 14px}.npl-gh{display:flex;flex-direction:column;margin:0 0 8px}.npl-gh b{font-size:15px}.npl-gh span{font-size:12px;color:#6B6B78}.npl-gl{font-size:12px;font-weight:800;color:#6B6B78;margin:12px 0 6px}.npl-gl small{font-weight:600}.npl-gok{margin:12px 0 10px;font-size:14px}.npl-gpick{cursor:pointer;margin:6px 0 0}.npl-gpick:hover{background:#EEEAFE}' +
     '.npl-seg{display:flex;gap:6px;padding:5px;background:#F1F1F5;border-radius:16px;margin-bottom:10px}.npl-seg button{flex:1;padding:10px 8px;border:0;border-radius:12px;background:transparent;font:inherit;font-weight:800;font-size:14px;color:#6B6B78;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}.npl-seg button span{background:#fff;border-radius:99px;padding:1px 8px;font-size:12px}.npl-seg button em{font-style:normal;font-size:11px;background:#FEF3C7;color:#92400E;border-radius:99px;padding:2px 7px}.npl-seg button.on{background:#24242A;color:#fff}.npl-seg button.on span{background:rgba(255,255,255,.2)}' +
     '.npl-row{display:flex;align-items:center;gap:10px;padding:10px;border:1.5px solid #EEEEF4;border-radius:16px;margin-bottom:8px;flex-wrap:wrap}' +
     '.npl-row img{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none;background:#eee}.npl-who{flex:1;min-width:150px;font-size:13px;line-height:1.35}.npl-who b{font-size:14px}.npl-who small{color:#6B6B78;display:block;word-break:break-all}' +
@@ -532,15 +533,53 @@
             return '<p class="npl-note">Không có tài khoản nào khớp “<b>' + esc(q) + '</b>” trong nhóm ' + (seg === 'stu' ? 'Học sinh' : 'User') + (other ? ' (có ' + other + ' ở nhóm ' + (seg === 'stu' ? 'User' : 'Học sinh') + ')' : '') + '.</p><button class="npl-btn ghost" data-clearq>Xoá ô tìm kiếm</button>';
           })() : '<p class="npl-note">' + (seg === 'stu' ? 'Chưa có học sinh nào.' : 'Chưa có User nào.') + '</p>'));
     }
+    /* 14/12: KÍCH HOẠT TAY — khách chuyển khoản sai nội dung nên web không tự mở gói: tìm Gmail, chọn gói, thời hạn, bấm kích hoạt */
+    var G = { uid: '', q: '', plan: 'astra', m: 1, date: '' };
+    function endOfDay(v) { var p = String(v || '').split('-'); if (p.length !== 3) return 0; return new Date(+p[0], +p[1] - 1, +p[2], 23, 59, 59).getTime(); }
+    function grantUntil(u) { if (G.m === 'date') return endOfDay(G.date); return Math.max(Date.now(), Number(u.proUntil) || 0) + G.m * MONTH; }
+    function gResults() {
+      var qq = G.q.trim().toLowerCase(); if (qq.length < 2) return '<p class="npl-note" style="margin:6px 0 0">Gõ ít nhất 2 ký tự của Gmail hoặc tên.</p>';
+      var L = users.filter(function (u) { return ((u.email || '') + ' ' + (u.name || '')).toLowerCase().indexOf(qq) >= 0; }).slice(0, 6);
+      return L.length ? L.map(function (u) { return '<div class="npl-row npl-gpick" data-gu="' + esc(u.uid) + '" role="button" tabindex="0">' + who(u) + tag(u) + '</div>'; }).join('') : '<p class="npl-note" style="margin:6px 0 0">Không thấy tài khoản nào khớp. Học sinh cần đăng nhập web ít nhất 1 lần thì mới có tài khoản.</p>';
+    }
+    function grantHtml() {
+      var u = G.uid ? uOf(G.uid) : null, h = '<div class="npl-grant"><div class="npl-gh"><b>Kích hoạt tay</b><span>Khi khách chuyển khoản sai nội dung, web không tự mở gói</span></div>';
+      if (!u) return h + '<input class="npl-inp" id="npl-gq" type="search" placeholder="Tìm Gmail hoặc tên học sinh…" autocomplete="off" value="' + esc(G.q) + '"><div id="npl-gres">' + (G.q ? gResults() : '') + '</div></div>';
+      var raw = u.role || 'user', until = grantUntil(u), today = new Date(); today = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+      h += '<div class="npl-row" style="margin:0">' + who(u) + tag(u) + (raw === 'pro' && u.proUntil ? '<span style="font-size:12px;color:#6B6B78">đến ' + dmy(u.proUntil) + '</span>' : '') + '<button class="npl-btn sm ghost" data-gclear type="button">Đổi người</button></div>';
+      h += '<div class="npl-gl">Gói</div><div class="npl-seg" style="margin:0">' + ['pro', 'astra'].map(function (k) { return '<button type="button" data-gplan="' + k + '"' + (G.plan === k ? ' class="on"' : '') + '>' + PLAN_DEF[k].name + '</button>'; }).join('') + '</div>';
+      h += '<div class="npl-gl">Thời hạn' + (Number(u.proUntil) > Date.now() && G.m !== 'date' ? ' <small>(cộng thêm vào hạn hiện tại)</small>' : '') + '</div><div class="npl-seg" style="margin:0">' + [1, 3, 6].map(function (m) { return '<button type="button" data-gm="' + m + '"' + (G.m === m ? ' class="on"' : '') + '>' + m + ' tháng</button>'; }).join('') + '<button type="button" data-gm="date"' + (G.m === 'date' ? ' class="on"' : '') + '>Đến ngày…</button></div>';
+      if (G.m === 'date') h += '<input class="npl-inp" id="npl-gdate" type="date" min="' + today + '" value="' + esc(G.date) + '" style="margin-top:8px">';
+      var ok = until > Date.now();
+      h += '<div class="npl-gok">' + (ok ? 'Sau khi kích hoạt: <b>' + PLAN_DEF[G.plan].name + '</b> dùng đến hết ngày <b>' + dmy(until) + '</b>' : 'Chọn ngày hết hạn') + '</div>' +
+        '<button class="npl-btn gold" data-gdo type="button" style="width:100%"' + (ok && raw !== 'admin' ? '' : ' disabled') + '>' + (raw === 'admin' ? 'Không đổi được tài khoản giáo viên' : 'Kích hoạt') + '</button></div>';
+      return h;
+    }
+    function grantDo(btn) {
+      var u = uOf(G.uid); if (!u) return;
+      var raw = u.role || 'user', until = grantUntil(u); if (!(until > Date.now()) || raw === 'admin') return;
+      if (raw === 'student' && !confirm(esc(u.email || u.name || '') + ' đang là Học sinh. Chuyển sang ' + PLAN_DEF[G.plan].name + '?')) return;
+      var data = { tier: G.plan, proUntil: until, lastGrant: { at: Date.now(), plan: G.plan, months: G.m === 'date' ? 0 : G.m, until: until, manual: true } };
+      if (raw !== 'teacher') data.role = 'pro';   // giáo viên: giữ vai trò giáo viên, chỉ thêm hạn gói học sinh
+      btn.disabled = true; btn.textContent = 'Đang kích hoạt…';
+      o.fs.setDoc(o.fs.doc(o.db, 'users', u.uid), data, { merge: true }).then(function () {
+        Object.assign(u, data); changed();
+        var hasReq = reqs.some(function (r) { return r.uid === u.uid; });
+        return hasReq ? o.fs.setDoc(o.fs.doc(o.db, 'proRequests', u.uid), { status: 'approved', decidedAt: Date.now(), decidedAs: 'manual' }, { merge: true }).then(function () { reqs = reqs.filter(function (r) { return r.uid !== u.uid; }); }) : null;
+      }).then(function () {
+        pill('Đã kích hoạt ' + PLAN_DEF[G.plan].name + ' cho ' + esc(u.email || u.name || 'tài khoản') + ' đến hết ngày ' + dmy(until), 5000);
+        G = { uid: '', q: '', plan: G.plan, m: 1, date: '' }; paint();
+      }).catch(function (er) { btn.disabled = false; btn.textContent = 'Kích hoạt'; alert('Lỗi: ' + (er.code || er.message)); });
+    }
     function paint() {
       if (tab === 'req') {
-        body.innerHTML = reqs.length ? reqs.map(function (r) {
+        body.innerHTML = grantHtml() + (reqs.length ? reqs.map(function (r) {
           var u = uOf(r.uid) || r;
           return '<div class="npl-row" data-uid="' + esc(r.uid) + '">' + who({ photo: r.photo || u.photo, name: r.name || u.name, email: r.email || u.email }) +
             '<div style="font-size:12px;line-height:1.4"><b>' + esc(r.code || '') + '</b><br><span style="color:#6B6B78">' + money(r.amount) + ' · ' + hm(r.createdAt) + ' ' + dmy(r.createdAt) + '</span></div>' +
             '<button class="npl-btn sm gold" data-d="approve">Duyệt ' + (r.plan ? PLAN_DEF[r.plan].name + ' ' + (r.months || 1) + ' tháng' : 'Astra 1 tháng') + '</button><button class="npl-btn sm" data-d="student">Cho làm Học sinh</button><button class="npl-btn sm ghost" data-d="reject">Từ chối</button></div>';
         }).join('') + '<p class="npl-note">Đối chiếu <b>nội dung chuyển khoản</b> trong app ngân hàng với mã NIGHTPRO ở mỗi dòng rồi mới duyệt.</p>'
-          : '<p class="npl-note">Chưa có yêu cầu nào đang chờ. 🎉</p>';
+          : '<p class="npl-note">Chưa có yêu cầu nào đang chờ. 🎉</p>');
       } else if (tab === 'all') {
         // 2 nhóm riêng: Học sinh | User (Pro xếp lên đầu). Đổi vai trò là tài khoản tự chuyển sang nhóm kia.
         var isStu = function (u) { var r = effRole(u); return r === 'student' || r === 'admin'; };
@@ -594,7 +633,18 @@
       var box = body.querySelector('#npl-pool-box'); if (!box || !payServer()) return;
       (p || payApi('poolList')).then(function (j) { box.innerHTML = poolHtml(j); }).catch(function (e) { box.textContent = 'Không tải được kho key: ' + e.message + ' (kiểm tra đã triển khai bản Code.gs mới của thanh-toan chưa).'; });
     }
+    body.addEventListener('input', function (e) {
+      if (e.target.id === 'npl-gq') { G.q = e.target.value; var rb = body.querySelector('#npl-gres'); if (rb) rb.innerHTML = gResults(); }
+    });
+    body.addEventListener('change', function (e) {
+      if (e.target.id === 'npl-gdate') { G.date = e.target.value; paint(); }
+    });
     body.addEventListener('click', function (e) {
+      var gp = e.target.closest('[data-gu]'); if (gp) { G.uid = gp.dataset.gu; var gu = uOf(G.uid) || {}; G.plan = gu.tier === 'pro' ? 'pro' : 'astra'; paint(); return; }
+      if (e.target.closest('[data-gclear]')) { G.uid = ''; paint(); var qi = body.querySelector('#npl-gq'); if (qi) qi.focus(); return; }
+      var gpl = e.target.closest('[data-gplan]'); if (gpl) { G.plan = gpl.dataset.gplan; paint(); return; }
+      var gmm = e.target.closest('[data-gm]'); if (gmm) { G.m = gmm.dataset.gm === 'date' ? 'date' : Number(gmm.dataset.gm); paint(); return; }
+      var gdo = e.target.closest('[data-gdo]'); if (gdo) { grantDo(gdo); return; }
       if (e.target.closest('#npl-pool-addbtn')) {
         var ta = body.querySelector('#npl-pool-add'), btnA = e.target.closest('#npl-pool-addbtn');
         if (!/gsk_/.test(ta.value)) { alert('Dán key Groq (bắt đầu bằng gsk_), mỗi key một dòng.'); return; }
