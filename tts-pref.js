@@ -271,21 +271,27 @@
     }
     function playPre(seg, me, u, fallback) {
       preWarm(seg.f);
-      var a = PRE_EL[seg.f]; if (!a) { a = PRE_EL[seg.f] = new Audio(); a.preload = 'auto'; a.src = PRE_BLOB[seg.f] || (PRE_REL + seg.f); }
-      else if (PRE_BLOB[seg.f] && a.src !== PRE_BLOB[seg.f] && a.paused) a.src = PRE_BLOB[seg.f];
+      var a = PRE_EL[seg.f]; if (!a) { a = PRE_EL[seg.f] = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); a.src = PRE_BLOB[seg.f] || (PRE_REL + seg.f); }
+      else if (PRE_BLOB[seg.f] && a.src !== PRE_BLOB[seg.f] && a.paused && !a.muted) a.src = PRE_BLOB[seg.f];
       me.a = a;
-      var rate = Math.max(0.75, Math.min(1.2, (u.rate || 0.95) / 0.95)), timer = 0;
+      /* 14/12 (iPad): gọi play() câm ngay lúc bấm để Safari cho phát tiếng khi file chưa tải xong */
+      if (a.readyState < 1 && a.paused && !a.__unl) { a.__unl = 1; try { a.muted = true; var p0 = a.play(); if (p0 && p0.then) p0.then(function () { if (a.muted) { try { a.pause(); } catch (e) {} a.muted = false; } }, function () { a.__unl = 0; a.muted = false; }); } catch (e) { a.muted = false; } }
+      var rate = Math.max(0.75, Math.min(1.2, (u.rate || 0.95) / 0.95)), timer = 0, wt = 0, fin = false;
+      var end = seg.s + seg.d + 0.3;   // dừng theo vị trí trong file (giữa 2 câu có 0,6 giây lặng) — không cắt âm cuối khi máy phát trễ
+      var finish = function () { if (fin) return; fin = true; clearTimeout(timer); clearTimeout(wt); if (cur !== me) return; try { a.pause(); } catch (e) {} cur = null; if (u.onend) try { u.onend({}); } catch (e) {} };
+      var watch = function () { if (fin || cur !== me) return; if (a.ended || a.currentTime >= end) return finish(); wt = setTimeout(watch, 30); };
       var go = function () {
         if (cur !== me) return;
+        a.muted = false;
         try { a.currentTime = seg.s; } catch (e) {}
         a.playbackRate = rate;
         var arm = function () { a.removeEventListener('playing', arm); if (cur !== me) return; if (u.onstart) try { u.onstart({}); } catch (e) {}
-          clearTimeout(timer); timer = setTimeout(function () { if (cur !== me) return; try { a.pause(); } catch (e) {} cur = null; if (u.onend) try { u.onend({}); } catch (e) {} }, seg.d / rate * 1000 + 120); };
+          watch(); clearTimeout(timer); timer = setTimeout(finish, seg.d / rate * 1000 + 3000); };
         a.addEventListener('playing', arm);
         var p = a.play(); if (p && p.catch) p.catch(function () { a.removeEventListener('playing', arm); fallback(); });
       };
-      me.stop = function () { clearTimeout(timer); try { a.pause(); } catch (e) {} };
-      if (a.readyState >= 1) go(); else { var once = function () { a.removeEventListener('loadedmetadata', once); go(); }; a.addEventListener('loadedmetadata', once); try { a.load(); } catch (e) {} }
+      me.stop = function () { fin = true; clearTimeout(timer); clearTimeout(wt); try { a.pause(); } catch (e) {} };
+      if (a.readyState >= 1) go(); else { var once = function () { a.removeEventListener('loadedmetadata', once); go(); }; a.addEventListener('loadedmetadata', once); }
     }
     speechSynthesis.cancel = function () { stopG(); return origCancel(); };
     /* Trang chưa có NightPlan (cần để gọi giọng AI) -> tải bản nhẹ (không hiện nút / thông báo) */
