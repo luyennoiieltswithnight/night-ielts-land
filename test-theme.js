@@ -308,7 +308,7 @@
   if (window.__nightVocabHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightVocabHook = true;
   var add = function () {
     if (window.NightVocabTeach || document.querySelector('script[src*="vocab-teach.js"]')) return;
-    var src; try { src = new URL('vocab-teach.js?v=20261213b', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214a').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261213b'; }
+    var src; try { src = new URL('vocab-teach.js?v=20261214a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214b').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261214a'; }
     var s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
@@ -626,7 +626,7 @@
 (function () {
   if (!/\/(reading|listening)\//.test(location.pathname) || window.__nvPen) return;
   window.__nvPen = true;
-  var src; try { src = new URL('night-board.js?v=20261209a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214a').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
+  var src; try { src = new URL('night-board.js?v=20261214a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214b').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
   var sc = document.createElement('script'); sc.src = src;
   sc.onload = function () { if (window.NightBoard) window.NightBoard.setup({}); };
   (document.head || document.documentElement).appendChild(sc);

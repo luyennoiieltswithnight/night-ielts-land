@@ -289,7 +289,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V) V.open(word, { sentence: V.sentenceOf(range, word) }); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js?v=20261213b", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261214a", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }
@@ -297,7 +297,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V && V.saveWord) V.saveWord(word, V.sentenceOf(range, word)); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js?v=20261213b", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261214a", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }
@@ -4994,7 +4994,7 @@
     useEffect(() => {
       const go = () => window.NightBoard && window.NightBoard.setup({ button: false, z: 55, keys: false, mountIn: "#nv-tb-row" });
       if (window.NightBoard) go();
-      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261209a", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
+      else { const sc = document.createElement("script"); sc.src = new URL("../night-board.js?v=20261214a", NV_SCRIPT_SRC).href; sc.onload = go; document.head.appendChild(sc); }
       const f = (e) => setT((o) => (o.draw === e.detail.on ? o : { ...o, draw: e.detail.on }));
       window.addEventListener("nightboard", f);
       return () => window.removeEventListener("nightboard", f);

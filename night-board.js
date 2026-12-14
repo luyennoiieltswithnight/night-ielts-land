@@ -1,7 +1,8 @@
 /* Night IELTS · Bảng vẽ bằng ngón tay (giống trang đề Reading / Listening), dùng cho các khoá học (02/12).
    Bật: màn hình đứng yên, vẽ bằng ngón tay / bút, nét phát sáng, 5 màu, chỉnh cỡ nét (nhớ màu + cỡ). Tắt: xoá hết nét.
    Dùng: NightBoard.setup({ button:false, z:46, barLeft:16, barBottom:84 }); NightBoard.open() / close() / toggle() / undo().
-   Mỗi lần bật/tắt phát sự kiện window 'nightboard' { detail: { on } }. */
+   Mỗi lần bật/tắt phát sự kiện window 'nightboard' { detail: { on } }.
+   14/12: NightBoard.lift(true/false) — có cửa sổ phủ cả màn hình (thẻ giảng từ vựng) thì đưa nút bút + bảng vẽ lên trên cửa sổ đó. */
 (function () {
   if (window.NightBoard) return;
   var C = { button: true, z: 2147482000, barLeft: 78, barBottom: 20, keys: true };
@@ -11,7 +12,7 @@
   var ICON_UNDO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
   var COLORS = ['#FF4FC1', '#FF3B3B', '#2E6BFF', '#8A3FFC', '#FF8A00'], COLOR = COLORS[0];   // 02/12: màu đậm, nổi trên nền trắng (hồng, đỏ, xanh dương, tím, cam)
   try { if (COLORS.indexOf(localStorage.getItem('nvBoardColor')) >= 0) COLOR = localStorage.getItem('nvBoardColor'); } catch (e) {}
-  function mkCss() { return '#nv-board{position:fixed;inset:0;z-index:' + C.z + ';touch-action:none;cursor:crosshair;background:rgba(15,15,30,.04)}' +
+  function mkCss() { return 'html.nv-board-lift #nv-board{z-index:2147483300!important}html.nv-board-lift #nv-pen-boot,html.nv-board-lift #nv-pen-bar{z-index:2147483301!important}' + '#nv-board{position:fixed;inset:0;z-index:' + C.z + ';touch-action:none;cursor:crosshair;background:rgba(15,15,30,.04)}' +
     '#nv-board canvas{position:absolute;inset:0;width:100%;height:100%}' +
     '#nv-pen-boot{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:' + (C.z + 1) + ';width:52px;height:52px;border-radius:999px;border:0;background:#fff;color:#6C70DC;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 28px -8px rgba(36,36,42,.45);touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '#nv-pen-boot.on{background:#24242A;color:#fff;box-shadow:0 0 0 3px rgba(108,112,220,.55),0 10px 28px -8px rgba(36,36,42,.6)}' +
@@ -135,10 +136,11 @@
     try { window.dispatchEvent(new CustomEvent('nightboard', { detail: { on: true } })); } catch (e) {}
     btn.classList.add('on'); btn.innerHTML = ICON_X; btn.setAttribute('aria-label', 'Tắt bảng vẽ, xoá nét');
     // 09/12 khoá học: thanh màu nằm NGAY TRONG hàng nút (cạnh nút bút) -> zoom kiểu gì cũng đi cùng nút, không lệch
-    var host = C.mountIn && document.querySelector(C.mountIn);
+    var host = !LIFT && C.mountIn && document.querySelector(C.mountIn);
+    if (LIFT) { bar.style.left = '78px'; bar.style.bottom = 'calc(20px + env(safe-area-inset-bottom))'; bar.style.top = ''; bar.style.transform = ''; }
     if (host) { if (bar.parentNode !== host) host.appendChild(bar); bar.classList.add('inline'); ['left', 'top', 'bottom', 'transform'].forEach(function (k) { bar.style[k] = ''; }); }
     bar.classList.add('on');
-    if (!host) anchorBar();
+    if (!host && !LIFT) anchorBar();
   }
   /* khoá học: thanh màu nằm ngay bên phải nút bút, thẳng hàng với nút (đo vị trí nút thật) */
   function anchorBar() {
@@ -207,12 +209,29 @@
       else if (e.key === 'Escape' && on) close();
     });
   }
+  /* 14/12: đưa bút lên trên cửa sổ phủ màn hình (thẻ giảng từ vựng); tắt cửa sổ thì trả bút về chỗ cũ + xoá nét vẽ trên thẻ */
+  var LIFT = false, btnHome = null, barHome = null;
+  function lift(v) {
+    ensure(); if (!booted || !btn) return; v = !!v; if (v === LIFT) return;
+    if (on) close();
+    LIFT = v; document.documentElement.classList.toggle('nv-board-lift', v);
+    if (v) {
+      btnHome = btn.parentNode; barHome = bar.parentNode;
+      document.body.appendChild(btn);
+      if (bar.parentNode !== document.body) { document.body.appendChild(bar); }
+      bar.classList.remove('inline');
+    } else {
+      if (btnHome && btnHome !== document.body) btnHome.appendChild(btn); else if (!C.button) btn.remove();
+      if (barHome && barHome !== document.body) { barHome.appendChild(bar); bar.classList.add('inline'); ['left', 'top', 'bottom', 'transform'].forEach(function (k) { bar.style[k] = ''; }); }
+      btnHome = barHome = null;
+    }
+  }
   var booted = false;
   function ensure() { if (booted || !document.body) return; booted = true; boot(); }
   window.NightBoard = {
     setup: function (o) { if (!booted) { for (var k in o || {}) C[k] = o[k]; } if (document.body) ensure(); else document.addEventListener('DOMContentLoaded', ensure); },
     open: function () { ensure(); open(); }, close: function () { if (booted) close(); },
     toggle: function () { ensure(); if (on) close(); else open(); }, undo: function () { undo(); },
-    isOn: function () { return on; }
+    isOn: function () { return on; }, lift: lift
   };
 })();

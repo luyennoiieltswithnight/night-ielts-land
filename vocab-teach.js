@@ -10,7 +10,7 @@
  *     · dán ảnh Ctrl+V / kéo thả / dán link · nút 🔎 Google mở Google Ảnh
  *   - Nghĩa + ảnh lưu theo từ trên máy (localStorage), lần sau mở lại có sẵn
  * Nạp ở cuối trang:
- *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261213b" defer></script>
+ *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261214a" defer></script>
  * Trang dùng night-engine.js: nút nằm sẵn trong thanh bôi đen của engine (engine gọi NightVocabTeach.open).
  */
 (function () {
@@ -416,6 +416,7 @@
     root.setAttribute('data-nv-nopin', '1'); // tự căn theo vùng nhìn, không để lớp zoom chung xử lý lần nữa
     document.body.appendChild(root);
     openRoot = root;
+    try { if (window.NightBoard && NightBoard.lift) NightBoard.lift(true); } catch (e) {}   // 14/12: bút vẽ vẫn bật được trên thẻ từ
     fit();
     renderText(); renderImg();
     if (!d.img) loadPics(tab);
@@ -426,6 +427,7 @@
     if (!openRoot) return;
     try { openRoot._cleanup(); } catch (e) {}
     openRoot.remove(); openRoot = null;
+    try { if (window.NightBoard && NightBoard.lift) NightBoard.lift(false); } catch (e) {}
   }
 
   /* ---------- Nút nổi khi bôi đen (chỉ ở trang KHÔNG dùng night-engine) ---------- */
