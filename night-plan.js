@@ -398,7 +398,8 @@
     setTimeout(function () { location.reload(); }, 2500);
     return ov;
   }
-  function openUpgrade(reason, wantPlan, _checked) {
+  function openUpgrade(reason, wantPlan, _checked, pv) {
+    if (pv) _checked = true;   // 14/12: giáo viên xem thử bảng gói như học viên — không tạo đơn, không ghi gì
     if (!_checked && !reason && !wantPlan) { freshMe().then(function () { openUpgrade(reason, wantPlan, true); }); return; }   // 14/12: tự bấm nút gói (gia hạn / lên Astra) -> mở bảng gói, không báo nhầm
     if (!_checked) { freshMe().then(function (m) { if (alreadyHas(m, wantPlan === 'pro' ? 'pro' : wantPlan)) falseAlarm(m, 'upgrade_prompt_but_paid', reason); else openUpgrade(reason, wantPlan, true); }); return; }
     css();
@@ -408,22 +409,24 @@
     ensure().then(function () { return fb(); }).then(function (o) {
       var user = o.auth.currentUser;
       var hd = '<div class="npl-hd"><h2>🌟 Nâng cấp Night IELTS</h2><button class="npl-x" aria-label="Đóng">×</button></div>' +
+        (pv ? '<div class="npl-ok" style="background:#FEF3C7;color:#92400E">Xem thử: đây là màn hình <b>' + esc(pv.label) + '</b> thấy khi bấm nâng cấp. Không tạo đơn, không ghi gì vào tài khoản. Mã QR và nội dung CK bên dưới chỉ là mẫu, đừng chuyển.</div>' : '') +
         (reason ? '<div class="npl-ok" style="background:#FFF7ED;color:#9A3412">' + reason + '</div>' : '');
       if (!user) { box.innerHTML = hd + '<p class="npl-note">Đăng nhập bằng Gmail ở trang chủ trước, rồi bấm nâng cấp lại nhé.</p>'; return; }
-      var r = role();
+      var pm = pv ? pv.u : me, r = pv ? effRole(pm) : role();
       if (r === 'admin' || r === 'student') {
         box.innerHTML = hd + '<div class="npl-ok">Bạn là ' + (r === 'admin' ? 'giáo viên' : '<b>học sinh</b> của Night IELTS') + ', không cần nâng cấp.</div>'; return;
       }
       var reqRef = o.fs.doc(o.db, 'proRequests', user.uid);
-      o.fs.getDoc(reqRef).catch(function () { return null; }).then(function (rs) {
+      (pv ? Promise.resolve(null) : o.fs.getDoc(reqRef).catch(function () { return null; })).then(function (rs) {
         var rq = rs && rs.exists() ? rs.data() : null;
-        if (r === 'pro' && !wantPlan) plan = tierOf(me) || 'astra';
+        if (r === 'pro' && !wantPlan) plan = tierOf(pm) || 'astra';
         if (SKILL_PLANS[wantPlan]) plan = wantPlan;
         if (monthsOf(plan).indexOf(months) < 0) months = 1;
-        var stopW = function () {}, startU = Number(me && me.proUntil) || 0;
+        var stopW = function () {}, startU = Number(pm && pm.proUntil) || 0;
         new MutationObserver(function () { if (!ov.isConnected) stopW(); }).observe(document.body, { childList: true });
         function paint() {
           var price0 = planPrice(plan, months), p0 = plan, m0 = months;
+          if (pv) { paintWith('NI' + plan.charAt(0).toUpperCase() + months + 'MAU'); return; }
           getOrder(o, user, { kind: 'plan', plan: plan, months: months }, price0).then(function (code) { if (p0 === plan && m0 === months) paintWith(code); })
             .catch(function () { paintWith(payCode(user.uid, plan, months)); });
         }
@@ -431,9 +434,9 @@
           var price = planPrice(plan, months), per = Math.round(price / months / 1000) * 1000, base = planPrice(plan, 1) * months;
           var save = base > price ? Math.round((1 - price / base) * 100) : 0;
           var status = '';
-          if (r === 'pro') status = '<div class="npl-ok">✅ Bạn đang dùng gói <b>' + planName(me) + '</b> đến hết ngày <b>' + dmy(me.proUntil) + '</b>. Chuyển khoản thêm để gia hạn' + (tierOf(me) === 'pro' ? ' hoặc lên <b>Astra</b>' : '') + '.</div>';
-          else if (skillPlan(me)) status = '<div class="npl-ok">✅ Bạn đang dùng gói <b>' + PLAN_DEF[skillPlan(me)].name + '</b> đến hết ngày <b>' + dmy(me.proUntil) + '</b>. Lên Pro hoặc Astra: số ngày còn lại được quy đổi sang gói mới, không mất tiền.</div>';
-          var cur = curTier(me), aft = planAfter(me, plan, months);
+          if (r === 'pro') status = '<div class="npl-ok">✅ Bạn đang dùng gói <b>' + planName(pm) + '</b> đến hết ngày <b>' + dmy(pm.proUntil) + '</b>. Chuyển khoản thêm để gia hạn' + (tierOf(pm) === 'pro' ? ' hoặc lên <b>Astra</b>' : '') + '.</div>';
+          else if (skillPlan(pm)) status = '<div class="npl-ok">✅ Bạn đang dùng gói <b>' + PLAN_DEF[skillPlan(pm)].name + '</b> đến hết ngày <b>' + dmy(pm.proUntil) + '</b>. Lên Pro hoặc Astra: số ngày còn lại được quy đổi sang gói mới, không mất tiền.</div>';
+          var cur = curTier(pm), aft = planAfter(pm, plan, months);
           if (cur && cur !== plan) status += '<div class="npl-ok" style="background:#F5F3FF;color:#4C1D95">' + (aft.kept ? 'Bạn đang dùng gói <b>' + PLAN_DEF[cur].name + '</b> (cao hơn), nên tiền của gói này được quy ra thêm ngày <b>' + PLAN_DEF[cur].name + '</b>' : 'Số ngày còn lại của gói <b>' + PLAN_DEF[cur].name + '</b> được quy đổi sang <b>' + PLAN_DEF[plan].name + '</b>') + ': sau khi chuyển khoản, gói <b>' + PLAN_DEF[aft.tier].name + '</b> dùng đến hết ngày <b>' + dmy(aft.until) + '</b>.</div>';
           if (rq && rq.status === 'pending') status += '<div class="npl-ok" style="background:#EFF6FF;color:#1E40AF">⏳ Đã gửi yêu cầu' + (rq.plan ? ' gói <b>' + PLAN_DEF[rq.plan].name + ' ' + rq.months + ' tháng</b>' : '') + ' lúc ' + hm(rq.createdAt) + ' ' + dmy(rq.createdAt) + '. Night IELTS kiểm tra chuyển khoản rồi duyệt, trang sẽ tự mở khi bạn tải lại.</div>';
           if (rq && rq.status === 'rejected' && r !== 'pro') status += '<div class="npl-ok" style="background:#FFF1F2;color:#9F1239">Yêu cầu trước chưa được duyệt (chưa thấy chuyển khoản). Nhắn Night IELTS nếu bạn đã chuyển.</div>';
@@ -464,6 +467,7 @@
             (dq ? '<p class="npl-note" style="margin:0 0 8px">📱 Quét mã QR bằng app ngân hàng: <b>số tiền và nội dung đã điền sẵn</b>, chỉ cần bấm chuyển.</p>' : '') +
             '<div class="npl-ok" style="background:#EFF6FF;color:#1E40AF" data-wait>⏳ Ghi đúng <b>nội dung ' + esc(code) + '</b>. Tiền vào là <b>gói tự kích hoạt sau vài giây</b>, không cần chờ duyệt.</div>' +
             '<button type="button" class="npl-btn ghost" id="npl-sent" style="font-size:12px"' + (rq && rq.status === 'pending' ? ' disabled' : '') + '>Đã chuyển hơn 10 phút mà chưa mở? Báo Night IELTS</button>';
+          if (pv) { wireCopy(box); box.querySelectorAll('[data-plan]').forEach(function (x) { x.onclick = function () { plan = x.dataset.plan; if (monthsOf(plan).indexOf(months) < 0) months = SKILL_PLANS[plan] ? 1 : 3; paint(); }; }); box.querySelectorAll('[data-m]').forEach(function (x) { x.onclick = function () { months = +x.dataset.m; paint(); }; }); var sb = box.querySelector('#npl-sent'); if (sb) sb.disabled = true; return; }
           stopW(); stopW = watchMe(o, user.uid, function (u) { return Number(u.proUntil) > Math.max(startU, Date.now()) + 1000; }, function (u) {
             var w = box.querySelector('[data-wait]');
             if (w) { w.style.background = '#ECFDF5'; w.style.color = '#065F46'; w.innerHTML = '🎉 Đã nhận tiền! Gói <b>' + esc(planName(u) || '') + '</b> dùng đến hết ngày <b>' + dmy(u.proUntil) + '</b>. Trang sẽ tự tải lại để dùng ngay…'; }
@@ -624,8 +628,10 @@
       } else {
         var s = settings || {};
         body.innerHTML = '<div class="npl-f"><span>Bảng giá (đồng)</span><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th></th>' + MONTHS.map(function (m) { return '<th style="text-align:left;padding:4px">' + m + ' tháng</th>'; }).join('') + '</tr>' +
-          ['pro', 'astra'].map(function (k) { return '<tr><td style="padding:4px;font-weight:800">' + PLAN_DEF[k].icon + ' ' + PLAN_DEF[k].name + '</td>' + MONTHS.map(function (m) { return '<td style="padding:4px"><input class="npl-inp" type="number" data-pp="' + k + m + '" value="' + planPrice(k, m) + '" style="width:100%;padding:6px 8px"></td>'; }).join('') + '</tr>'; }).join('') +
-          '</table><p class="npl-note" style="margin:4px 0 0">Pro = AI chấm Speaking + Writing. Astra = Pro + mở toàn bộ khoá học. Tài khoản Pro mua trước khi chia gói được tính là Astra đến hết hạn.</p></div>' +
+          ['astra', 'pro', 'speaking', 'writing'].map(function (k) { return '<tr><td style="padding:4px;font-weight:800">' + (PLAN_DEF[k].icon ? PLAN_DEF[k].icon + ' ' : '') + PLAN_DEF[k].name + '</td>' + MONTHS.map(function (m) { return monthsOf(k).indexOf(m) < 0 ? '<td style="padding:4px;color:#9CA3AF;text-align:center">—</td>' : '<td style="padding:4px"><input class="npl-inp" type="number" data-pp="' + k + m + '" value="' + planPrice(k, m) + '" style="width:100%;padding:6px 8px"></td>'; }).join('') + '</tr>'; }).join('') +
+          '</table><p class="npl-note" style="margin:4px 0 0">Astra = AI chấm Speaking + Writing + mở toàn bộ khoá học. Pro = AI chấm cả hai, không có khoá học. Speaking / Writing = gói lẻ 1 kỹ năng, chỉ bán 1 tháng. Tài khoản Pro mua trước khi chia gói được tính là Astra đến hết hạn.</p>' +
+          '<div style="margin-top:10px;padding:10px;border-radius:12px;background:#F8F8FB"><b style="font-size:13px">Xem thử bảng nâng cấp như học viên</b><p class="npl-note" style="margin:2px 0 8px">Mở đúng màn hình học viên thấy khi bấm nút nâng cấp. Chỉ để xem, không tạo đơn. Sửa giá xong bấm <b>Lưu cài đặt</b> trước rồi mới xem.</p><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          [['new', 'Học viên mới (chưa có gói)'], ['speaking', 'Đang dùng gói Speaking'], ['pro', 'Đang dùng Pro'], ['astra', 'Đang dùng Astra']].map(function (x) { return '<button class="npl-btn sm ghost" type="button" data-pv="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div></div>' +
           '<label class="npl-f"><span>Link máy chủ AI miễn phí (Apps Script ai-proxy, dạng https://script.google.com/macros/s/…/exec)</span><input class="npl-inp" id="npl-proxy" value="' + esc(s.aiProxy || '') + '" placeholder="Để trống = tắt AI miễn phí cho User"></label>' +
           '<p class="npl-note" style="margin:-4px 0 12px">Tài khoản User được AI miễn phí <b>5 phút mỗi 5 tiếng</b> cho mỗi kỹ năng (Speaking tính thời lượng ghi âm, Writing ≈ 1–2 bài chấm). Key Groq của giáo viên nằm trong Apps Script, không lộ ra web. Hướng dẫn cài ở đầu file <b>apps-script/ai-proxy/Code.gs</b>.</p>' +
           '<label class="npl-f"><span>Link máy chủ thanh toán (Apps Script thanh-toan, dạng https://script.google.com/macros/s/…/exec) — dùng cho kho key AI</span><input class="npl-inp" id="npl-pay" value="' + esc(s.payServer || PAY_SERVER_DEFAULT) + '" placeholder="https://script.google.com/macros/s/…/exec"></label>' +
@@ -642,11 +648,17 @@
           var btn = this; btn.disabled = true;
           o.fs.getDoc(o.fs.doc(o.db, 'tuitionSettings', 'main')).catch(function () { return null; }).then(function (ts) {
             var t = ts && ts.exists() ? ts.data() : {};
-            var plans = {}; ['pro', 'astra'].forEach(function (k) { plans[k] = {}; MONTHS.forEach(function (m) { plans[k][m] = Number(body.querySelector('[data-pp="' + k + m + '"]').value) || PLAN_DEF[k].prices[m]; }); });
+            var plans = {}; ['pro', 'astra', 'speaking', 'writing'].forEach(function (k) { plans[k] = {}; monthsOf(k).forEach(function (m) { plans[k][m] = Number(body.querySelector('[data-pp="' + k + m + '"]').value) || PLAN_DEF[k].prices[m]; }); });
             var rec = { plans: plans, price: plans.astra[1], aiProxy: body.querySelector('#npl-proxy').value.trim(), payServer: body.querySelector('#npl-pay').value.trim(), zalo: body.querySelector('#npl-zalo').value.replace(/[^0-9]/g, ''), bank: t.bank || s.bank || '', acc: t.acc || s.acc || '', holder: t.holder || s.holder || '', qr: t.qr || s.qr || '', updatedAt: Date.now() };
             return o.fs.setDoc(o.fs.doc(o.db, 'publicSettings', 'main'), rec, { merge: true }).then(function () { settings = Object.assign({}, settings, rec); lsSet(LS_SET, rec); showSupportBtn(); paint(); body.querySelector('#npl-msg').textContent = '✅ Đã lưu'; });
           }).catch(function (e) { btn.disabled = false; body.querySelector('#npl-msg').textContent = 'Lỗi: ' + (e.code || e.message); });
         };
+        body.querySelectorAll('[data-pv]').forEach(function (b) {
+          b.onclick = function () {
+            var k = b.dataset.pv, until = Date.now() + 10 * 86400000;
+            openUpgrade('', '', true, k === 'new' ? { label: 'học viên mới (chưa có gói)', u: { role: 'user' } } : { label: 'học viên đang dùng gói ' + PLAN_DEF[k].name + ' (còn 10 ngày)', u: { role: 'pro', tier: k, proUntil: until } });
+          };
+        });
         poolPaint();
       }
     }
