@@ -831,6 +831,8 @@
         return Promise.all(jobs).then(function () { req.fields = fields; req.file = file; return req; });
       });
     }).then(function (req) {
+      // 15/12: đánh dấu lần gọi đầu tiên của 1 lượt chấm bài (để trang Lượt gọi AI đếm số bài được chấm)
+      var tn = window.__aiTurn; if (tn && Date.now() - tn.t < 60000) { req.turn = tn.s; window.__aiTurn = null; }
       var post = function () { return _fetch(settings.aiProxy, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req) }).then(function (r) {
         if (!r.ok) throw new Error('AI đang bận, bạn chờ khoảng 1 phút rồi thử lại nhé.');
         return r.json();

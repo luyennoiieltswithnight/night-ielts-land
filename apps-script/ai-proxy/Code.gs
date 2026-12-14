@@ -141,7 +141,7 @@ function groqChat_(payload) {
   for (let i = 0; i < models.length; i++) {
     const m = models[i]; if (!m || tried[m]) continue; tried[m] = 1;
     const p = JSON.parse(JSON.stringify(payload)); p.model = m;
-    const gl = JSON.stringify(p);
+    const gl = JSON.stringify(p); PV_ = 'groq/' + m;
     r = withKeys_(function (k) { return UrlFetchApp.fetch(GROQ + 'chat/completions', { method: 'post', contentType: 'application/json', payload: gl, headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true }); });
     const c = r.getResponseCode();
     if (c === 200 || !(c === 404 || c === 400 && /model|decommission/i.test(r.getContentText()) || c === 429 || c >= 500)) return r;
@@ -196,7 +196,7 @@ function geminiChat_(payload) {
   for (let mi = 0; mi < models.length; mi++) {
     for (let n = 0; n < keys.length; n++) {
       const i = (start + n) % keys.length; if (c.get('gm_cool_' + mi + '_' + i)) continue;
-      p.model = models[mi];
+      p.model = models[mi]; PV_ = 'gemini/' + p.model;
       r = UrlFetchApp.fetch(GEMINI + 'chat/completions', { method: 'post', contentType: 'application/json', payload: JSON.stringify(p), headers: { Authorization: 'Bearer ' + keys[i] }, muteHttpExceptions: true });
       const code = r.getResponseCode();
       if (code === 200) return r;
@@ -208,6 +208,7 @@ function geminiChat_(payload) {
   return r;
 }
 function oaChat_(p) {
+  PV_ = 'openai/' + (p.model || '?');
   return UrlFetchApp.fetch(OPENAI + 'chat/completions', { method: 'post', contentType: 'application/json', payload: JSON.stringify(p), headers: { Authorization: 'Bearer ' + openaiKey_() }, muteHttpExceptions: true });
 }
 
@@ -262,28 +263,31 @@ function useTicket_(uid) {
 }
 
 function doPost(e) {
+  const T0 = Date.now(); let req = {}, user = null, skill = '', who = '';
   try {
-    const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    const user = verify_(req.idToken);
-    if (!user) return out_({ error: 'Phiên đăng nhập hết hạn. Tải lại trang rồi thử lại nhé.' });
-    if (req.kind === 'tts') return out_(tts_(user, req));   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
+    req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    user = verify_(req.idToken);
+    if (!user) { stat_({ k: 'login' }); return out_({ error: 'Phiên đăng nhập hết hạn. Tải lại trang rồi thử lại nhé.' }); }
+    if (req.kind === 'stats') return out_(stats_(user, req));   // 15/12: trang quản lý lượt gọi AI (chỉ admin)
+    if (req.kind === 'tts') { const tr = tts_(user, req); stat_({ k: 'tts', u: user.uid, ok: !!tr.audio, cached: !!tr.cached, ch: String(req.text || '').length, ms: Date.now() - T0 }); return out_(tr); }   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
     if (!openaiKey_() && !groqKey_()) return out_({ error: 'AI đang bảo trì, bạn chờ một lát hoặc nhắn Night IELTS nhé.' });
-    const skill = req.skill === 'writing' ? 'writing' : 'speaking';
-    const paid = isPaid_(user.uid, req.idToken, skill);   // Pro / Astra còn hạn (14/12: gói lẻ Speaking / Writing chỉ cho đúng kỹ năng đó), chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
+    skill = req.skill === 'writing' ? 'writing' : 'speaking';
+    const paid = isPaid_(user.uid, req.idToken, skill); who = paid ? 'paid' : 'free';   // Pro / Astra còn hạn (14/12: gói lẻ Speaking / Writing chỉ cho đúng kỹ năng đó), chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
     if (!paid) {
       const wr = skill === 'writing', quota = function () { return wr ? writingQuota_(user.uid) : dailyQuota_(user.uid); };
-      if (req.charge) { if (!(wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid))) return out_({ error: 'QUOTA', quota: quota() }); }
-      else if (!useTicket_(user.uid)) return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() });
+      if (req.charge) { if (!(wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid))) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: 'QUOTA', quota: quota() }); } }
+      else if (!useTicket_(user.uid)) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() }); }
     }
     // 13/12: học sinh dùng gói qua lớp của giáo viên — mỗi ngày: lớp Pro 15 lần chấm Speaking + 4 bài Writing, lớp Astra 20 + 7
     const vt = paid && req.charge ? CacheService.getScriptCache().get('vt_' + user.uid) : null;
     if (vt) {
+      who = 'class';
       const ck = 'vtn_' + skill + '_' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd') + '_' + user.uid, cc = CacheService.getScriptCache();
       const astra = vt === 'astra', used = parseInt(cc.get(ck) || '0', 10), lim = skill === 'writing' ? (astra ? 7 : 4) : (astra ? 20 : 15);
-      if (used >= lim) return out_({ error: 'Hôm nay bạn đã dùng hết ' + lim + (skill === 'writing' ? ' bài Writing' : ' lần chấm Speaking') + ' của lớp. Quay lại vào ngày mai nhé.' });
+      if (used >= lim) { stat_({ k: 'ref', why: 'class', sk: skill, u: user.uid }); return out_({ error: 'Hôm nay bạn đã dùng hết ' + lim + (skill === 'writing' ? ' bài Writing' : ' lần chấm Speaking') + ' của lớp. Quay lại vào ngày mai nhé.' }); }
       cc.put(ck, String(used + 1), 21600);
     }
-    if (!paid && !daily_(false)) return out_({ error: 'AI miễn phí hôm nay đã đủ số lần dùng. Bạn quay lại vào ngày mai, hoặc nâng cấp Pro để dùng không giới hạn nhé.' });
+    if (!paid && !daily_(false)) { stat_({ k: 'ref', why: 'cap', sk: skill, u: user.uid }); return out_({ error: 'AI miễn phí hôm nay đã đủ số lần dùng. Bạn quay lại vào ngày mai, hoặc nâng cấp Pro để dùng không giới hạn nhé.' }); }
 
     let resp;
     if (req.kind === 'stt') {
@@ -301,10 +305,91 @@ function doPost(e) {
     }
     if (!paid) daily_(true);   // 01/12: chỉ đếm lần gọi của tài khoản miễn phí (trước đếm cả Học sinh / Pro -> tối User bị báo "hết lượt hôm nay" oan)
     if (!paid && req.charge && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); }   // lỗi ngay bước đầu -> trả lại lượt
-    return out_({ status: resp.getResponseCode(), body: resp.getContentText(), quota: !paid && req.charge ? (skill === 'writing' ? writingQuota_(user.uid) : dailyQuota_(user.uid)) : null });
+    const code = resp.getResponseCode(), txt = resp.getContentText();
+    let tin = 0, tout = 0;
+    if (code === 200 && req.kind !== 'stt') { try { const us = JSON.parse(txt).usage || {}; tin = Number(us.prompt_tokens || us.input_tokens || 0); tout = Number(us.completion_tokens || us.output_tokens || 0); } catch (x) {} }
+    stat_({ k: req.kind === 'stt' ? 'stt' : 'chat', sk: skill, who: who, u: user.uid, ok: code === 200, code: code, pv: PV_, tin: tin, tout: tout, ms: Date.now() - T0, tag: String(req.tag || '').slice(0, 20), turn: req.turn === 'speaking' || req.turn === 'writing' ? req.turn : '' });
+    return out_({ status: code, body: txt, quota: !paid && req.charge ? (skill === 'writing' ? writingQuota_(user.uid) : dailyQuota_(user.uid)) : null });
   } catch (err) {
+    try { stat_({ k: 'crash', sk: skill, who: who, u: user && user.uid, pv: PV_, err: String(err && err.message || err).slice(0, 120), ms: Date.now() - T0 }); } catch (x) {}
     return out_({ error: 'AI đang bận, bạn chờ khoảng 1 phút rồi thử lại nhé.', detail: String(err && err.message || err) });
   }
+}
+
+/* ===== 15/12: Thống kê lượt gọi AI (trang admin-ai.html) =====
+   Mỗi ngày (giờ VN) 1 ô Script Properties 'st_yyyyMMdd' (JSON, < 9KB) + 'su_yyyyMMdd' (đếm theo người dùng, 8 ký tự đầu uid).
+   20 lần gọi gần nhất để trong CacheService 'st_recent'. Giữ 62 ngày, tự xoá ngày cũ. Ghi lỗi thống kê không bao giờ làm hỏng lần gọi AI. */
+var PV_ = '';
+function stat_(ev) {
+  try {
+    const lock = LockService.getScriptLock(); if (!lock.tryLock(1500)) return;
+    try {
+      const P = PropertiesService.getScriptProperties(), now = new Date(), day = Utilities.formatDate(now, 'Asia/Ho_Chi_Minh', 'yyyyMMdd'), hr = Number(Utilities.formatDate(now, 'Asia/Ho_Chi_Minh', 'H'));
+      const key = 'st_' + day; let d = {};
+      try { d = JSON.parse(P.getProperty(key) || '{}'); } catch (x) { d = {}; }
+      const inc = (o, k, n) => { o[k] = (o[k] || 0) + (n == null ? 1 : n); };
+      d.h = d.h || new Array(24).fill(0);
+      if (ev.k === 'chat' || ev.k === 'stt' || ev.k === 'tts') { d.h[hr]++; inc(d, 'n'); }
+      if (ev.k === 'chat' || ev.k === 'stt') {
+        d.sk = d.sk || {}; const s = d.sk[ev.sk] = d.sk[ev.sk] || {};
+        inc(s, ev.k); inc(s, ev.ok ? 'ok' : 'err'); inc(s, 'tin', ev.tin || 0); inc(s, 'tout', ev.tout || 0); inc(s, 'ms', ev.ms || 0);
+        d.who = d.who || {}; inc(d.who, ev.who || 'free');
+        d.pv = d.pv || {}; const pv = d.pv[ev.pv || '?'] = d.pv[ev.pv || '?'] || {};
+        inc(pv, 'n'); if (!ev.ok) inc(pv, 'err'); inc(pv, 'tin', ev.tin || 0); inc(pv, 'tout', ev.tout || 0);
+        if (!ev.ok) { d.ec = d.ec || {}; inc(d.ec, String(ev.code || '?')); }
+        if (ev.tag) { d.tg = d.tg || {}; inc(d.tg, ev.sk[0] + ':' + ev.tag); }
+        if (ev.turn) { d.turn = d.turn || {}; inc(d.turn, ev.turn); }
+      } else if (ev.k === 'tts') { d.tts = d.tts || {}; inc(d.tts, 'n'); if (ev.cached) inc(d.tts, 'cached'); if (!ev.ok) inc(d.tts, 'err'); inc(d.tts, 'ch', ev.ch || 0); }
+      else if (ev.k === 'ref') { d.ref = d.ref || {}; inc(d.ref, ev.why); }
+      else if (ev.k === 'crash') inc(d, 'crash');
+      else if (ev.k === 'login') inc(d, 'login');
+      d.at = now.getTime();
+      P.setProperty(key, JSON.stringify(d));
+      if (ev.u && ev.k !== 'login') {
+        const uk = 'su_' + day; let um = {};
+        try { um = JSON.parse(P.getProperty(uk) || '{}'); } catch (x) { um = {}; }
+        const id = String(ev.u).slice(0, 8), raw = JSON.stringify(um);
+        if (um[id] || raw.length < 8400) { um[id] = (um[id] || 0) + 1; P.setProperty(uk, JSON.stringify(um)); }
+      }
+      // dọn ngày cũ (1 lần / ngày)
+      const C = CacheService.getScriptCache();
+      if (!C.get('st_clean_' + day)) {
+        C.put('st_clean_' + day, '1', 21600);
+        const lim = Utilities.formatDate(new Date(now.getTime() - 62 * 86400000), 'Asia/Ho_Chi_Minh', 'yyyyMMdd');
+        P.getKeys().forEach(function (k) { const m = k.match(/^(st|su)_(\d{8})$/); if (m && m[2] < lim) P.deleteProperty(k); });
+      }
+      if (ev.k !== 'login') {
+        let rc = []; try { rc = JSON.parse(C.get('st_recent') || '[]'); } catch (x) { rc = []; }
+        rc.unshift({ t: now.getTime(), k: ev.k, sk: ev.sk || '', w: ev.who || '', u: ev.u ? String(ev.u).slice(0, 8) : '', ok: ev.ok !== false && ev.k !== 'crash' && ev.k !== 'ref', c: ev.code || ev.why || '', pv: ev.pv || '', ms: ev.ms || 0, tk: (ev.tin || 0) + (ev.tout || 0), tg: ev.tag || '', ca: ev.cached ? 1 : 0, tn: ev.turn ? 1 : 0 });
+        C.put('st_recent', JSON.stringify(rc.slice(0, 40)), 21600);
+      }
+    } finally { lock.releaseLock(); }
+  } catch (e) { console.log('stat_ lỗi: ' + e); }
+}
+function isAdmin_(uid, tok) {
+  const c = CacheService.getScriptCache(), k = 'adm_' + uid, hit = c.get(k);
+  if (hit) return hit === '1';
+  let ok = false;
+  try {
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + uid + '?mask.fieldPaths=role', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) { const f = JSON.parse(r.getContentText()).fields || {}; ok = f.role && f.role.stringValue === 'admin'; }
+  } catch (e) {}
+  c.put(k, ok ? '1' : '0', 600);
+  return ok;
+}
+function stats_(user, req) {
+  if (!isAdmin_(user.uid, req.idToken)) return { error: 'Chỉ admin xem được.' };
+  const P = PropertiesService.getScriptProperties(), days = Math.max(1, Math.min(31, Number(req.days) || 1)), out = { days: [], now: Date.now() };
+  for (let i = 0; i < days; i++) {
+    const day = Utilities.formatDate(new Date(Date.now() - i * 86400000), 'Asia/Ho_Chi_Minh', 'yyyyMMdd');
+    let d = {}, um = {};
+    try { d = JSON.parse(P.getProperty('st_' + day) || '{}'); } catch (x) {}
+    if (i < 2 || req.users) { try { um = JSON.parse(P.getProperty('su_' + day) || '{}'); } catch (x) {} }
+    out.days.push({ day: day, d: d, users: um });
+  }
+  try { out.recent = JSON.parse(CacheService.getScriptCache().get('st_recent') || '[]'); } catch (x) { out.recent = []; }
+  out.health = oaHealth_();
+  return out;
 }
 
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -414,6 +499,7 @@ function stt_(req) {
   let g = null;
   if (groqKey_()) {
     const mg = multipart_(req.fields || [], req.file);
+    PV_ = 'groq/nghe-giong';
     g = withKeys_(function (k) {
       return UrlFetchApp.fetch(GROQ + 'audio/transcriptions', { method: 'post', contentType: 'multipart/form-data; boundary=' + mg.boundary, payload: mg.bytes, headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
     });
@@ -421,7 +507,7 @@ function stt_(req) {
   }
   if (openaiKey_() && !(oaSkip_() && g)) {
     const fields = (req.fields || []).map(function (f) { return f[0] === 'model' ? ['model', oaModel_('stt')] : f; });
-    const mp = multipart_(fields, req.file);
+    const mp = multipart_(fields, req.file); PV_ = 'openai/nghe-giong';
     const o = UrlFetchApp.fetch(OPENAI + 'audio/transcriptions', { method: 'post', contentType: 'multipart/form-data; boundary=' + mp.boundary, payload: mp.bytes, headers: { Authorization: 'Bearer ' + openaiKey_() }, muteHttpExceptions: true });
     oaNote_(o);
     if (o.getResponseCode() === 200 || !g) return o;
