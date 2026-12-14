@@ -36,7 +36,7 @@
     };
     var load = function () {
       if (window.NightPlan) return Promise.resolve(window.NightPlan);
-      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261214a'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
+      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261214b'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; (document.head || de).appendChild(s); });
     };
     load().then(function (P) { return P.init().then(function () { return P; }); }).then(function (P) {
       var r = P.role();
@@ -308,7 +308,7 @@
   if (window.__nightVocabHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightVocabHook = true;
   var add = function () {
     if (window.NightVocabTeach || document.querySelector('script[src*="vocab-teach.js"]')) return;
-    var src; try { src = new URL('vocab-teach.js?v=20261214a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214b').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261214a'; }
+    var src; try { src = new URL('vocab-teach.js?v=20261214b', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214c').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261214b'; }
     var s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
@@ -418,7 +418,7 @@
   } catch (e) {}
 })();
 
-(function(){try{if(window.__nightVoicePref)return;var s=document.createElement('script');s.src='/tts-pref.js?v=13';document.head.appendChild(s);}catch(e){}})();
+(function(){try{if(window.__nightVoicePref)return;var s=document.createElement('script');s.src='/tts-pref.js?v=14';document.head.appendChild(s);}catch(e){}})();
 
 /* Bắt buộc đăng nhập mới được làm đề Reading / Listening */
 (function () {
@@ -626,7 +626,7 @@
 (function () {
   if (!/\/(reading|listening)\//.test(location.pathname) || window.__nvPen) return;
   window.__nvPen = true;
-  var src; try { src = new URL('night-board.js?v=20261214a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214b').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
+  var src; try { src = new URL('night-board.js?v=20261214a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214c').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
   var sc = document.createElement('script'); sc.src = src;
   sc.onload = function () { if (window.NightBoard) window.NightBoard.setup({}); };
   (document.head || document.documentElement).appendChild(sc);
@@ -685,7 +685,7 @@
       if (!f.user) return null;
       return f.fs.getDoc(f.fs.doc(f.db, 'users', f.user.uid)).then(function (s) {
         var u = s.exists() ? s.data() : {}, role = u.role || 'user';
-        var keep = role === 'admin' || role === 'student' || (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u) === 'pro';
+        var keep = role === 'admin' || role === 'student' || (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='pro'&&(u.tier==='speaking'||u.tier==='writing'))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u) === 'pro';
         var now = Date.now(), data = Object.assign({
           uid: f.user.uid, kind: KIND, path: location.pathname, title: (document.title || '').replace(/^Night IELTS\s*[-–·]\s*/i, '').slice(0, 80),
           mode: (typeof appMode !== 'undefined' ? appMode : '') || '', secs: Math.round((now - t0) / 1000), at: now, keep: keep
@@ -810,7 +810,7 @@
   function plan() {
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     if (planP) return planP;
-    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261214a'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
+    planP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/night-plan.js?v=20261214b'; s.onload = function () { res(window.NightPlan); }; s.onerror = rej; document.head.appendChild(s); });
     return planP;
   }
   function canHost(P) { var r = P.role(), me = P.me(); return r === 'admin' || r === 'student' || (r === 'pro' && P.tierOf(me) === 'astra'); }

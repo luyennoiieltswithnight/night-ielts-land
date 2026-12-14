@@ -107,6 +107,7 @@
     var r = u.role || 'user', now = Date.now();
     if (r === 'teacher') { if (u.tPlan && Number(u.tPlan.until) > now) return 'pro'; r = Number(u.proUntil) > now ? 'pro' : 'user'; }   // 12/12 gói giáo viên: dùng như Pro/Astra
     if (r === 'pro' && !(Number(u.proUntil) > now)) r = 'user';
+    if (r === 'pro' && (u.tier === 'speaking' || u.tier === 'writing')) r = 'user';          // 14/12 gói lẻ: như miễn phí, chỉ AI kỹ năng đã mua là không giới hạn
     if (r === 'user' && u.viaT && Number(u.viaT.until) > now) return 'pro';                // học sinh trong lớp của giáo viên còn hạn
     return r;
   }
@@ -217,6 +218,7 @@
   }
   function ensure() { if (!me || !initP) initP = null; return boot(); }
   function role() { return effRole(me); }
+  function skillPlan(u) { u = u || me; return u && (u.role === 'pro' || u.role === 'teacher') && Number(u.proUntil) > Date.now() && SKILL_PLANS[u.tier] ? u.tier : ''; }
   /* Được dùng AI miễn phí (key của giáo viên, có giới hạn)? Chỉ tài khoản thường / Pro đã hết hạn. */
   function freeOK() { return role() === 'user'; }
   /* Quyền vào khoá: 'full' | 'free' (3 buổi đầu) */
@@ -237,6 +239,7 @@
     '.npl-x{border:0;background:#F1F1F6;width:34px;height:34px;border-radius:50%;font-size:18px;cursor:pointer;color:#555}' +
     '.npl-old{color:#9CA3AF;font-weight:600;font-size:.72em;margin-right:4px;text-decoration:line-through}.npl-price .npl-old{font-size:16px}.npl-m .npl-old{display:block;font-size:11px;margin:2px 0 0}.npl-off{background:#DC2626;color:#fff;font-weight:800;font-size:12px;border-radius:999px;padding:2px 8px;align-self:center}' +
     '.npl-price{display:flex;align-items:baseline;gap:6px;margin:4px 0 12px}.npl-price b{font-size:30px;font-weight:800;color:#C2410C}.npl-price span{color:#6B6B78;font-size:14px}' +
+    '.npl-plan.astra{grid-column:1/-1}.npl-plan.lite{padding:12px}.npl-plan.lite ul{font-size:12px}.npl-day{display:block;font-size:12px;font-weight:700;color:#7C3AED;margin-top:2px}.npl-nudge{display:flex;align-items:center;gap:10px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:16px;padding:10px 12px;margin:0 0 10px;font-size:13px;line-height:1.45;color:#3B0764}.npl-nudge span{flex:1}.npl-nudge button{flex:none;border:0;border-radius:999px;background:#7C3AED;color:#fff;font:inherit;font-weight:800;font-size:13px;padding:8px 14px;cursor:pointer}.npl-ms.one{grid-template-columns:1fr}@media(max-width:520px){.npl-plans .npl-plan.lite{grid-column:auto}.npl-plans{grid-template-columns:1fr 1fr!important}.npl-plans .npl-plan:not(.lite){grid-column:1/-1}}' +
     '.npl-plans{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 10px}@media(max-width:520px){.npl-plans{grid-template-columns:1fr}}.npl-plan{position:relative;text-align:left;padding:14px;border:2px solid #E4E4EC;border-radius:18px;background:#fff;font:inherit;cursor:pointer}.npl-plan.on{border-color:#F59E0B;background:#FFFBEB;box-shadow:0 10px 24px -14px rgba(245,158,11,.6)}.npl-plan.astra.on{border-color:#7C3AED;background:#F5F3FF;box-shadow:0 10px 24px -14px rgba(124,58,237,.6)}.npl-plan>b{display:block;font-size:17px}.npl-pp{display:block;font-size:20px;font-weight:800;color:#C2410C;margin:2px 0 6px}.npl-plan.astra .npl-pp{color:#6D28D9}.npl-pp small{font-size:12px;color:#6B6B78;font-weight:600}.npl-plan ul{margin:0;padding-left:16px;font-size:12.5px;line-height:1.45;color:#3F3F46}.npl-hot{position:absolute;top:-9px;right:10px;white-space:nowrap;line-height:1.4;background:#7C3AED;color:#fff;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:99px}' +
     '.npl-ms{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.npl-m{position:relative;padding:10px 6px;border:2px solid #E4E4EC;border-radius:14px;background:#fff;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}.npl-m b{font-size:14px}.npl-m span{font-size:13px;font-weight:700;color:#3F3F46}.npl-m small{font-size:11px;color:#059669;font-weight:700}.npl-m.on{border-color:#24242A;background:#24242A}.npl-m.on b,.npl-m.on span{color:#fff}.npl-m.on small{color:#6EE7B7}.npl-m .npl-hot{right:50%;transform:translateX(50%);background:#F59E0B}' +
     '.npl-cmp{margin:0 0 12px;border-radius:14px;background:#F7F7FA;padding:10px 12px}.npl-cmp summary{cursor:pointer;font-weight:800;font-size:13.5px}.npl-cmp table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px;min-width:460px}.npl-cmp th,.npl-cmp td{padding:6px 5px;border-top:1px solid #E7E7EE;text-align:center;vertical-align:top}.npl-cmp tbody th{text-align:left;font-weight:700;max-width:170px}.npl-cmp thead th{font-size:12px;color:#55555f}.npl-cmp td:last-child{background:#FFF8E6}' +
@@ -294,33 +297,48 @@
   function payCode(uid, plan, months) { return (plan ? 'NIGHT' + (plan === 'astra' ? 'A' : 'P') + (months || 1) : 'NIGHTPRO') + ' ' + String(uid || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase(); }
   /* ---------- Gói: Pro (AI chấm Speaking + Writing) · Astra (AI + mọi khoá học) ---------- */
   var PLAN_DEF = {
-    pro: { name: 'Pro', icon: '⭐', prices: { 1: 49000, 3: 129000, 6: 229000 }, perks: ['AI chấm chữa <b>Speaking</b> và <b>Writing</b> không giới hạn', 'Gợi ý AI khi viết, sửa lỗi, phân tích band chi tiết', 'Luyện phát âm từng âm + Vườn từ vựng không giới hạn', '<span style="color:#9F1239">Không gồm khoá học</span>'] },
-    astra: { name: 'Astra', icon: '🌟', prices: { 1: 79000, 3: 199000, 6: 359000 }, perks: ['<b>Tất cả quyền lợi gói Pro</b> (AI chấm Speaking, Writing không giới hạn)', 'Mở <b>cả 5 khoá học</b>: Giao tiếp, Speaking 6.0, Writing 6.0→8.0, 25 Chuyên đề, Tiếng Trung', 'Chép chính tả Listening bằng audio gốc'] }
+    pro: { name: 'Pro', icon: '⭐', prices: { 1: 59000, 3: 155000, 6: 275000 }, perks: ['AI chấm chữa <b>Speaking</b> và <b>Writing</b> không giới hạn', 'Gợi ý AI khi viết, sửa lỗi, phân tích band chi tiết', 'Luyện phát âm từng âm + Vườn từ vựng không giới hạn', '<span style="color:#9F1239">Không gồm khoá học</span>'] },
+    astra: { name: 'Astra', icon: '🌟', prices: { 1: 79000, 3: 199000, 6: 359000 }, perks: ['<b>Tất cả quyền lợi gói Pro</b> (AI chấm Speaking, Writing không giới hạn)', 'Mở <b>cả 5 khoá học</b>: Giao tiếp, Speaking 6.0, Writing 6.0→8.0, 25 Chuyên đề, Tiếng Trung', 'Chép chính tả Listening bằng audio gốc'] },
+    /* 14/12: gói lẻ 1 kỹ năng — chỉ bán theo tháng, chỉ mở AI của kỹ năng đó (phần còn lại như tài khoản miễn phí) */
+    speaking: { name: 'Speaking', icon: '', prices: { 1: 39000 }, perks: ['AI chấm chữa <b>Speaking</b> không giới hạn', '<span style="color:#9F1239">Không gồm Writing, luyện phát âm từng âm, Vườn từ vựng, khoá học</span>'] },
+    writing: { name: 'Writing', icon: '', prices: { 1: 39000 }, perks: ['AI chấm chữa <b>Writing</b> + gợi ý khi viết không giới hạn', '<span style="color:#9F1239">Không gồm Speaking, Vườn từ vựng, khoá học</span>'] }
   };
+  var SKILL_PLANS = { speaking: 1, writing: 1 };
+  function monthsOf(plan) { return SKILL_PLANS[plan] ? [1] : MONTHS; }
+  /* đổi gói công bằng: thời gian còn lại của gói cũ quy ra tiền theo giá 1 tháng rồi đổi sang gói mới */
+  var RANK = { speaking: 1, writing: 1, pro: 2, astra: 3 };
+  function curTier(u) { return u && (u.role === 'pro' || u.role === 'teacher') && Number(u.proUntil) > Date.now() ? (PLAN_DEF[u.tier] ? u.tier : 'astra') : ''; }
+  function planAfter(u, tier, months) {
+    var now = Date.now(), cur = curTier(u), add = months * MONTH;
+    if (!cur || cur === tier) return { tier: tier, until: Math.max(now, Number(u && u.proUntil) || 0) + add };
+    var v = function (t) { return planPrice(t, 1); };
+    if (RANK[cur] > RANK[tier]) return { tier: cur, until: Number(u.proUntil) + Math.round(add * v(tier) / v(cur)), kept: true };
+    return { tier: tier, until: now + Math.round((Number(u.proUntil) - now) * v(cur) / v(tier)) + add };
+  }
   var MONTHS = [1, 3, 6];
   /* Bảng so sánh nhanh các gói — để người mua không chọn nhầm */
   function compareHtml() {
     var y = '<b style="color:#15803D">✓</b>', n = '<span style="color:#C4C4CE">—</span>';
     var rows = [
-      ['AI chấm Speaking', '2 lượt / ngày', '2 lượt / ngày', y + ' không giới hạn', y + ' không giới hạn'],
-      ['AI chấm Writing + gợi ý khi viết', 'thử 1 bài', 'thử 1 bài', y + ' không giới hạn', y + ' không giới hạn'],
-      ['Luyện phát âm từng âm', '5 lượt / ngày', '5 lượt / ngày', y, y],
-      ['Vườn từ vựng', n, n, y, y],
-      ['Khoá học (Giao tiếp, Speaking 6.0, Writing, 25 Chuyên đề, Tiếng Trung)', 'buổi học thử', '<b>1 khoá</b> bạn chọn, 30 ngày', n, y + ' <b>cả 5 khoá</b>'],
-      ['Chép chính tả Listening (audio gốc)', n, n, n, y],
-      ['Giá', '0đ', money(coursePrice()) + ' / khoá', money(planPrice('pro', 1)) + ' / tháng', money(planPrice('astra', 1)) + ' / tháng']
+      ['AI chấm Speaking', '2 lượt / ngày', '2 lượt / ngày', 'gói Speaking: ' + y + ' không giới hạn', y + ' không giới hạn', y + ' không giới hạn'],
+      ['AI chấm Writing + gợi ý khi viết', 'thử 1 bài', 'thử 1 bài', 'gói Writing: ' + y + ' không giới hạn', y + ' không giới hạn', y + ' không giới hạn'],
+      ['Luyện phát âm từng âm', '5 lượt / ngày', '5 lượt / ngày', '5 lượt / ngày', y, y],
+      ['Vườn từ vựng', n, n, n, y, y],
+      ['Khoá học (Giao tiếp, Speaking 6.0, Writing, 25 Chuyên đề, Tiếng Trung)', 'buổi học thử', '<b>1 khoá</b> bạn chọn, 30 ngày', n, n, y + ' <b>cả 5 khoá</b>'],
+      ['Chép chính tả Listening (audio gốc)', n, n, n, n, y],
+      ['Giá', '0đ', money(coursePrice()) + ' / khoá', money(planPrice('speaking', 1)) + ' / tháng / kỹ năng', money(planPrice('pro', 1)) + ' / tháng', money(planPrice('astra', 1)) + ' / tháng']
     ];
-    return '<details class="npl-cmp" open><summary>📊 So sánh nhanh: Miễn phí · Mua lẻ khoá · Pro · Astra</summary><div style="overflow-x:auto"><table><thead><tr><th></th><th>Miễn phí</th><th>Mua lẻ 1 khoá</th><th>⭐ Pro</th><th>🌟 Astra</th></tr></thead><tbody>' +
+    return '<details class="npl-cmp" open><summary>📊 So sánh nhanh các gói</summary><div style="overflow-x:auto"><table><thead><tr><th></th><th>Miễn phí</th><th>Mua lẻ 1 khoá</th><th>Gói Speaking / Writing</th><th>⭐ Pro</th><th>🌟 Astra</th></tr></thead><tbody>' +
       rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return i ? '<td>' + c + '</td>' : '<th>' + c + '</th>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
   }
   /* Giá gốc hiển thị (gạch ngang): giá bán đang là giá đã giảm 20% → giá gốc = giá bán / 0,8, làm tròn nghìn */
   var LIST_OFF = 20;
   function listPrice(p) { return Math.round(p / (1 - LIST_OFF / 100) / 1000) * 1000; }
-  function oldP(p) { return '<s class="npl-old">' + money(listPrice(p)) + '</s>'; }
+  function oldP(p, plan) { return plan && plan !== 'astra' ? '' : '<s class="npl-old">' + money(listPrice(p)) + '</s>'; }   // 14/12: chỉ Astra còn giá gốc gạch ngang
   function offTag() { return '<span class="npl-off">−' + LIST_OFF + '%</span>'; }
   function planPrice(plan, m) {
     var sp = settings && settings.plans && settings.plans[plan];
-    var v = sp && Number(sp[m]); return v > 0 ? v : PLAN_DEF[plan].prices[m];
+    var v = sp && Number(sp[m]); return v > 0 ? v : (PLAN_DEF[plan].prices[m] || PLAN_DEF[plan].prices[1] * m);
   }
   /* Gói của tài khoản Pro còn hạn: tier 'pro' = chỉ AI; 'astra' hoặc không ghi (Pro mua trước khi chia gói) = AI + khoá học */
   /* Gói giáo viên (12/12): [số học sinh][số tháng] = giá (đồng) */
@@ -336,7 +354,7 @@
     var via = u.viaT && Number(u.viaT.until) > now ? (u.viaT.tier === 'astra' ? 'astra' : 'pro') : '';
     return own === 'astra' || via === 'astra' ? 'astra' : (own || via || 'astra');
   }
-  function planName(u) { var t = tierOf(u); return t ? PLAN_DEF[t].name : ''; }
+  function planName(u) { var t = tierOf(u) || skillPlan(u); return t ? PLAN_DEF[t].name : ''; }
 
   /* ---------- Nâng cấp Pro (người dùng) ---------- */
   /* ---------- TỰ KIỂM TRA QUYỀN + BÁO SỰ CỐ CHO GIÁO VIÊN ----------
@@ -381,6 +399,7 @@
     return ov;
   }
   function openUpgrade(reason, wantPlan, _checked) {
+    if (!_checked && !reason && !wantPlan) { freshMe().then(function () { openUpgrade(reason, wantPlan, true); }); return; }   // 14/12: tự bấm nút gói (gia hạn / lên Astra) -> mở bảng gói, không báo nhầm
     if (!_checked) { freshMe().then(function (m) { if (alreadyHas(m, wantPlan === 'pro' ? 'pro' : wantPlan)) falseAlarm(m, 'upgrade_prompt_but_paid', reason); else openUpgrade(reason, wantPlan, true); }); return; }
     css();
     var ov = modal('<div class="npl-hd"><h2>🌟 Nâng cấp Night IELTS</h2><button class="npl-x" aria-label="Đóng">×</button></div><p class="npl-note">Đang tải…</p>');
@@ -399,6 +418,8 @@
       o.fs.getDoc(reqRef).catch(function () { return null; }).then(function (rs) {
         var rq = rs && rs.exists() ? rs.data() : null;
         if (r === 'pro' && !wantPlan) plan = tierOf(me) || 'astra';
+        if (SKILL_PLANS[wantPlan]) plan = wantPlan;
+        if (monthsOf(plan).indexOf(months) < 0) months = 1;
         var stopW = function () {}, startU = Number(me && me.proUntil) || 0;
         new MutationObserver(function () { if (!ov.isConnected) stopW(); }).observe(document.body, { childList: true });
         function paint() {
@@ -411,20 +432,28 @@
           var save = base > price ? Math.round((1 - price / base) * 100) : 0;
           var status = '';
           if (r === 'pro') status = '<div class="npl-ok">✅ Bạn đang dùng gói <b>' + planName(me) + '</b> đến hết ngày <b>' + dmy(me.proUntil) + '</b>. Chuyển khoản thêm để gia hạn' + (tierOf(me) === 'pro' ? ' hoặc lên <b>Astra</b>' : '') + '.</div>';
+          else if (skillPlan(me)) status = '<div class="npl-ok">✅ Bạn đang dùng gói <b>' + PLAN_DEF[skillPlan(me)].name + '</b> đến hết ngày <b>' + dmy(me.proUntil) + '</b>. Lên Pro hoặc Astra: số ngày còn lại được quy đổi sang gói mới, không mất tiền.</div>';
+          var cur = curTier(me), aft = planAfter(me, plan, months);
+          if (cur && cur !== plan) status += '<div class="npl-ok" style="background:#F5F3FF;color:#4C1D95">' + (aft.kept ? 'Bạn đang dùng gói <b>' + PLAN_DEF[cur].name + '</b> (cao hơn), nên tiền của gói này được quy ra thêm ngày <b>' + PLAN_DEF[cur].name + '</b>' : 'Số ngày còn lại của gói <b>' + PLAN_DEF[cur].name + '</b> được quy đổi sang <b>' + PLAN_DEF[plan].name + '</b>') + ': sau khi chuyển khoản, gói <b>' + PLAN_DEF[aft.tier].name + '</b> dùng đến hết ngày <b>' + dmy(aft.until) + '</b>.</div>';
           if (rq && rq.status === 'pending') status += '<div class="npl-ok" style="background:#EFF6FF;color:#1E40AF">⏳ Đã gửi yêu cầu' + (rq.plan ? ' gói <b>' + PLAN_DEF[rq.plan].name + ' ' + rq.months + ' tháng</b>' : '') + ' lúc ' + hm(rq.createdAt) + ' ' + dmy(rq.createdAt) + '. Night IELTS kiểm tra chuyển khoản rồi duyệt, trang sẽ tự mở khi bạn tải lại.</div>';
           if (rq && rq.status === 'rejected' && r !== 'pro') status += '<div class="npl-ok" style="background:#FFF1F2;color:#9F1239">Yêu cầu trước chưa được duyệt (chưa thấy chuyển khoản). Nhắn Night IELTS nếu bạn đã chuyển.</div>';
-          var cards = ['pro', 'astra'].map(function (k) {
-            var d = PLAN_DEF[k];
-            return '<button type="button" class="npl-plan' + (plan === k ? ' on' : '') + (k === 'astra' ? ' astra' : '') + '" data-plan="' + k + '">' + (k === 'astra' ? '<span class="npl-hot">Đầy đủ nhất</span>' : '') +
-              '<b>' + d.icon + ' ' + d.name + '</b><span class="npl-pp">' + oldP(planPrice(k, 1)) + money(planPrice(k, 1)) + '<small>/tháng</small></span><ul>' + d.perks.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></button>';
+          /* 14/12: Astra lên đầu (khuyên dùng, rộng cả hàng), rồi Pro, rồi 2 gói lẻ Speaking / Writing */
+          var cards = ['astra', 'pro', 'speaking', 'writing'].map(function (k) {
+            var d = PLAN_DEF[k], p1 = planPrice(k, 1);
+            return '<button type="button" class="npl-plan' + (plan === k ? ' on' : '') + (k === 'astra' ? ' astra' : '') + (SKILL_PLANS[k] ? ' lite' : '') + '" data-plan="' + k + '">' + (k === 'astra' ? '<span class="npl-hot">Khuyên dùng</span>' : '') +
+              '<b>' + (d.icon ? d.icon + ' ' : '') + d.name + '</b><span class="npl-pp">' + oldP(p1, k) + money(p1) + '<small>/tháng</small></span>' + (k === 'astra' ? '<span class="npl-day">≈ ' + money(Math.round(p1 / 30 / 100) * 100) + ' mỗi ngày</span>' : '') +
+              '<ul>' + d.perks.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></button>';
           }).join('');
-          var chips = MONTHS.map(function (m) {
+          var sw = planPrice('speaking', 1) + planPrice('writing', 1), ast = planPrice('astra', 1), pp1 = planPrice('pro', 1);
+          var nudge = SKILL_PLANS[plan] ? '<div class="npl-nudge"><span>Mua lẻ cả Speaking + Writing = <b>' + money(sw) + '</b>/tháng. ' + (ast - sw > 0 ? 'Thêm <b>' + money(ast - sw) + '</b>' : 'Cùng giá đó') + ' là có <b>Astra</b>: cả hai kỹ năng + 5 khoá học + chép chính tả.</span><button type="button" data-plan="astra">Chọn Astra</button></div>'
+            : plan === 'pro' ? '<div class="npl-nudge"><span>Thêm <b>' + money(ast - pp1) + '</b>/tháng là có <b>Astra</b>: mở thêm cả 5 khoá học + chép chính tả Listening.</span><button type="button" data-plan="astra">Chọn Astra</button></div>' : '';
+          var chips = monthsOf(plan).map(function (m) {
             var pr = planPrice(plan, m), bs = planPrice(plan, 1) * m, sv = bs > pr ? Math.round((1 - pr / bs) * 100) : 0;
-            return '<button type="button" class="npl-m' + (months === m ? ' on' : '') + '" data-m="' + m + '">' + (m === 3 ? '<span class="npl-hot">Phổ biến</span>' : '') + '<b>' + m + ' tháng</b>' + oldP(pr) + '<span>' + money(pr) + '</span>' + (sv ? '<small>tiết kiệm ' + sv + '%</small>' : '<small>&nbsp;</small>') + '</button>';
-          }).join('');
+            return '<button type="button" class="npl-m' + (months === m ? ' on' : '') + '" data-m="' + m + '">' + (m === 3 ? '<span class="npl-hot">Phổ biến</span>' : '') + '<b>' + m + ' tháng</b>' + oldP(pr, plan) + '<span>' + money(pr) + '</span>' + (sv ? '<small>tiết kiệm ' + sv + '%</small>' : '<small>&nbsp;</small>') + '</button>';
+          }).join('') + (SKILL_PLANS[plan] ? '<p class="npl-note" style="grid-column:1/-1;margin:2px 0 0;text-align:center">Gói lẻ chỉ mua theo tháng. Muốn mua 3 hoặc 6 tháng cho rẻ hơn, chọn Pro hoặc Astra.</p>' : '');
           var hasBank = settings.acc || settings.qr, dq = vietQR(settings, price, code);
-          box.innerHTML = hd + status + '<div class="npl-plans">' + cards + '</div>' + compareHtml() + '<div class="npl-ms">' + chips + '</div>' +
-            '<div class="npl-price">' + oldP(price) + '<b>' + money(price) + '</b>' + offTag() + '<span>' + months + ' tháng' + (months > 1 ? ' · ≈ ' + money(per) + '/tháng' + (save ? ' · tiết kiệm ' + save + '%' : '') : '') + '</span></div>' +
+          box.innerHTML = hd + status + '<div class="npl-plans">' + cards + '</div>' + nudge + compareHtml() + '<div class="npl-ms' + (SKILL_PLANS[plan] ? ' one' : '') + '">' + chips + '</div>' +
+            '<div class="npl-price">' + oldP(price, plan) + '<b>' + money(price) + '</b>' + (plan === 'astra' ? offTag() : '') + '<span>' + months + ' tháng' + (months > 1 ? ' · ≈ ' + money(per) + '/tháng' + (save ? ' · tiết kiệm ' + save + '%' : '') : '') + '</span></div>' +
             (hasBank ? '<div class="npl-pay">' + (dq ? '<img src="' + esc(dq) + '" alt="QR chuyển khoản"' + (settings.qr ? ' onerror="this.onerror=null;this.src=\'' + esc(settings.qr) + '\'"' : '') + '>' : (settings.qr ? '<img src="' + esc(settings.qr) + '" alt="QR chuyển khoản">' : '')) +
               '<div class="npl-kv"><div><span>Ngân hàng</span><b>' + esc(settings.bank || '') + '</b></div>' +
               '<div><span>Số tài khoản</span><b>' + esc(settings.acc || '') + (settings.acc ? copyBtn(settings.acc) : '') + '</b></div>' +
@@ -441,7 +470,7 @@
             setTimeout(function () { location.reload(); }, 3000);
           });
           wireCopy(box);
-          box.querySelectorAll('[data-plan]').forEach(function (x) { x.onclick = function () { plan = x.dataset.plan; paint(); }; });
+          box.querySelectorAll('[data-plan]').forEach(function (x) { x.onclick = function () { plan = x.dataset.plan; if (monthsOf(plan).indexOf(months) < 0) months = SKILL_PLANS[plan] ? 1 : 3; paint(); }; });
           box.querySelectorAll('[data-m]').forEach(function (x) { x.onclick = function () { months = +x.dataset.m; paint(); }; });
           var b = box.querySelector('#npl-sent');
           if (b) b.onclick = function () {
@@ -457,7 +486,7 @@
   }
 
   /* ---------- Quản lý tài khoản (giáo viên) ---------- */
-  var ROLE_LABEL = { user: 'User', pro: 'Pro', astra: 'Astra', student: 'Học sinh', admin: 'Giáo viên', teacher: 'Gói giáo viên' };
+  var ROLE_LABEL = { user: 'User', pro: 'Pro', astra: 'Astra', speaking: 'Speaking', writing: 'Writing', student: 'Học sinh', admin: 'Giáo viên', teacher: 'Gói giáo viên' };
   function pendingCount() {
     return fb().then(function (o) {
       return o.fs.getDocs(o.fs.query(o.fs.collection(o.db, 'proRequests'), o.fs.where('status', '==', 'pending'))).then(function (s) { return s.size; });
@@ -481,16 +510,16 @@
     function uOf(uid) { for (var i = 0; i < users.length; i++) if (users[i].uid === uid) return users[i]; return null; }
     /* r: user | student | pro | astra (pro/astra = role 'pro' + tier). addMonths: số tháng cộng thêm (0 = chỉ cho 1 tháng nếu đang hết hạn) */
     function setRole(uid, r, addMonths) {
-      var u = uOf(uid) || {}, paid = r === 'pro' || r === 'astra', data = { role: paid ? 'pro' : r };
+      var u = uOf(uid) || {}, paid = !!PLAN_DEF[r], data = { role: paid ? 'pro' : r };
       if (paid) {
         data.tier = r;
         var base = Math.max(Date.now(), Number(u.proUntil) || 0);
-        if (addMonths) data.proUntil = base + addMonths * MONTH;
+        if (addMonths) { var pa = planAfter(u, r, addMonths); data.tier = pa.tier; data.proUntil = pa.until; }   // 14/12: đổi gói thì quy đổi ngày còn lại theo giá
         else if (!(Number(u.proUntil) > Date.now())) data.proUntil = base + MONTH;
       }
       return o.fs.setDoc(o.fs.doc(o.db, 'users', uid), data, { merge: true }).then(function () {
         Object.assign(u, data); changed();
-        if (!ONE_KEY && paid && !u.groqKey && payServer()) {
+        if (!ONE_KEY && paid && !SKILL_PLANS[r] && !u.groqKey && payServer()) {
           payApi('assign', { uid: uid }).then(function (j) {
             if (j.key) { u.groqKey = j.key; pill('🔑 Đã tự cấp key AI từ kho cho ' + esc(u.email || u.name || 'tài khoản') + (j.had ? ' (key cũ)' : ''), 3500); if (tab === 'all') paintList(); }
             else if (j.empty) pill('⚠️ Kho key AI đã hết — tài khoản này tạm dùng AI qua máy chủ chung. Nạp thêm key trong 👑 Tài khoản → Cài đặt.', 6000);
@@ -500,18 +529,18 @@
     }
     function decide(uid, how) {
       var rq = reqs.filter(function (x) { return x.uid === uid; })[0] || {};
-      var p = how === 'reject' ? Promise.resolve() : how === 'approve' ? setRole(uid, rq.plan === 'pro' ? 'pro' : 'astra', Number(rq.months) || 1) : setRole(uid, how, 0);
+      var p = how === 'reject' ? Promise.resolve() : how === 'approve' ? setRole(uid, PLAN_DEF[rq.plan] ? rq.plan : 'astra', SKILL_PLANS[rq.plan] ? 1 : Number(rq.months) || 1) : setRole(uid, how, 0);
       return p.then(function () {
         return o.fs.setDoc(o.fs.doc(o.db, 'proRequests', uid), { status: how === 'reject' ? 'rejected' : 'approved', decidedAt: Date.now(), decidedAs: how }, { merge: true });
       }).then(function () { reqs = reqs.filter(function (r) { return r.uid !== uid; }); paint(); changed(); });
     }
-    function tag(u) { var r = effRole(u), raw = u.role || 'user'; return '<span class="npl-tag ' + r + '">' + (raw === 'pro' && r === 'user' ? (u.tier === 'pro' ? 'Pro' : 'Astra') + ' hết hạn' : r === 'pro' ? (tierOf(u) === 'pro' ? '⭐ Pro' : '🌟 Astra') : ROLE_LABEL[r] || r) + (!u.role ? ' · chưa xác nhận' : '') + '</span>'; }
+    function tag(u) { var r = effRole(u), raw = u.role || 'user', sk = skillPlan(u); if (sk) return '<span class="npl-tag pro">' + PLAN_DEF[sk].name + '</span>'; return '<span class="npl-tag ' + r + '">' + (raw === 'pro' && r === 'user' ? (PLAN_DEF[u.tier] && u.tier !== 'astra' ? PLAN_DEF[u.tier].name : 'Astra') + ' hết hạn' : r === 'pro' ? (tierOf(u) === 'pro' ? '⭐ Pro' : '🌟 Astra') : ROLE_LABEL[r] || r) + (!u.role ? ' · chưa xác nhận' : '') + '</span>'; }
     function who(u) { return '<img loading="lazy" decoding="async" src="' + esc(u.photo || '') + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="npl-who"><b>' + esc(u.name || (u.email ? u.email.split('@')[0] : '') || u.orderName || '(chưa có tên)') + '</b><small>' + esc(u.email || '') + '</small></div>'; }
     function rowHtml(u) {
       var r = effRole(u), raw = u.role || 'user';
       return '<div class="npl-row" data-uid="' + esc(u.uid) + '">' + who(u) + tag(u) +
         (raw === 'pro' && u.proUntil ? '<span style="font-size:12px;color:#6B6B78">đến ' + dmy(u.proUntil) + '</span>' : '') +
-        (r === 'admin' ? '' : '<select class="npl-sel" data-role>' + ['user', 'pro', 'astra', 'student'].map(function (x) { var cur = raw === 'pro' ? (u.tier === 'pro' ? 'pro' : 'astra') : raw; return '<option value="' + x + '"' + (cur === x ? ' selected' : '') + '>' + ROLE_LABEL[x] + '</option>'; }).join('') + '</select>' +
+        (r === 'admin' ? '' : '<select class="npl-sel" data-role>' + ['user', 'speaking', 'writing', 'pro', 'astra', 'student'].map(function (x) { var cur = raw === 'pro' ? (PLAN_DEF[u.tier] ? u.tier : 'astra') : raw; return '<option value="' + x + '"' + (cur === x ? ' selected' : '') + '>' + ROLE_LABEL[x] + '</option>'; }).join('') + '</select>' +
           (raw === 'pro' ? '<button class="npl-btn sm gold" data-plus>+1 tháng</button><input class="npl-inp" data-key type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Key Groq cấp riêng (gsk_…)" value="' + esc(u.groqKey || '') + '" style="flex:1;min-width:170px;padding:6px 10px;font-size:12px;-webkit-text-security:disc"><button class="npl-btn sm" data-savekey>' + (u.groqKey ? 'Đổi key' : 'Lưu key') + '</button>' : '')) + '</div>';
     }
     function paintList() {
@@ -536,7 +565,8 @@
     /* 14/12: KÍCH HOẠT TAY — khách chuyển khoản sai nội dung nên web không tự mở gói: tìm Gmail, chọn gói, thời hạn, bấm kích hoạt */
     var G = { uid: '', q: '', plan: 'astra', m: 1, date: '' };
     function endOfDay(v) { var p = String(v || '').split('-'); if (p.length !== 3) return 0; return new Date(+p[0], +p[1] - 1, +p[2], 23, 59, 59).getTime(); }
-    function grantUntil(u) { if (G.m === 'date') return endOfDay(G.date); return Math.max(Date.now(), Number(u.proUntil) || 0) + G.m * MONTH; }
+    function grantRes(u) { if (G.m === 'date') return { tier: G.plan, until: endOfDay(G.date) }; return planAfter(u, G.plan, G.m); }
+    function grantUntil(u) { return grantRes(u).until; }
     function gResults() {
       var qq = G.q.trim().toLowerCase(); if (qq.length < 2) return '<p class="npl-note" style="margin:6px 0 0">Gõ ít nhất 2 ký tự của Gmail hoặc tên.</p>';
       var L = users.filter(function (u) { return ((u.email || '') + ' ' + (u.name || '')).toLowerCase().indexOf(qq) >= 0; }).slice(0, 6);
@@ -547,19 +577,21 @@
       if (!u) return h + '<input class="npl-inp" id="npl-gq" type="search" placeholder="Tìm Gmail hoặc tên học sinh…" autocomplete="off" value="' + esc(G.q) + '"><div id="npl-gres">' + (G.q ? gResults() : '') + '</div></div>';
       var raw = u.role || 'user', until = grantUntil(u), today = new Date(); today = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
       h += '<div class="npl-row" style="margin:0">' + who(u) + tag(u) + (raw === 'pro' && u.proUntil ? '<span style="font-size:12px;color:#6B6B78">đến ' + dmy(u.proUntil) + '</span>' : '') + '<button class="npl-btn sm ghost" data-gclear type="button">Đổi người</button></div>';
-      h += '<div class="npl-gl">Gói</div><div class="npl-seg" style="margin:0">' + ['pro', 'astra'].map(function (k) { return '<button type="button" data-gplan="' + k + '"' + (G.plan === k ? ' class="on"' : '') + '>' + PLAN_DEF[k].name + '</button>'; }).join('') + '</div>';
-      h += '<div class="npl-gl">Thời hạn' + (Number(u.proUntil) > Date.now() && G.m !== 'date' ? ' <small>(cộng thêm vào hạn hiện tại)</small>' : '') + '</div><div class="npl-seg" style="margin:0">' + [1, 3, 6].map(function (m) { return '<button type="button" data-gm="' + m + '"' + (G.m === m ? ' class="on"' : '') + '>' + m + ' tháng</button>'; }).join('') + '<button type="button" data-gm="date"' + (G.m === 'date' ? ' class="on"' : '') + '>Đến ngày…</button></div>';
+      if (SKILL_PLANS[G.plan] && G.m !== 'date' && G.m !== 1) G.m = 1;
+      h += '<div class="npl-gl">Gói</div><div class="npl-seg" style="margin:0">' + ['speaking', 'writing', 'pro', 'astra'].map(function (k) { return '<button type="button" data-gplan="' + k + '"' + (G.plan === k ? ' class="on"' : '') + '>' + PLAN_DEF[k].name + '</button>'; }).join('') + '</div>';
+      var gr = grantRes(u), cur = curTier(u);
+      h += '<div class="npl-gl">Thời hạn' + (cur && G.m !== 'date' ? ' <small>(' + (cur === G.plan ? 'cộng thêm vào hạn hiện tại' : 'số ngày còn lại của gói ' + PLAN_DEF[cur].name + ' được quy đổi theo giá') + ')</small>' : '') + '</div><div class="npl-seg" style="margin:0">' + monthsOf(G.plan).map(function (m) { return '<button type="button" data-gm="' + m + '"' + (G.m === m ? ' class="on"' : '') + '>' + m + ' tháng</button>'; }).join('') + '<button type="button" data-gm="date"' + (G.m === 'date' ? ' class="on"' : '') + '>Đến ngày…</button></div>';
       if (G.m === 'date') h += '<input class="npl-inp" id="npl-gdate" type="date" min="' + today + '" value="' + esc(G.date) + '" style="margin-top:8px">';
       var ok = until > Date.now();
-      h += '<div class="npl-gok">' + (ok ? 'Sau khi kích hoạt: <b>' + PLAN_DEF[G.plan].name + '</b> dùng đến hết ngày <b>' + dmy(until) + '</b>' : 'Chọn ngày hết hạn') + '</div>' +
+      h += '<div class="npl-gok">' + (ok ? 'Sau khi kích hoạt: <b>' + PLAN_DEF[gr.tier].name + '</b> dùng đến hết ngày <b>' + dmy(until) + '</b>' + (gr.kept ? ' <small>(đang có gói ' + PLAN_DEF[gr.tier].name + ' cao hơn nên giữ gói đó, quy tiền ra thêm ngày)</small>' : '') : 'Chọn ngày hết hạn') + '</div>' +
         '<button class="npl-btn gold" data-gdo type="button" style="width:100%"' + (ok && raw !== 'admin' ? '' : ' disabled') + '>' + (raw === 'admin' ? 'Không đổi được tài khoản giáo viên' : 'Kích hoạt') + '</button></div>';
       return h;
     }
     function grantDo(btn) {
       var u = uOf(G.uid); if (!u) return;
-      var raw = u.role || 'user', until = grantUntil(u); if (!(until > Date.now()) || raw === 'admin') return;
+      var raw = u.role || 'user', gr = grantRes(u), until = gr.until; if (!(until > Date.now()) || raw === 'admin') return;
       if (raw === 'student' && !confirm(esc(u.email || u.name || '') + ' đang là Học sinh. Chuyển sang ' + PLAN_DEF[G.plan].name + '?')) return;
-      var data = { tier: G.plan, proUntil: until, lastGrant: { at: Date.now(), plan: G.plan, months: G.m === 'date' ? 0 : G.m, until: until, manual: true } };
+      var data = { tier: gr.tier, proUntil: until, lastGrant: { at: Date.now(), plan: G.plan, months: G.m === 'date' ? 0 : G.m, until: until, manual: true } };
       if (raw !== 'teacher') data.role = 'pro';   // giáo viên: giữ vai trò giáo viên, chỉ thêm hạn gói học sinh
       btn.disabled = true; btn.textContent = 'Đang kích hoạt…';
       o.fs.setDoc(o.fs.doc(o.db, 'users', u.uid), data, { merge: true }).then(function () {
@@ -567,7 +599,7 @@
         var hasReq = reqs.some(function (r) { return r.uid === u.uid; });
         return hasReq ? o.fs.setDoc(o.fs.doc(o.db, 'proRequests', u.uid), { status: 'approved', decidedAt: Date.now(), decidedAs: 'manual' }, { merge: true }).then(function () { reqs = reqs.filter(function (r) { return r.uid !== u.uid; }); }) : null;
       }).then(function () {
-        pill('Đã kích hoạt ' + PLAN_DEF[G.plan].name + ' cho ' + esc(u.email || u.name || 'tài khoản') + ' đến hết ngày ' + dmy(until), 5000);
+        pill('Đã kích hoạt ' + PLAN_DEF[gr.tier].name + ' cho ' + esc(u.email || u.name || 'tài khoản') + ' đến hết ngày ' + dmy(until), 5000);
         G = { uid: '', q: '', plan: G.plan, m: 1, date: '' }; paint();
       }).catch(function (er) { btn.disabled = false; btn.textContent = 'Kích hoạt'; alert('Lỗi: ' + (er.code || er.message)); });
     }
@@ -640,7 +672,7 @@
       if (e.target.id === 'npl-gdate') { G.date = e.target.value; paint(); }
     });
     body.addEventListener('click', function (e) {
-      var gp = e.target.closest('[data-gu]'); if (gp) { G.uid = gp.dataset.gu; var gu = uOf(G.uid) || {}; G.plan = gu.tier === 'pro' ? 'pro' : 'astra'; paint(); return; }
+      var gp = e.target.closest('[data-gu]'); if (gp) { G.uid = gp.dataset.gu; var gu = uOf(G.uid) || {}; G.plan = PLAN_DEF[gu.tier] ? gu.tier : 'astra'; paint(); return; }
       if (e.target.closest('[data-gclear]')) { G.uid = ''; paint(); var qi = body.querySelector('#npl-gq'); if (qi) qi.focus(); return; }
       var gpl = e.target.closest('[data-gplan]'); if (gpl) { G.plan = gpl.dataset.gplan; paint(); return; }
       var gmm = e.target.closest('[data-gm]'); if (gmm) { G.m = gmm.dataset.gm === 'date' ? 'date' : Number(gmm.dataset.gm); paint(); return; }
@@ -684,7 +716,7 @@
           .catch(function (er) { sk.disabled = false; alert('Lỗi: ' + (er.code || er.message)); });
         return;
       }
-      if (plus) { plus.disabled = true; var pu = uOf(uid) || {}; setRole(uid, pu.tier === 'pro' ? 'pro' : 'astra', 1).then(paint).catch(function (er) { plus.disabled = false; alert('Lỗi: ' + (er.code || er.message)); }); }
+      if (plus) { plus.disabled = true; var pu = uOf(uid) || {}; setRole(uid, PLAN_DEF[pu.tier] ? pu.tier : 'astra', 1).then(paint).catch(function (er) { plus.disabled = false; alert('Lỗi: ' + (er.code || er.message)); }); }
     });
     body.addEventListener('change', function (e) {
       var sel = e.target.closest('[data-role]'); if (!sel) return;
@@ -753,7 +785,7 @@
     var paidNoKey = false;
     return ensure().then(function () {
       var r0 = role();
-      paidNoKey = r0 === 'pro' || (ONE_KEY && (r0 === 'admin' || r0 === 'student'));   // không giới hạn: Pro / Astra / Học sinh / admin
+      paidNoKey = r0 === 'pro' || (ONE_KEY && (r0 === 'admin' || r0 === 'student')) || (ONE_KEY && skillPlan() === skill);   // 14/12: gói Speaking / Writing   // không giới hạn: Pro / Astra / Học sinh / admin
       if (!freeOK() && !paidNoKey) { var e0 = new Error(role() === 'pro' ? 'AI của tài khoản bạn đang được kích hoạt, bạn chờ một lát hoặc nhắn Night IELTS nhé.' : 'Chưa có API key AI. Bấm nút bánh răng ⚙️ để nhập key.'); e0.code = 'NO_KEY'; throw e0; }
       if (!settings.aiProxy) throw new Error('AI miễn phí đang tạm tắt. Nhắn admin Night IELTS, hoặc nâng cấp ⭐ Pro và nhập API key riêng.');
       return fb();
@@ -894,7 +926,7 @@
         box.innerHTML = hd +
           '<p style="margin:0 0 4px;font-weight:800;font-size:16px">' + esc(name) + '</p>' +
           '<div class="npl-price">' + oldP(price) + '<b>' + money(price) + '</b>' + offTag() + '<span>chỉ mở <b>riêng khoá này</b> trong 30 ngày</span></div>' +
-          (me && me.role === 'pro' && tierOf(me) !== 'pro' ? '' :
+          (me && tierOf(me) === 'astra' ? '' :
             '<div class="npl-up"><b class="t">💡 Thêm ' + money(planPrice('astra', 1) - price) + ' là lên 🌟 Astra 1 tháng (' + money(planPrice('astra', 1)) + ')</b>' +
             '<p>Mở <b>cả 5 khoá học</b> (Giao tiếp, Speaking 6.0, Writing 6.0→8.0, 25 Chuyên đề, Tiếng Trung) + <b>AI chấm Speaking & Writing không giới hạn</b> + chép chính tả Listening. Mua lẻ khoá chỉ mở 1 khoá, không có AI.</p>' +
             '<button type="button" class="npl-btn gold" data-astra style="width:100%">Xem gói Astra →</button></div>') +
@@ -1045,7 +1077,7 @@
   window.NightPlan = {
     FREE_LESSONS: FREE_LESSONS, init: boot, role: role, effRole: effRole, me: function () { return me; }, settings: function () { return settings; },
     freeOK: freeOK, proxyOK: function () { var r = role(); return r === 'pro' || (ONE_KEY && (r === 'admin' || r === 'student')); }, courseAccess: courseAccess, lessonFree: lessonFree,
-    openUpgrade: openUpgrade, openAdmin: openAdmin, pendingCount: pendingCount, isTeacher: function (u) { return isTeacher(u || me); }, classOnly: function () { return classOnly(); }, tierOf: tierOf, payApi: payApi, fb: fb, TEACHER_PRICES: TEACHER_PRICES, teacherPrice: teacherPrice, openTeacherBuy: openTeacherBuy, money: function (n) { return money(n); },
+    openUpgrade: openUpgrade, openAdmin: openAdmin, skillPlan: function (u) { return skillPlan(u); }, pendingCount: pendingCount, isTeacher: function (u) { return isTeacher(u || me); }, classOnly: function () { return classOnly(); }, tierOf: tierOf, payApi: payApi, fb: fb, TEACHER_PRICES: TEACHER_PRICES, teacherPrice: teacherPrice, openTeacherBuy: openTeacherBuy, money: function (n) { return money(n); },
     groqFetch: groqFetch, tts: tts, idToken: idToken, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
   };
   /* Nút "Góp ý · Khiếu nại" -> mở Zalo của giáo viên (số nhập trong 👑 Tài khoản → Cài đặt) */

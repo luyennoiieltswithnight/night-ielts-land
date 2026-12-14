@@ -269,7 +269,7 @@ function doPost(e) {
     if (req.kind === 'tts') return out_(tts_(user, req));   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
     if (!openaiKey_() && !groqKey_()) return out_({ error: 'AI đang bảo trì, bạn chờ một lát hoặc nhắn Night IELTS nhé.' });
     const skill = req.skill === 'writing' ? 'writing' : 'speaking';
-    const paid = isPaid_(user.uid, req.idToken);   // Pro / Astra còn hạn, chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
+    const paid = isPaid_(user.uid, req.idToken, skill);   // Pro / Astra còn hạn (14/12: gói lẻ Speaking / Writing chỉ cho đúng kỹ năng đó), chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
     if (!paid) {
       const wr = skill === 'writing', quota = function () { return wr ? writingQuota_(user.uid) : dailyQuota_(user.uid); };
       if (req.charge) { if (!(wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid))) return out_({ error: 'QUOTA', quota: quota() }); }
@@ -338,25 +338,31 @@ function withKeys_(call) {
 
 /* Kiểm tra token đăng nhập Firebase (Google xác thực giúp), nhớ 50 phút cho đỡ chậm. */
 /* Tài khoản Pro / Astra còn hạn? Đọc users/<uid> bằng chính idToken của học sinh (rules cho phép đọc). Nhớ 10 phút. */
-function isPaid_(uid, tok) {
+function isPaid_(uid, tok, skill) {
   const c = CacheService.getScriptCache(), k = 'paid_' + uid, hit = c.get(k);
-  if (hit) return hit === '1';
-  let ok = false;
+  // '1' = trả phí đủ (Pro/Astra/…), 'S' = chỉ gói Speaking, 'W' = chỉ gói Writing, '0' = miễn phí
+  const pass = v => v === '1' || (v === 'S' && skill === 'speaking') || (v === 'W' && skill === 'writing');
+  if (hit) return pass(hit);
+  let ok = false, one = '';
   try {
-    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + uid + '?mask.fieldPaths=role&mask.fieldPaths=proUntil&mask.fieldPaths=tPlan&mask.fieldPaths=viaT',
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + uid + '?mask.fieldPaths=role&mask.fieldPaths=tier&mask.fieldPaths=proUntil&mask.fieldPaths=tPlan&mask.fieldPaths=viaT',
       { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
     if (r.getResponseCode() === 200) {
       const f = JSON.parse(r.getContentText()).fields || {};
       const role = f.role && f.role.stringValue, until = Number(f.proUntil && (f.proUntil.integerValue || f.proUntil.doubleValue) || 0);
+      const tier = f.tier && f.tier.stringValue || '';
       ok = role === 'admin' || role === 'student' || (role === 'pro' && until > Date.now());   // Học sinh của thầy: không giới hạn
+      if (ok && role === 'pro' && (tier === 'speaking' || tier === 'writing')) { ok = false; one = tier === 'speaking' ? 'S' : 'W'; }
+      if (!ok && !one && role === 'teacher' && until > Date.now() && (tier === 'speaking' || tier === 'writing')) one = tier === 'speaking' ? 'S' : 'W';
       // 12/12 gói giáo viên: giáo viên còn hạn + học sinh trong lớp của giáo viên còn hạn
       const mv = (x, k) => { const m = x && x.mapValue && x.mapValue.fields; const v = m && m[k]; return v ? Number(v.integerValue || v.doubleValue || 0) : 0; };
       if (!ok && role === 'teacher' && mv(f.tPlan, 'until') > Date.now()) ok = true;
       if (!ok && mv(f.viaT, 'until') > Date.now()) { ok = true; const tf = f.viaT.mapValue.fields.tier; c.put('vt_' + uid, tf && tf.stringValue === 'astra' ? 'astra' : 'pro', 700); }
     }
   } catch (e) {}
-  c.put(k, ok ? '1' : '0', ok ? 600 : 30);   // chưa trả tiền: chỉ nhớ 30 giây, để người vừa mua dùng được ngay
-  return ok;
+  const v = ok ? '1' : one || '0';
+  c.put(k, v, v === '0' ? 30 : 600);   // chưa trả tiền: chỉ nhớ 30 giây, để người vừa mua dùng được ngay
+  return pass(v);
 }
 function verify_(tok) {
   if (!tok || typeof tok !== 'string') return null;

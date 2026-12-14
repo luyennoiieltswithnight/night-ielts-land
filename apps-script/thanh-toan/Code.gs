@@ -87,13 +87,15 @@ function handle(tx) {
     } else if (order.kind === 'plan' && order.plan) {
       const role = user.role || 'user';
       if (role === 'admin' || role === 'student') { log.note = 'tài khoản ' + role + ' — không đổi gói'; }
+      else if (!PLAN_P1_[order.plan]) { log.note = 'gói không rõ: ' + order.plan; }
+      else if (amount < Math.round(planPrice_(order.plan, order.months) * 0.8)) { log.note = 'số tiền quá thấp so với giá gói (cần ' + planPrice_(order.plan, order.months) + ')'; setDoc('payments/' + id, log); return { success: true, matched: false }; }
       else {
-        const base = Math.max(now, Number(user.proUntil) || 0);
-        const until = base + (Number(order.months) || 1) * MONTH;
-        const tier = order.plan === 'pro' && user.tier === 'astra' && Number(user.proUntil) > now ? 'astra' : order.plan;
-        patchDoc('users/' + order.uid, { role: 'pro', tier: tier, proUntil: until }, ['role', 'tier', 'proUntil']);
-        log.result = 'gói ' + tier + ' đến ' + new Date(until).toISOString().slice(0, 10);
-        if (!user.groqKey) {
+        // 14/12: đổi gói công bằng — ngày còn lại của gói cũ quy ra tiền theo giá 1 tháng rồi đổi sang gói mới;
+        // đang có gói cao hơn thì giữ gói đó và quy tiền gói vừa mua ra thêm ngày. Gói lẻ Speaking / Writing chỉ bán 1 tháng.
+        const r = planAfter_(user, order.plan, order.months, now);
+        patchDoc('users/' + order.uid, { role: (user.role || 'user') === 'teacher' ? 'teacher' : 'pro', tier: r.tier, proUntil: r.until }, ['role', 'tier', 'proUntil']);
+        log.result = 'gói ' + r.tier + ' đến ' + new Date(r.until).toISOString().slice(0, 10) + (r.tier !== order.plan ? ' (giữ gói cao hơn)' : '');
+        if (!user.groqKey && !PLAN_SKILL_[r.tier]) {
           try { const k = assignKey_(order.uid, user.email || ''); log.key = k ? 'đã cấp key AI từ kho' : 'KHO KEY TRỐNG — chưa cấp key'; }
           catch (x) { log.key = 'lỗi cấp key: ' + String(x && x.message || x).slice(0, 120); }
         }
@@ -119,6 +121,26 @@ function handle(tx) {
 function loadPool_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('KEY_POOL') || '[]'); } catch (x) { return []; } }
 function savePool_(p) { PropertiesService.getScriptProperties().setProperty('KEY_POOL', JSON.stringify(p)); }
 function mask_(k) { k = String(k || ''); return k.slice(0, 8) + '…' + k.slice(-4); }
+/* 14/12: giá gói (khớp PLAN_DEF trong night-plan.js; giáo viên chỉnh giá trong Cài đặt thì đọc từ publicSettings/main.plans) */
+const PLAN_P1_ = { speaking: 39000, writing: 39000, pro: 59000, astra: 79000 };
+const PLAN_PRICES_ = { pro: { 1: 59000, 3: 155000, 6: 275000 }, astra: { 1: 79000, 3: 199000, 6: 359000 }, speaking: { 1: 39000 }, writing: { 1: 39000 } };
+const PLAN_SKILL_ = { speaking: 1, writing: 1 };
+const PLAN_RANK_ = { speaking: 1, writing: 1, pro: 2, astra: 3 };
+let PLAN_SET_ = null;
+function planPrice_(plan, months) {
+  months = PLAN_SKILL_[plan] ? 1 : (Number(months) || 1);
+  if (PLAN_SET_ === null) { try { const s = getDoc('publicSettings/main') || {}; PLAN_SET_ = s.plans || {}; } catch (x) { PLAN_SET_ = {}; } }
+  const o = PLAN_SET_[plan] && Number(PLAN_SET_[plan][months]);
+  return o > 0 ? o : ((PLAN_PRICES_[plan] || {})[months] || PLAN_P1_[plan] * months);
+}
+function planAfter_(u, plan, months, now) {
+  const add = (PLAN_SKILL_[plan] ? 1 : (Number(months) || 1)) * MONTH;
+  const cur = (u.role === 'pro' || u.role === 'teacher') && Number(u.proUntil) > now ? (PLAN_P1_[u.tier] ? u.tier : 'astra') : '';
+  if (!cur || cur === plan) return { tier: plan, until: Math.max(now, Number(u.proUntil) || 0) + add };
+  const v = t => planPrice_(t, 1);
+  if (PLAN_RANK_[cur] > PLAN_RANK_[plan]) return { tier: cur, until: Number(u.proUntil) + Math.round(add * v(plan) / v(cur)) };
+  return { tier: plan, until: now + Math.round((Number(u.proUntil) - now) * v(cur) / v(plan)) + add };
+}
 function paidActive_(u) { return !!u && (u.role === 'pro' && Number(u.proUntil) > Date.now()); }
 /* Cấp key cho uid (gọi khi đã giữ khoá LockService). Đã từng được cấp thì trả lại đúng key cũ. */
 function assignKey_(uid, email) {

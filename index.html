@@ -585,7 +585,7 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261214a"></script>
+<script src="night-plan.js?v=20261214b"></script>
 <script src="night-class.js?v=20261213a" defer></script>
 <script src="night-home.js?v=1d"></script>
 <script src="night-wall.js?v=5"></script>
@@ -3507,7 +3507,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
         function roleLabel(u) {
             if (u.role === 'pro') {
                 if (u.proUntil && Number(u.proUntil) < Date.now()) return 'Thành viên';
-                return u.tier === 'pro' ? 'Pro' : 'Astra';
+                return ({ pro: 'Pro', speaking: 'Gói Speaking', writing: 'Gói Writing' })[u.tier] || 'Astra';
             }
             if (u.role === 'teacher') return u.tPlan && Number(u.tPlan.until) > Date.now() ? 'Giáo viên ' + (u.tPlan.tier === 'pro' ? 'Pro' : 'Astra') : 'Thành viên';
             if ((u.role || 'user') === 'user' && u.viaT && Number(u.viaT.until) > Date.now()) return 'Học sinh của ' + (u.viaT.tname || 'giáo viên') + ' (' + (u.viaT.tier === 'astra' ? 'Astra' : 'Pro') + ')';
@@ -3522,8 +3522,9 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             if (window.NightFame) NightFame.mount(document.getElementById('night-fame-strip'));
             window.__planReady = (showPro && window.NightPlan) ? NightPlan.init().then(me => {
                 const r = NightPlan.role();
-                document.getElementById('user-pro-label').textContent = r === 'pro' && me ? NightPlan.planName(me) + ' đến ' + new Date(me.role === 'pro' ? me.proUntil : (me.viaT && me.viaT.until) || me.proUntil).toLocaleDateString('vi-VN') : 'Nâng cấp';
-                document.getElementById('user-role').textContent = r === 'pro' ? (NightPlan.tierOf(me) === 'pro' ? 'Pro' : 'Astra') : 'Thành viên';
+                const sk = NightPlan.skillPlan && NightPlan.skillPlan(me);
+                document.getElementById('user-pro-label').textContent = (r === 'pro' || sk) && me ? NightPlan.planName(me) + ' đến ' + new Date(me.role === 'pro' ? me.proUntil : (me.viaT && me.viaT.until) || me.proUntil).toLocaleDateString('vi-VN') : 'Nâng cấp';
+                document.getElementById('user-role').textContent = r === 'pro' ? (NightPlan.tierOf(me) === 'pro' ? 'Pro' : 'Astra') : sk ? NightPlan.planName(me) : 'Thành viên';
             }).catch(() => {}) : Promise.resolve();
         }
         function showStudentButtons(uid, docUrl, hwDocUrl) {
@@ -6216,7 +6217,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             if (window.__chatPending) { start(window.__chatPending); window.__chatPending = null; }
         })();
     </script>
-<script src="https://nightielts.id.vn/vocab-teach.js?v=20261214a" defer></script>
+<script src="https://nightielts.id.vn/vocab-teach.js?v=20261214b" defer></script>
 <script type="module" src="/night-push.js?v=20261212fs"></script>
 <script src="/night-app.js" defer></script>
 <script src="/garden-promo.js?v=4" defer></script>

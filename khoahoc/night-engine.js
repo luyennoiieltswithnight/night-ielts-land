@@ -1,5 +1,5 @@
 /* Một key AI cho cả web: nạp night-plan.js (chế độ gọn) để mọi lời gọi AI đi qua máy chủ của Night IELTS */
-(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261214a'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
+(function () { if (window.NightPlan || document.querySelector('script[src*="night-plan.js"]')) return; var s = document.createElement('script'); s.src = '/night-plan.js?v=20261214b'; s.setAttribute('data-lite', ''); (document.head || document.documentElement).appendChild(s); })();
 /* Night IELTS — khung bài học dùng chung cho MỌI khóa (khoahoc/night-engine.js).
    Mỗi trang bài học nằm trong thư mục khóa (khoahoc/<khóa>/buoi-XX.html), nạp <script src="../night-engine.js"></script>
    rồi gọi NightLesson.render({...}). Tên thư mục = mã khóa (giaotiep, speaking6, …) → dùng cho link "Lộ trình"
@@ -7,7 +7,7 @@
    Gồm: giọng đọc UK/US, dịch khi bôi đen, ô ghi chú, phụ đề trực tiếp (CC), quiz, từ vựng (ảnh Irasutoya/ảnh/emoji), nút In / PDF, các khối
    Speaking (cards, criteria, formula, models, speak + nút AI). Trước đây là giaotiep-engine.js + speaking-engine.js. */
 (function() {
-  try { if (!window.__nightVoicePref) { const s = document.createElement("script"); s.src = "/tts-pref.js?v=13"; document.head.appendChild(s); } } catch (e) {}
+  try { if (!window.__nightVoicePref) { const s = document.createElement("script"); s.src = "/tts-pref.js?v=14"; document.head.appendChild(s); } } catch (e) {}
   const { useState, useRef, useEffect, useCallback } = React;
   /* Kho tiến độ (night-progress.js gắn vào khi đã đăng nhập). Mặc định: không lưu. */
   let NVP = { get: (k, d) => d, set() {}, track: false, onRemote: () => () => {} };
@@ -313,7 +313,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V) V.open(word, { sentence: V.sentenceOf(range, word) }); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js?v=20261214a", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261214b", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }
@@ -321,7 +321,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V && V.saveWord) V.saveWord(word, V.sentenceOf(range, word)); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js?v=20261214a", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261214b", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }

@@ -1,4 +1,4 @@
-(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=13';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
+(function(){try{if(window.__nightVoicePref||document.querySelector('script[src*="tts-pref.js"]'))return;var s=document.createElement('script');s.src='/tts-pref.js?v=14';(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* Night IELTS — games-core.js: phần dùng chung cho các game học tập (/games/*.html)
    - Tài khoản + quyền: buổi 1–3 của mỗi khoá ai cũng chơi; toàn bộ khoá cho Astra / người mua khoá / học sinh khoá đó / giáo viên
    - Nguồn kiến thức: từ vựng + trắc nghiệm các khoá (games/data-<khoá>.json, sinh bằng tools/build-games-data.js), từ trong Vườn của tôi (srs/{uid})
@@ -25,7 +25,7 @@
       });
     }).catch(function (e) { console.warn('Game: chưa đăng nhập được', e); return ME; }));
   }
-  function role(u) { return (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u); }
+  function role(u) { return (function(u){u=u||{};var r=u.role||'user',n=Date.now();if(r==='teacher')return u.tPlan&&Number(u.tPlan.until)>n?'pro':'user';if(r==='pro'&&!(Number(u.proUntil)>n))r='user';if(r==='pro'&&(u.tier==='speaking'||u.tier==='writing'))r='user';if(r==='user'&&u.viaT&&Number(u.viaT.until)>n)return 'pro';return r;})(u); }
   function open(key, n) {
     if (n <= FREE_N) return true; var u = ME.doc; if (!u) return false; var r = role(u);
     if (r === 'admin' || (r === 'pro' && u.tier !== 'pro')) return true;
@@ -240,7 +240,7 @@
   function boot(o) {
     var body = frame(o.title, o.sub);
     body.innerHTML = '<p class="ng-note">Đang tải…</p>';
-    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261214a'; document.head.appendChild(p); }
+    if (!document.querySelector('script[src*="night-plan.js"]')) { var p = document.createElement('script'); p.src = '../night-plan.js?v=20261214b'; document.head.appendChild(p); }
     auth().then(function () { picker(body, o); });
     return body;
   }

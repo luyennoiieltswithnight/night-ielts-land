@@ -109,9 +109,15 @@ async function approve(code, amountNote) {
     result = 'khoá ' + o.course + ' đến ' + vd(until);
   } else {
     if (u.role === 'admin' || u.role === 'student') throw new Error('Tài khoản này là ' + u.role + ', không đổi gói được');
-    const until = Math.max(now, Number(u.proUntil) || 0) + (Number(o.months) || 1) * MONTH;
-    const tier = o.plan === 'pro' && u.tier === 'astra' && Number(u.proUntil) > now ? 'astra' : o.plan;
-    await updateDoc(doc(db, 'users', o.uid), { role: 'pro', tier, proUntil: until });
+    // 14/12: đổi gói công bằng (giống máy chủ thanh toán): ngày còn lại của gói cũ quy ra tiền theo giá 1 tháng
+    const P1 = { speaking: 39000, writing: 39000, pro: 59000, astra: 79000 }, RK = { speaking: 1, writing: 1, pro: 2, astra: 3 };
+    const want = P1[o.plan] ? o.plan : 'astra', add = (want === 'speaking' || want === 'writing' ? 1 : Number(o.months) || 1) * MONTH;
+    const cur = (u.role === 'pro' || u.role === 'teacher') && Number(u.proUntil) > now ? (P1[u.tier] ? u.tier : 'astra') : '';
+    let tier = want, until;
+    if (!cur || cur === want) until = Math.max(now, Number(u.proUntil) || 0) + add;
+    else if (RK[cur] > RK[want]) { tier = cur; until = Number(u.proUntil) + Math.round(add * P1[want] / P1[cur]); }
+    else until = now + Math.round((Number(u.proUntil) - now) * P1[cur] / P1[want]) + add;
+    await updateDoc(doc(db, 'users', o.uid), { role: u.role === 'teacher' ? 'teacher' : 'pro', tier, proUntil: until });
     result = 'gói ' + tier + ' đến ' + vd(until);
   }
   await updateDoc(doc(db, 'payOrders', code), { status: 'paid', paidAt: now, paidAmount: Number(o.amount) || 0, manual: true });
