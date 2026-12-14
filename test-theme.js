@@ -308,7 +308,7 @@
   if (window.__nightVocabHook || !/\/(reading|listening)\//.test(location.pathname)) return; window.__nightVocabHook = true;
   var add = function () {
     if (window.NightVocabTeach || document.querySelector('script[src*="vocab-teach.js"]')) return;
-    var src; try { src = new URL('vocab-teach.js?v=20261213b', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261213b'; }
+    var src; try { src = new URL('vocab-teach.js?v=20261213b', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214a').href; } catch (e) { src = 'https://nightielts.id.vn/vocab-teach.js?v=20261213b'; }
     var s = document.createElement('script'); s.src = src; s.defer = true; document.head.appendChild(s);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
@@ -626,7 +626,7 @@
 (function () {
   if (!/\/(reading|listening)\//.test(location.pathname) || window.__nvPen) return;
   window.__nvPen = true;
-  var src; try { src = new URL('night-board.js?v=20261209a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261212t2').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
+  var src; try { src = new URL('night-board.js?v=20261209a', document.currentScript ? document.currentScript.src : 'https://nightielts.id.vn/test-theme.js?v=20261214a').href; } catch (e) { src = '/night-board.js?v=20261202d'; }
   var sc = document.createElement('script'); sc.src = src;
   sc.onload = function () { if (window.NightBoard) window.NightBoard.setup({}); };
   (document.head || document.documentElement).appendChild(sc);
@@ -890,7 +890,7 @@
   function css() {
     if (document.getElementById('nv-dict-css')) return;
     var st = document.createElement('style'); st.id = 'nv-dict-css';
-    st.textContent = '#nv-dict-pill{position:fixed;right:16px;bottom:18px;z-index:9400;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 18px;background:linear-gradient(135deg,#6C70DC,#9B7BEA);color:#fff;font:800 14px "Plus Jakarta Sans",system-ui,sans-serif;cursor:pointer;box-shadow:0 14px 28px -12px rgba(76,63,168,.8);animation:nvDictIn .5s cubic-bezier(.2,1.4,.4,1)}#nv-dict-pill:hover{transform:translateY(-2px)}#nv-dict-pill small{background:#FFD66B;color:#3A2410;border-radius:99px;padding:2px 7px;font-size:10.5px}@keyframes nvDictIn{from{transform:translateY(20px);opacity:0}}' +
+    st.textContent = '#nv-dict-pill.dock{position:static!important;padding:8px 14px!important;font-size:13px!important;box-shadow:none!important;animation:none!important;flex:none;white-space:nowrap}#nv-dict-pill.dock small{font-size:10px}' + '#nv-dict-pill{position:fixed;right:16px;bottom:18px;z-index:9400;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 18px;background:linear-gradient(135deg,#6C70DC,#9B7BEA);color:#fff;font:800 14px "Plus Jakarta Sans",system-ui,sans-serif;cursor:pointer;box-shadow:0 14px 28px -12px rgba(76,63,168,.8);animation:nvDictIn .5s cubic-bezier(.2,1.4,.4,1)}#nv-dict-pill:hover{transform:translateY(-2px)}#nv-dict-pill small{background:#FFD66B;color:#3A2410;border-radius:99px;padding:2px 7px;font-size:10.5px}@keyframes nvDictIn{from{transform:translateY(20px);opacity:0}}' +
       '#nv-dict-ov{position:fixed;inset:0;z-index:100060;background:rgba(27,31,75,.6);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(4px)}' +
       '#nv-dict-ov .bx{width:100%;max-width:460px;background:#fff;border-radius:26px;padding:20px;font:500 14px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;color:#24242A;max-height:calc(100vh - 32px);overflow:auto}' +
       '#nv-dict-ov h3{margin:0 0 4px;font-size:19px;font-weight:900}#nv-dict-ov p{margin:0 0 12px;color:#6B6B78}' +
@@ -905,7 +905,11 @@
     var b = document.getElementById('nv-dict-pill');
     if (!has) { if (b) b.remove(); return; }
     css();
-    if (!b) { b = document.createElement('button'); b.id = 'nv-dict-pill'; b.type = 'button'; b.innerHTML = '<i class="fa-solid fa-keyboard"></i> Chép chính tả <small>ASTRA</small>'; b.onclick = function () { lib().then(function (D) { return D.canUse(); }).then(function (ok) { if (ok) menu(); }).catch(function () {}); }; document.body.appendChild(b); }
+    if (!b) { b = document.createElement('button'); b.id = 'nv-dict-pill'; b.type = 'button'; b.innerHTML = '<i class="fa-solid fa-keyboard"></i> Chép chính tả <small>ASTRA</small>'; b.onclick = function () { lib().then(function (D) { return D.canUse(); }).then(function (ok) { if (ok) menu(); }).catch(function () {}); }; }
+    // 14/12: gắn nút lên thanh trên cùng của đề (cạnh "Nộp bài") để không che nút / đáp án ở góc dưới; trang không có thanh đó thì mới để nổi
+    var dock = document.querySelector('.header .header-right');
+    if (dock) { b.classList.add('dock'); if (b.parentNode !== dock) { var sub = document.getElementById('main-submit-btn'); dock.insertBefore(b, innerWidth < 700 ? dock.firstChild : sub && sub.parentNode === dock ? sub : null); } /* điện thoại: thanh trượt ngang, để nút lên đầu cho dễ thấy */ }
+    else if (!b.parentNode) document.body.appendChild(b);
   }
   function menu() {
     var D = window.NVDict; css();
