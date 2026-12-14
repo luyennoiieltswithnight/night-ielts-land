@@ -97,7 +97,9 @@
       if (!r) return null;
       const b = await r.blob(); if (b.size < 2000) return null;
       CA.blob[f] = URL.createObjectURL(b);
-      const el = CA.els[f]; if (el && el.paused && el !== CA.cur) { el.src = CA.blob[f]; }
+      const el = CA.els[f];
+      if (el) { if (el.paused && el !== CA.cur && !el.muted) el.src = CA.blob[f]; }
+      else { const n = CA.els[f] = new Audio(); n.preload = "auto"; n.setAttribute("playsinline", ""); n.src = CA.blob[f]; try { n.load(); } catch (e) {} }   // tạo + nạp sẵn để bấm là phát
       return CA.blob[f];
     })().catch(() => null);
     return CA.warm[f];
@@ -121,26 +123,46 @@
   /* giọng đang chọn: giọng Mỹ/Anh theo nút UK·US, nam/nữ theo "Chọn giọng" (mặc định nữ) */
   function caGender() { let v = ""; try { v = localStorage.getItem("nightVoice_en") || ""; } catch (e) {} const m = v.match(/^__cloud:(?:us|gb)-([fm])$/); return m ? m[1] : "f"; }
   function caVid(g) { return (ACCENT === "en-US" ? "us" : "gb") + "-" + (g || caGender()); }
-  function caStop() { CA.seq++; clearTimeout(CA.timer); if (CA.cur) { try { CA.cur.pause(); } catch (e) {} CA.cur = null; } }
+  function caStop() { CA.seq++; clearTimeout(CA.timer); clearTimeout(CA.wt); if (CA.cur) { try { CA.cur.pause(); } catch (e) {} CA.cur = null; } }
   function caSeg(text, vid) { const e = CA.idx && CA.idx[vid]; const k = e && e.k[caNorm(text)]; return k ? { f: e.f, s: k[0], d: k[1] } : null; }
   /* phát 1 đoạn trong file của buổi; done() khi xong. Trả về false nếu câu này chưa có sẵn */
+  /* 14/12 (iPad): mỗi file 1 thẻ audio, tạo sẵn + tải sẵn khi file về máy để lúc bấm là phát ngay */
+  function caEl(f) { let a = CA.els[f]; if (!a) { a = CA.els[f] = new Audio(); a.preload = "auto"; a.setAttribute("playsinline", ""); a.src = caUrl(f); } return a; }
+  /* iPad/iPhone chỉ cho phát tiếng khi play() được gọi NGAY lúc bấm. Gọi play() câm 1 lần trong lúc bấm để "mở khoá" thẻ audio,
+     sau đó thẻ này phát được dù đang chờ tải hay đang đọc câu tiếp theo của hội thoại (file giọng kia). */
+  function caUnlock(f) {
+    const a = caEl(f); if (a.__unl) return a; a.__unl = 1;
+    if (!a.paused) return a;
+    try {
+      a.muted = true; const p = a.play();
+      const back = () => { if (a.muted) { try { a.pause(); } catch (e) {} a.muted = false; } };
+      if (p && p.then) p.then(back, () => { a.__unl = 0; a.muted = false; }); else back();
+    } catch (e) { a.muted = false; }
+    return a;
+  }
   function caPlaySeg(seg, rate, seq, done) {
-    let a = CA.els[seg.f];
     caWarm(seg.f);
-    if (!a) { a = CA.els[seg.f] = new Audio(); a.preload = "auto"; a.src = caUrl(seg.f); }
-    else if (CA.blob[seg.f] && a.src !== CA.blob[seg.f] && a.paused) a.src = CA.blob[seg.f];
+    const a = caUnlock(seg.f);
+    if (CA.blob[seg.f] && a.src !== CA.blob[seg.f] && a.paused && !a.muted) a.src = CA.blob[seg.f];
     CA.cur = a;
     const pr = Math.max(0.75, Math.min(1, (rate || 0.9) / 0.9));
+    /* 14/12: dừng theo VỊ TRÍ trong file chứ không theo đồng hồ — iPad bắt đầu phát trễ vài trăm ms nên đếm giờ sẽ cắt mất âm cuối.
+       Giữa 2 câu trong file có 0,6 giây im lặng -> dừng ở giữa khoảng lặng (cuối câu + 0,3 giây). */
+    const end = seg.s + seg.d + 0.3;
+    let fin = false;
+    const finish = (err) => { if (fin) return; fin = true; clearTimeout(CA.wt); if (seq === CA.seq) { try { a.pause(); } catch (e) {} } done && done(err); };
+    const watch = () => { if (fin || seq !== CA.seq) return; if (a.ended || a.currentTime >= end) return finish(); CA.wt = setTimeout(watch, 30); };
     const go = () => {
       if (seq !== CA.seq) return;
+      a.muted = false;
       try { a.currentTime = seg.s; } catch (e) {}
       a.playbackRate = pr;
       const p = a.play();
-      const arm = () => { a.removeEventListener("playing", arm); if (seq !== CA.seq) return; clearTimeout(CA.timer); CA.timer = setTimeout(() => { if (seq !== CA.seq) return; try { a.pause(); } catch (e) {} done && done(); }, (seg.d / pr) * 1000 + 120); };
+      const arm = () => { a.removeEventListener("playing", arm); if (seq !== CA.seq || fin) return; watch(); setTimeout(() => { if (seq === CA.seq) finish(); }, (seg.d / pr) * 1000 + 3000); };
       a.addEventListener("playing", arm);
-      if (p && p.catch) p.catch(() => { a.removeEventListener("playing", arm); done && done(true); });
+      if (p && p.catch) p.catch(() => { a.removeEventListener("playing", arm); finish(true); });
     };
-    if (a.readyState >= 1) go(); else { const once = () => { a.removeEventListener("loadedmetadata", once); go(); }; a.addEventListener("loadedmetadata", once); try { a.load(); } catch (e) {} }
+    if (a.readyState >= 1) go(); else { const once = () => { a.removeEventListener("loadedmetadata", once); go(); }; a.addEventListener("loadedmetadata", once); }
     return true;
   }
   /* giọng AI tạo khi bấm (dự phòng cho câu chưa có sẵn) */
@@ -170,6 +192,8 @@
     caStop(); try { window.speechSynthesis.cancel(); } catch (e) {}
     const seq = CA.seq;
     let i = 0;
+    // iPad: mở khoá ngay lúc bấm cả 2 file giọng (nam + nữ) của hội thoại, không thì câu của người thứ hai bị chặn tiếng
+    lines.forEach((l) => { const sg = caSeg(l.line, caVid(spkGender(l.who, speakers.indexOf(l.who)))); if (sg) caUnlock(sg.f); });
     const next = () => {
       if (seq !== CA.seq || i >= lines.length) return;
       const l = lines[i++], vid = caVid(spkGender(l.who, speakers.indexOf(l.who))), seg = caSeg(l.line, vid);
