@@ -2614,24 +2614,74 @@ body.full-work .shell>main{padding:10px}
   // Mô tả band rút gọn (diễn giải từ IELTS Writing Band Descriptors công khai). Giám khảo thật cho
   // ĐIỂM NGUYÊN ở từng tiêu chí, điểm bài = trung bình 4 tiêu chí làm tròn XUỐNG tới .0/.5 — trang
   // này tính lại điểm tổng theo đúng cách đó, không để AI tự cho.
+  // v4 (14/12): mô tả ĐỦ band 1–9 cho cả 4 tiêu chí (diễn giải từ IELTS Writing Band Descriptors công khai, bản cập nhật 5/2023).
+  // Task 1 và Task 2 khác nhau ở Task Achievement / Task Response, ghi chú chia đoạn (CC) và "trong phạm vi đề" (LR, GRA band 8–9).
   const DESCRIPTORS = {
-    task1: 'TASK ACHIEVEMENT (Task 1): 9 = fully satisfies all requirements, fully developed. 8 = covers all requirements sufficiently; clearly presents and highlights key features with well-selected detail. 7 = covers the requirements; presents a CLEAR OVERVIEW of main trends/differences/stages; key features clearly presented and highlighted but could be more fully extended. 6 = addresses the requirements; presents an overview with appropriately selected information; key features adequately highlighted but some details may be irrelevant, inappropriate or inaccurate. 5 = generally addresses the task; recounts detail mechanically with NO clear overview; key features inadequately covered; may focus on details; data may be inaccurate. 4 = attempts the task but does not cover all key features; may confuse key features with detail; parts unclear, irrelevant, repetitive or inaccurate. Opinions or speculation are irrelevant and lower this criterion.',
-    task2: 'TASK RESPONSE (Task 2): 9 = fully addresses all parts; fully developed position with relevant, fully extended and well-supported ideas. 8 = sufficiently addresses all parts; well-developed response with relevant, extended and supported ideas. 7 = addresses all parts; CLEAR POSITION THROUGHOUT; main ideas extended and supported but may over-generalise or lack focus. 6 = addresses all parts though some more fully than others; relevant position though conclusions may become unclear or repetitive; main ideas relevant but some insufficiently developed or unclear. 5 = addresses the task only partially; position expressed but development not always clear, conclusion may be missing; main ideas limited or insufficiently developed; may include irrelevant detail. 4 = responds minimally or tangentially; position unclear; main ideas hard to identify, repetitive, irrelevant or unsupported.'
+    task1: 'TASK ACHIEVEMENT (Task 1): ' +
+      '9 = all requirements of the task fully and appropriately satisfied; extremely rare lapses in content. ' +
+      '8 = covers all requirements appropriately, relevantly and sufficiently; key features skilfully selected, clearly presented, highlighted and illustrated; occasional omissions or lapses in content. ' +
+      '7 = covers the requirements; content relevant and accurate with a few omissions or lapses; format appropriate; a CLEAR OVERVIEW of the main trends, differences or stages; key features clearly presented and highlighted but could be more fully or appropriately illustrated or extended. ' +
+      '6 = focuses on the requirements, format generally appropriate; key features adequately highlighted; a relevant OVERVIEW IS ATTEMPTED; information appropriately selected and supported with figures/data; some irrelevant, inappropriate or inaccurate information in areas of detail; some details missing or excessive. ' +
+      '5 = generally addresses the requirements; format may be inappropriate in places; key features NOT adequately covered; recounting of detail mainly mechanical, NO clear overview; there may be no data to support the description; may focus on details without the bigger picture; irrelevant, inappropriate or inaccurate material in key areas. ' +
+      '4 = an attempt to address the task; few key features selected; format may be inappropriate; key features may be irrelevant, repetitive, inaccurate or inappropriate; may confuse key features with detail. ' +
+      '3 = does not address the requirements (data or diagram possibly misunderstood); key features largely irrelevant; limited information, used repetitively. ' +
+      '2 = content barely relates to the task. ' +
+      '1 = 20 words or fewer, or content wholly unrelated to the task. Any text copied from the question is discounted. Opinions, causes or speculation not shown in the visual are irrelevant in Task 1 and lower this criterion.',
+    task2: 'TASK RESPONSE (Task 2): ' +
+      '9 = the prompt is appropriately addressed and explored in depth; a clear and fully developed position directly answers the question; ideas relevant, fully extended and well supported; extremely rare lapses. ' +
+      '8 = the prompt is appropriately and sufficiently addressed; a clear, well-developed position; ideas relevant, well extended and supported; occasional omissions or lapses in content. ' +
+      '7 = the main parts of the prompt are appropriately addressed; a CLEAR AND DEVELOPED POSITION; main ideas extended and supported but there may be a tendency to over-generalise or a lack of focus and precision in supporting ideas. ' +
+      '6 = the main parts are addressed though some more fully than others; format appropriate; a relevant position though conclusions may be unclear, unjustified or repetitive; main ideas relevant but some insufficiently developed or lacking clarity; some supporting arguments or evidence less relevant or inadequate. ' +
+      '5 = the main parts are INCOMPLETELY addressed; format may be inappropriate in places; a position is expressed but its development is not always clear; some main ideas but they are limited and not sufficiently developed, and/or there is irrelevant detail; some repetition. ' +
+      '4 = the prompt is tackled minimally, or the answer is tangential (possibly a misunderstanding); format may be inappropriate; a position is discernible but the reader has to read carefully to find it; main ideas are difficult to identify and may lack relevance, clarity or support; large parts may be repetitive. ' +
+      '3 = no part of the prompt is adequately addressed, or the prompt is misunderstood; no relevant position can be identified and/or there is little direct response to the question; few ideas, possibly irrelevant or insufficiently developed. ' +
+      '2 = content barely relates to the prompt; no position can be identified; glimpses of one or two ideas without development. ' +
+      '1 = 20 words or fewer, or content wholly unrelated to the prompt. Any text copied from the question is discounted; memorised or off-topic content is not rewarded.'
   };
-  const DESCRIPTORS_COMMON =
-    'COHERENCE AND COHESION: 9 = cohesion attracts no attention; skilful paragraphing. 8 = sequences information logically; manages all aspects of cohesion well; paragraphing sufficient and appropriate. 7 = logically organised with clear progression throughout; uses a range of cohesive devices appropriately though with some under-/over-use; clear central topic in each paragraph. 6 = coherent arrangement with clear overall progression; cohesive devices used effectively but cohesion within/between sentences may be faulty or mechanical; referencing not always clear; paragraphing not always logical. 5 = some organisation but lacks overall progression; cohesive devices inadequate, inaccurate or overused; repetitive through lack of referencing; paragraphing may be inadequate or missing. 4 = not arranged coherently, no clear progression; basic cohesive devices used inaccurately or repetitively; may not write in paragraphs. ' +
-    'LEXICAL RESOURCE: 9 = wide range used with very natural, sophisticated control; only rare minor slips. 8 = wide range used fluently and flexibly to convey precise meanings; skilful use of uncommon items with occasional inaccuracy in word choice/collocation; rare spelling or word-formation errors. 7 = sufficient range for some flexibility and precision; uses less common items with awareness of style and collocation; occasional errors in word choice, spelling or word formation. 6 = adequate range for the task; attempts less common vocabulary with some inaccuracy; some spelling/word-formation errors that do not impede communication. 5 = limited range, minimally adequate; noticeable spelling/word-formation errors that may cause some difficulty. 4 = only basic vocabulary, used repetitively or inappropriately; limited control of word formation/spelling; errors may strain the reader. ' +
-    'GRAMMATICAL RANGE AND ACCURACY: 9 = wide range with full flexibility and accuracy; rare minor slips. 8 = wide range; the MAJORITY of sentences are error-free; only very occasional errors. 7 = a variety of complex structures; FREQUENT error-free sentences; good control of grammar and punctuation with a few errors. 6 = a mix of simple and complex sentence forms; some errors in grammar and punctuation that rarely reduce communication. 5 = limited range; attempts complex sentences but these are less accurate than simple ones; may make frequent errors; punctuation errors may cause some difficulty. 4 = very limited range, rare subordinate clauses; some accurate structures but errors predominate and punctuation is often faulty.';
+  function descCommon(task) {
+    const T2 = task !== 'task1', sc = T2 ? '' : ' within the scope of the task';
+    return 'COHERENCE AND COHESION: ' +
+      '9 = the message can be followed effortlessly; cohesion is used so that it attracts no attention; any lapses minimal; paragraphing skilfully managed. ' +
+      '8 = the message can be followed with ease; information and ideas logically sequenced; cohesion well managed; occasional lapses in coherence or cohesion; paragraphing used sufficiently and appropriately. ' +
+      '7 = information and ideas logically organised with clear progression throughout; a few lapses may occur; a range of cohesive devices, including reference and substitution, used flexibly but with some inaccuracies or some over/under-use' + (T2 ? '; paragraphing generally used effectively to support overall coherence, and ideas within paragraphs generally logically sequenced' : '') + '. ' +
+      '6 = generally arranged coherently with clear overall progression; cohesive devices used to some good effect but cohesion within and/or between sentences may be faulty or mechanical (overuse, underuse or inaccuracy); reference and substitution may lack flexibility or clarity, causing some repetition' + (T2 ? '; paragraphing may not always be logical and/or the central topic may not always be clear' : '') + '. ' +
+      '5 = organisation is evident but not wholly logical and there may be a lack of overall progression; the relationship of ideas can be followed but sentences are not fluently linked; limited or overused cohesive devices with some inaccuracy; inadequate reference and substitution, causing repetition' + (T2 ? '; paragraphing may be inadequate or missing' : '') + '. ' +
+      '4 = information and ideas are evident but not arranged coherently, no clear progression; relationships between ideas unclear and/or inadequately marked; some basic cohesive devices, which may be inaccurate or repetitive; inaccurate use or lack of reference and substitution' + (T2 ? '; there may be no paragraphing and/or no clear main topic within paragraphs' : '') + '. ' +
+      '3 = no apparent logical organisation; ideas are discernible but difficult to relate to each other; minimal use of sequencers or cohesive devices, which may not show a logical relationship; referencing difficult to identify' + (T2 ? '; any attempts at paragraphing are unhelpful' : '') + '. ' +
+      '2 = little relevant message, or the entire response may be off-topic; little evidence of control of organisational features. ' +
+      '1 = fails to communicate any message (20 words or fewer, or wholly unrelated). ' +
+      'LEXICAL RESOURCE: ' +
+      '9 = full flexibility and precise use are widely evident' + sc + '; a wide range used accurately and appropriately with very natural and sophisticated control of lexical features; minor errors in spelling and word formation are extremely rare and have minimal impact. ' +
+      '8 = a wide resource used fluently and flexibly to convey precise meanings' + sc + '; skilful use of uncommon and/or idiomatic items when appropriate, despite occasional inaccuracies in word choice and collocation; occasional errors in spelling and/or word formation with minimal impact. ' +
+      '7 = the resource is sufficient to allow some flexibility and precision; some ability to use less common and/or idiomatic items; awareness of style and collocation is evident though inappropriacies occur; only a few errors in spelling and/or word formation, which do not detract from overall clarity. ' +
+      '6 = the resource is generally adequate and appropriate for the task; the meaning is generally clear despite a rather restricted range or a lack of precision in word choice; a risk-taker may use a wider range with lower accuracy; some errors in spelling and/or word formation that do not impede communication. ' +
+      '5 = the resource is limited but minimally adequate for the task; simple vocabulary may be used accurately but the range does not permit much variation; frequent lapses in the appropriacy of word choice, and frequent simplifications and repetitions; errors in spelling and/or word formation may be noticeable and may cause some difficulty for the reader. ' +
+      '4 = the resource is limited and inadequate for, or unrelated to, the task; vocabulary is basic and may be used repetitively; there may be inappropriate use of lexical chunks (memorised phrases, formulaic language, language copied from the question); inappropriate word choice and/or errors in word formation and/or spelling may impede meaning. ' +
+      '3 = the resource is inadequate (possibly because the response is significantly underlength); possible over-dependence on input material or memorised language; control of word choice and/or spelling is very limited, and errors predominate and may severely impede meaning. ' +
+      '2 = the resource is extremely limited with few recognisable strings apart from memorised phrases; no apparent control of word formation and/or spelling. ' +
+      '1 = no resource is apparent except a few isolated words. ' +
+      'GRAMMATICAL RANGE AND ACCURACY: ' +
+      '9 = a wide range of structures' + sc + ' used with full flexibility and control; punctuation and grammar used appropriately throughout; minor errors are extremely rare and have minimal impact. ' +
+      '8 = a wide range of structures' + sc + ' used flexibly and accurately; the MAJORITY of sentences are error-free and punctuation is well managed; occasional non-systematic errors and inappropriacies with minimal impact. ' +
+      '7 = a variety of complex structures used with some flexibility and accuracy; grammar and punctuation generally well controlled and ERROR-FREE SENTENCES ARE FREQUENT; a few errors persist but do not impede communication. ' +
+      '6 = a mix of simple and complex sentence forms but flexibility is limited; more complex structures are not as accurate as simple ones; errors in grammar and punctuation occur but rarely impede communication. ' +
+      '5 = the range of structures is limited and rather repetitive; complex sentences are attempted but tend to be faulty, the greatest accuracy being in simple sentences; grammatical errors may be frequent and cause some difficulty for the reader; punctuation may be faulty. ' +
+      '4 = a very limited range of structures; subordinate clauses are rare and simple sentences predominate; some structures are accurate but grammatical errors are frequent and may impede meaning; punctuation is often faulty or inadequate. ' +
+      '3 = sentence forms are attempted but errors in grammar and punctuation predominate (except in memorised phrases or language copied from the question), preventing most meaning from coming through; the length may be insufficient to show control of sentence forms. ' +
+      '2 = little or no evidence of sentence forms (except in memorised phrases). ' +
+      '1 = no rateable language is evident.';
+  }
 
   function gradeSystem(task) {
     return 'You are a senior, certified IELTS Writing examiner. Grade ONE IELTS Academic Writing ' + (task === 'task1' ? 'Task 1' : 'Task 2') + ' answer strictly and objectively against the official band descriptors below, then correct it.\n\n' +
-      'BAND DESCRIPTORS (paraphrased from the public IELTS Writing band descriptors):\n' + DESCRIPTORS[task] + '\n' + DESCRIPTORS_COMMON + '\n\n' +
+      'BAND DESCRIPTORS, bands 1-9 (paraphrased from the public IELTS Writing band descriptors, May 2023 update). Use the WHOLE scale: bands 1-4 are normal for weak, very short or off-topic answers and must be given when the answer matches them; 4 is NOT a floor. A band is awarded only if the answer fits ALL its positive features:\n' + DESCRIPTORS[task] + '\n' + descCommon(task) + '\n\n' +
       'HOW TO GRADE — follow these steps in order:\n' +
-      '1. Gather evidence first, before deciding any band: count the sentences and the sentences that are completely error-free; count paragraphs; note every grammar, vocabulary and spelling error; ' + (task === 'task1' ? 'check whether there is a clear overview and whether the reported data are accurate against the image transcription; ' : 'check whether a clear position is stated and kept throughout, and whether EVERY part of the question is answered; ') + 'note whether ideas are developed with explanation and examples.\n' +
+      '1. Gather evidence first, before deciding any band: count the sentences and the sentences that are completely error-free; count paragraphs; note every grammar, vocabulary and spelling error; ' + (task === 'task1' ? 'check whether there is a clear overview and whether the reported data are accurate against the image transcription; ' : 'check whether a clear position is stated and kept throughout, and whether EVERY part of the question is answered; ') + 'note whether ideas are developed with explanation and examples; decide "relevance": "relevant" (answers this question), "partly" (some parts tangential), "barely" (barely relates to the question) or "unrelated" (wholly unrelated, e.g. a memorised or random text).\n' +
       '2. Give each criterion a WHOLE-NUMBER band (real examiners do not give half bands per criterion). Award a band only if the answer meets ALL the key features of that band; if it fits between two bands, choose the LOWER one. Judge each criterion independently.\n' +
       '3. Apply these firm limits: ' + (task === 'task1'
-        ? 'no clear overview → Task Achievement max 5; any opinion/speculation → Task Achievement max 6; significant data inaccuracy → max 5; under 150 words → lower Task Achievement (under 120 words → max 4). '
-        : 'position unclear or inconsistent → Task Response max 5; a part of the question not addressed → max 5; ideas listed without development → max 5; memorised or off-topic content → max 4; under 250 words → lower Task Response (under 200 words → max 5). ') +
+        ? 'no clear overview → Task Achievement max 5; any opinion/speculation → Task Achievement max 6; significant data inaccuracy → max 5; under 150 words → lower Task Achievement (under 100 words → max 4, under 50 words → max 3); data or diagram misunderstood → max 3; content barely related to the visual → max 2. '
+        : 'position unclear or inconsistent → Task Response max 5; a part of the question not addressed → max 5; ideas listed without development → max 5; tangential answer or position hard to find → max 4; no part adequately addressed or prompt misunderstood → max 3; content barely related to the prompt → max 2; under 250 words → lower Task Response (under 180 words → max 4, under 100 words → max 3). ') +
+      'A response that is very short gives too little evidence of vocabulary and grammar: do not give Lexical Resource or Grammar above 5 when it is under ' + (task === 'task1' ? '100' : '180') + ' words, or above 4 when under ' + (task === 'task1' ? '50' : '100') + ' words. Text copied from the question and memorised phrases are discounted for all criteria. Language other than English is not rateable. ' +
       'No paragraphing → Coherence and Cohesion max 5. Mechanical, over-used linking words (Firstly/Secondly/Moreover in every sentence) → Coherence and Cohesion max 6. Fewer than about half the sentences error-free → Grammar max 6; most sentences contain errors → Grammar max 5; complex structures used with frequent errors are not rewarded. Memorised, overly formal or misused "advanced" words do not raise Lexical Resource. Do NOT be lenient to encourage the student, and do NOT be harsh for minor slips at bands 8-9.\n' +
       '4. Re-read your bands against the descriptors and correct any that do not match the evidence.\n\n' +
       'FEEDBACK (Vietnamese, natural and specific): for each criterion write 4-6 sentences quoting the student\'s actual words (in English inside the Vietnamese text): what was good, what was weak with concrete examples, which band descriptor feature decided the band and which feature of the next band is missing, then one sentence on how to improve. ' +
@@ -2642,7 +2692,7 @@ body.full-work .shell>main{padding:10px}
       '"kind":"error" = a real mistake (grammar, wrong word, spelling, collocation, punctuation that matters, wrong data, missing overview, illogical linking). "kind":"better" = not wrong, but a more natural or higher-band alternative suited to the student\'s target band. ' +
       'Mark EVERY real error. Add 4-10 "better" upgrades that would most raise the score. For "ta" or "cc" problems such as a missing overview or a weak topic sentence, rewrite the relevant sentence. ' +
       '"why": 1-2 Vietnamese sentences explaining the rule or reason and its criterion effect (e.g. "Sai chia động từ số nhiều — ảnh hưởng Grammar.").\n\n' +
-      'Respond with STRICT JSON only, no markdown, exactly: {"analysis": {"sentences": number, "errorFreeSentences": number, "paragraphs": number, ' + (task === 'task1' ? '"overviewPresent": boolean, ' : '"positionClear": boolean, ') + '"allPartsAddressed": boolean}, "criteria": {"ta": {"band": integer, "feedback": string}, "cc": {"band": integer, "feedback": string}, "lr": {"band": integer, "feedback": string}, "gra": {"band": integer, "feedback": string}}, "summary": string, "nextSteps": [string], "edits": [ {...} ]}';
+      'Respond with STRICT JSON only, no markdown, exactly: {"analysis": {"sentences": number, "errorFreeSentences": number, "paragraphs": number, ' + (task === 'task1' ? '"overviewPresent": boolean, ' : '"positionClear": boolean, ') + '"allPartsAddressed": boolean, "relevance": "relevant" | "partly" | "barely" | "unrelated"}, "criteria": {"ta": {"band": integer, "feedback": string}, "cc": {"band": integer, "feedback": string}, "lr": {"band": integer, "feedback": string}, "gra": {"band": integer, "feedback": string}}, "summary": string, "nextSteps": [string], "edits": [ {...} ]}';
   }
 
   async function runAiGrading(ref, data, onStep) {
@@ -2666,6 +2716,14 @@ body.full-work .shell>main{padding:10px}
     }
     onStep('Đang chấm theo 4 tiêu chí IELTS...');
     const essay = data.submissionText || htmlToText(data.submissionHtml);
+    // v4 (14/12): bài ≤ 20 từ hoặc phần lớn không phải tiếng Anh -> band 1 theo descriptors, không cần gọi AI (không tốn lượt)
+    const pre = wrPreCheck(essay);
+    if (pre) {
+      const crit0 = {}; ['ta', 'cc', 'lr', 'gra'].forEach(k => { crit0[k] = { band: 1, feedback: pre, toNext: '', strengths: [], weaknesses: [], capNote: pre }; });
+      const ai0 = { overall: 1, criteria: crit0, analysis: { sentences: 0, errorFreeSentences: 0, paragraphs: 0, overviewPresent: null, positionClear: null, allPartsAddressed: null, relevance: null }, rubric: 'v4', moderated: true, whyNotHigher: pre, summary: pre, nextSteps: [], edits: [], upgrade: null, gradedAt: Date.now() };
+      const patch0 = { ai: ai0, aiStatus: 'done', aiError: null, task: task };
+      await updateDoc(ref, patch0); Object.assign(data, patch0); return ai0;
+    }
     const res = await callGroqJson([
       { role: 'system', content: gradeSystem(task) },
       { role: 'user', content: 'Task: ' + taskLabel(task) + (data.type ? ' — ' + typeLabel(task, data.type) : '') +
@@ -2721,6 +2779,8 @@ body.full-work .shell>main{padding:10px}
       moderated = true;
     } catch (e) { console.warn('Không soát lại được điểm:', e); }
 
+    // v4: giới hạn cứng theo band descriptors (độ dài, lạc đề, overview, lập trường, chia đoạn, mật độ lỗi) — code áp, không để AI tự nới
+    wrApplyCaps(task, essay, res.analysis || {}, edits, crit);
     // Điểm bài = trung bình 4 tiêu chí, làm tròn XUỐNG tới .0 / .5 (vd 6.25 → 6.0, 6.75 → 6.5)
     const overall = Math.floor((crit.ta.band + crit.cc.band + crit.lr.band + crit.gra.band) / 4 * 2) / 2;
     const an = res.analysis || {};
@@ -2728,10 +2788,11 @@ body.full-work .shell>main{padding:10px}
       sentences: Number(an.sentences) || 0, errorFreeSentences: Number(an.errorFreeSentences) || 0, paragraphs: Number(an.paragraphs) || 0,
       overviewPresent: typeof an.overviewPresent === 'boolean' ? an.overviewPresent : null,
       positionClear: typeof an.positionClear === 'boolean' ? an.positionClear : null,
-      allPartsAddressed: typeof an.allPartsAddressed === 'boolean' ? an.allPartsAddressed : null
+      allPartsAddressed: typeof an.allPartsAddressed === 'boolean' ? an.allPartsAddressed : null,
+      relevance: /^(relevant|partly|barely|unrelated)$/.test(an.relevance) ? an.relevance : null
     };
     const ai = {
-      overall: overall, criteria: crit, analysis: analysis, rubric: 'v3', moderated: moderated, whyNotHigher: modNote,
+      overall: overall, criteria: crit, analysis: analysis, rubric: 'v4', moderated: moderated, whyNotHigher: modNote,
       summary: String(res.summary || ''),
       nextSteps: Array.isArray(res.nextSteps) ? res.nextSteps.map(String).slice(0, 6) : [],
       edits: edits,
@@ -2752,10 +2813,63 @@ body.full-work .shell>main{padding:10px}
     return 'gra';
   }
   function clampBand(b) { return Math.max(1, Math.min(9, Math.round(Number(b) || 0))); }
+  // v4: bài không chấm được nội dung -> trả lời luôn band 1 (descriptors: "20 words or fewer" / ngôn ngữ khác không chấm được)
+  function wrPreCheck(essay) {
+    const n = countWords(essay);
+    if (n <= 20) return 'Bài chỉ có ' + n + ' từ. Theo band descriptors, bài từ 20 từ trở xuống được tính band 1 ở cả 4 tiêu chí. Viết đủ bài (Task 1 ít nhất 150 từ, Task 2 ít nhất 250 từ) rồi nộp lại nhé.';
+    const ws = String(essay || '').match(/[A-Za-zÀ-ỹ]+/g) || [];
+    const vi = ws.filter(w => /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(w)).length;
+    if (ws.length && vi / ws.length > 0.5) return 'Phần lớn bài viết bằng tiếng Việt nên không chấm được (band descriptors chỉ chấm phần viết bằng tiếng Anh). Viết lại bằng tiếng Anh rồi nộp nhé.';
+    return '';
+  }
+  function wrApplyCaps(task, essay, an, edits, crit) {
+    const T1 = task === 'task1', n = countWords(essay), caps = {};
+    const cap = (k, b, why) => { if (!caps[k] || b < caps[k].b) caps[k] = { b: b, why: why }; };
+    const ws = String(essay || '').match(/[A-Za-zÀ-ỹ]+/g) || [];
+    const vi = ws.length ? ws.filter(w => /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(w)).length / ws.length : 0;
+    // Lạc đề
+    if (an.relevance === 'unrelated') ['ta', 'cc', 'lr', 'gra'].forEach(k => cap(k, 1, 'bài hoàn toàn không liên quan đến đề (band 1)'));
+    else if (an.relevance === 'barely') { cap('ta', 2, 'nội dung gần như không liên quan đến đề'); cap('cc', 3, 'nội dung gần như không liên quan đến đề'); }
+    // Lẫn tiếng Việt
+    if (vi > 0.15) { cap('lr', 3, 'nhiều đoạn viết bằng tiếng Việt, phần đó không được chấm'); cap('gra', 3, 'nhiều đoạn viết bằng tiếng Việt, phần đó không được chấm'); }
+    // Độ dài
+    if (T1) {
+      if (n < 50) { cap('ta', 3, 'bài quá ngắn (' + n + ' từ / yêu cầu 150)'); ['cc', 'lr', 'gra'].forEach(k => cap(k, 4, 'bài quá ngắn (' + n + ' từ), chưa đủ bằng chứng')); }
+      else if (n < 100) { cap('ta', 4, 'bài ngắn (' + n + ' từ / yêu cầu 150)'); ['cc', 'lr', 'gra'].forEach(k => cap(k, 5, 'bài ngắn (' + n + ' từ), chưa đủ bằng chứng')); }
+      else if (n < 150) cap('ta', 5, 'chưa đủ 150 từ (' + n + ' từ)');
+      if (an.overviewPresent === false) cap('ta', 5, 'chưa có overview rõ ràng');
+    } else {
+      if (n < 100) { cap('ta', 3, 'bài quá ngắn (' + n + ' từ / yêu cầu 250)'); ['cc', 'lr', 'gra'].forEach(k => cap(k, 4, 'bài quá ngắn (' + n + ' từ), chưa đủ bằng chứng')); }
+      else if (n < 180) { cap('ta', 4, 'bài ngắn (' + n + ' từ / yêu cầu 250)'); ['cc', 'lr', 'gra'].forEach(k => cap(k, 5, 'bài ngắn (' + n + ' từ), chưa đủ bằng chứng')); }
+      else if (n < 220) cap('ta', 5, 'chưa đủ 250 từ (' + n + ' từ)');
+      else if (n < 250) cap('ta', 6, 'chưa đủ 250 từ (' + n + ' từ)');
+      if (an.positionClear === false) cap('ta', 5, 'lập trường chưa rõ');
+      if (an.allPartsAddressed === false) cap('ta', 5, 'chưa trả lời hết các phần của đề');
+      if (Number(an.paragraphs) <= 1 && n >= 120) cap('cc', 5, 'chưa chia đoạn');
+    }
+    // Mật độ lỗi (lỗi thật, theo 100 từ)
+    if (n >= 50) {
+      const per = k => edits.filter(e => e.kind === 'error' && e.criterion === k).length / n * 100;
+      const g = per('gra'), l = per('lr');
+      if (g > 20) cap('gra', 3, 'lỗi ngữ pháp dày đặc, che mất nghĩa');
+      else if (g > 12) cap('gra', 4, 'lỗi ngữ pháp rất thường xuyên');
+      if (l > 16) cap('lr', 3, 'lỗi dùng từ / chính tả dày đặc');
+      else if (l > 10) cap('lr', 4, 'lỗi dùng từ / chính tả rất thường xuyên');
+      else if (l > 6) cap('lr', 5, 'lỗi dùng từ / chính tả thường xuyên');
+      const sn = Number(an.sentences) || 0, ef = Number(an.errorFreeSentences) || 0;
+      if (sn >= 4 && ef / sn < 0.25) cap('gra', 5, 'chưa tới 1/4 số câu không lỗi');
+    }
+    Object.keys(caps).forEach(k => {
+      const c = crit[k]; if (!c || c.band <= caps[k].b) return;
+      c.capFrom = c.band; c.band = caps[k].b; c.capNote = caps[k].why;
+      c.toNext = 'Tiêu chí này đang bị giới hạn vì ' + caps[k].why + '. Sửa điểm này trước thì mới lên band được.';
+    });
+    return caps;
+  }
 
   function moderateSystem(task) {
     return 'You are the CHIEF IELTS Writing examiner moderating a first examiner\'s marking of one IELTS Academic Writing ' + (task === 'task1' ? 'Task 1' : 'Task 2') + ' answer. Your two jobs: (1) make each band accurate, (2) explain to the student exactly why each criterion did not reach the next band.\n\n' +
-      'BAND DESCRIPTORS (paraphrased from the public IELTS Writing band descriptors):\n' + DESCRIPTORS[task] + '\n' + DESCRIPTORS_COMMON + '\n\n' +
+      'BAND DESCRIPTORS, bands 1-9 (paraphrased from the public IELTS Writing band descriptors, May 2023 update). Use the WHOLE scale: bands 1-4 are normal for weak, very short or off-topic answers and must be given when the answer matches them; 4 is NOT a floor. A band is awarded only if the answer fits ALL its positive features:\n' + DESCRIPTORS[task] + '\n' + descCommon(task) + '\n\n' +
       'PROCEDURE:\n' +
       '1. Re-read the essay yourself and check the first examiner\'s evidence (error counts, error-free sentences, paragraphs).\n' +
       '2. Decide the final WHOLE-NUMBER band for each criterion. Keep the first examiner\'s band unless the evidence clearly contradicts it; never move more than 1 band. If it sits between two bands, choose the lower one. ' +
@@ -2998,6 +3112,7 @@ body.full-work .shell>main{padding:10px}
   function critExtra(c, k) {
     let h = '';
     if (c.firstBand != null && c.changeReason) h += '<p class="crit-mod">Giám khảo 1 cho ' + c.firstBand + ', soát lại thành ' + c.band + ': ' + escapeHtml(c.changeReason) + '</p>';
+    if (c.capFrom != null && c.capNote) h += '<p class="crit-mod">Giới hạn theo band descriptors: ' + escapeHtml(c.capNote) + ' → tối đa ' + c.band + '.</p>';
     if (c.toNext && c.band < 9) h += '<div class="crit-next" style="--c:var(--' + k + ')"><b>Vì sao chưa lên ' + (c.band + 1) + ':</b> ' + escapeHtml(c.toNext) + '</div>';
     const st = c.strengths || [], wk = c.weaknesses || [];
     if (st.length || wk.length) h += '<div class="crit-sw">' +
