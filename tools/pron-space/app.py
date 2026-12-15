@@ -357,7 +357,7 @@ async def asr(audio: UploadFile = File(...), model: str = Form("whisper-large-v3
 
 
 @app.post("/score")
-async def score(audio: UploadFile = File(...), text: str = Form(...)):
+async def score(audio: UploadFile = File(...), text: str = Form(...), via: str = Form("")):
     t0 = time.time()
     raw = await audio.read()
     if len(raw) > 12_000_000:
@@ -370,7 +370,7 @@ async def score(audio: UploadFile = File(...), text: str = Form(...)):
     if len(wav) < 8000:
         return {"error": "Bài ghi âm quá ngắn."}
     t1 = time.time()
-    heard, htimes = await run_in_threadpool(recognize, wav)
+    heard, htimes = await run_in_threadpool(recognize_cpu if via == "cpu" else recognize, wav)
     t2 = time.time()
     # gộp nguyên âm + ɹ mà máy tách rời (ɑ ɹ -> ɑɹ) cho khớp cách espeak viết (ɑːɹ)
     RC = {"ɑ": "ɑːɹ", "ɔ": "ɔːɹ", "o": "oːɹ", "ɛ": "ɛɹ", "ɪ": "ɪɹ", "ʊ": "ʊɹ"}
