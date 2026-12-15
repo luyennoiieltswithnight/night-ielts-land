@@ -492,3 +492,112 @@ async def chat(request_body: dict):
         return await run_in_threadpool(gpu_call, "/chat", json.dumps(msgs), int(request_body.get("max_tokens") or 800), timeout=130, vis=True)
     except Exception as e:
         return JSONResponse({"error": "gpu", "detail": str(e)[:200]}, status_code=502)
+
+
+# ---------- 15/12: lưu file ghi âm bài nói trên kho riêng Hugging Face (thay cho Firestore) ----------
+# Web gửi file lên /rec (kèm token đăng nhập), máy lưu tạm trên đĩa + cứ ~20 giây gom đẩy lên dataset riêng tư.
+# Nghe lại: /rec/get?key=...&token=... -> chỉ chủ bài hoặc giáo viên / admin mới nghe được.
+REC_REPO = os.environ.get("REC_REPO", "nightruan31/night-speaking-rec")
+REC_DIR = "/tmp/rec"
+os.makedirs(REC_DIR, exist_ok=True)
+_rec_q, _rec_lock, _role_cache = [], threading.Lock(), {}
+KEY_RE = re.compile(r"^[A-Za-z0-9]{10,40}/[A-Za-z0-9_\-]{10,160}\.(webm|m4a|mp4|ogg|wav|mp3)$")
+
+
+def _hf():
+    from huggingface_hub import HfApi
+    return HfApi(token=HF_TOKEN)
+
+
+def _rec_uploader():
+    from huggingface_hub import CommitOperationAdd
+    made = False
+    while True:
+        time.sleep(20)
+        with _rec_lock:
+            batch = _rec_q[:200]
+            del _rec_q[:len(batch)]
+        if not batch or not HF_TOKEN:
+            continue
+        try:
+            api = _hf()
+            if not made:
+                api.create_repo(REC_REPO, repo_type="dataset", private=True, exist_ok=True); made = True
+            api.create_commit(REC_REPO, repo_type="dataset", commit_message=f"{len(batch)} bài ghi âm",
+                              operations=[CommitOperationAdd(path_in_repo=k, path_or_fileobj=os.path.join(REC_DIR, k)) for k in batch if os.path.exists(os.path.join(REC_DIR, k))])
+            print("đã lưu", len(batch), "bài ghi âm lên kho", flush=True)
+        except Exception as e:
+            print("lưu ghi âm lỗi, thử lại:", str(e)[:200], flush=True)
+            with _rec_lock:
+                _rec_q[:0] = batch
+        # dọn file tạm cũ hơn 3 ngày (đã nằm trên kho)
+        try:
+            lim = time.time() - 3 * 86400
+            for root, _, files in os.walk(REC_DIR):
+                for f in files:
+                    fp = os.path.join(root, f)
+                    if os.path.getmtime(fp) < lim and os.path.relpath(fp, REC_DIR) not in _rec_q:
+                        os.unlink(fp)
+        except Exception:
+            pass
+
+
+threading.Thread(target=_rec_uploader, daemon=True).start()
+
+
+def _role(uid, tok):
+    c = _role_cache.get(uid)
+    if c and c[1] > time.time():
+        return c[0]
+    role = ""
+    try:
+        import requests
+        r = requests.get(f"https://firestore.googleapis.com/v1/projects/{FB_PROJECT}/databases/(default)/documents/users/{uid}?mask.fieldPaths=role",
+                         headers={"Authorization": "Bearer " + tok}, timeout=10)
+        if r.status_code == 200:
+            role = ((r.json().get("fields") or {}).get("role") or {}).get("stringValue", "")
+    except Exception:
+        pass
+    _role_cache[uid] = (role, time.time() + 600)
+    return role
+
+
+@app.post("/rec")
+async def rec_put(audio: UploadFile = File(...), key: str = Form(...), token: str = Form("")):
+    uid = await run_in_threadpool(fb_uid, token)
+    if not uid:
+        return JSONResponse({"error": "login"}, status_code=401)
+    if not KEY_RE.match(key or "") or not key.startswith(uid[:40] + "/"):
+        return JSONResponse({"error": "bad_key"}, status_code=400)
+    raw = await audio.read()
+    if not raw or len(raw) > 15_000_000:
+        return JSONResponse({"error": "size"}, status_code=413)
+    fp = os.path.join(REC_DIR, key)
+    os.makedirs(os.path.dirname(fp), exist_ok=True)
+    with open(fp, "wb") as f:
+        f.write(raw)
+    with _rec_lock:
+        _rec_q.append(key)
+    return {"ok": True, "key": key, "bytes": len(raw)}
+
+
+@app.get("/rec/get")
+async def rec_get(key: str, token: str = ""):
+    from fastapi.responses import FileResponse
+    uid = await run_in_threadpool(fb_uid, token)
+    if not uid:
+        return JSONResponse({"error": "login"}, status_code=401)
+    if not KEY_RE.match(key or ""):
+        return JSONResponse({"error": "bad_key"}, status_code=400)
+    if not key.startswith(uid + "/") and await run_in_threadpool(_role, uid, token) not in ("admin", "teacher"):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    fp = os.path.join(REC_DIR, key)
+    if not os.path.exists(fp):
+        try:
+            from huggingface_hub import hf_hub_download
+            fp = await run_in_threadpool(hf_hub_download, REC_REPO, key, repo_type="dataset", token=HF_TOKEN, local_dir=REC_DIR)
+        except Exception as e:
+            return JSONResponse({"error": "not_found", "detail": str(e)[:120]}, status_code=404)
+    ext = key.rsplit(".", 1)[-1]
+    mt = {"webm": "audio/webm", "m4a": "audio/mp4", "mp4": "audio/mp4", "ogg": "audio/ogg", "wav": "audio/wav", "mp3": "audio/mpeg"}.get(ext, "application/octet-stream")
+    return FileResponse(fp, media_type=mt, headers={"Cache-Control": "private, max-age=86400"})
