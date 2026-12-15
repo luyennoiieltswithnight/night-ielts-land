@@ -1412,11 +1412,35 @@ body.full-work .shell>main{padding:10px}
   }
 
   // Đọc ảnh đề Task 1 (biểu đồ / bản đồ / quy trình) thành mô tả chữ — làm 1 lần, lưu lại trên máy
+  // 15/12: biểu đồ của đề thi thật được vẽ bằng SVG; máy AI đọc ảnh không nhận SVG (báo lỗi 400) nên trước đây AI chấm Task 1
+  // mà KHÔNG thấy số liệu biểu đồ. Đổi SVG -> ảnh PNG nền trắng trên máy học sinh rồi mới gửi.
+  function rasterSvg(src) {
+    if (!/^data:image\/svg\+xml|\.svg(\?|#|$)/i.test(src)) return Promise.resolve(src);
+    return new Promise(res => {
+      let vbW = 0, vbH = 0;
+      try { const raw = /^data:/i.test(src) ? (/;base64,/i.test(src) ? atob(src.split(',')[1]) : decodeURIComponent(src.slice(src.indexOf(',') + 1))) : ''; const m = raw.match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i); if (m) { vbW = +m[1]; vbH = +m[2]; } } catch (e) {}
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      const tm = setTimeout(() => res(null), 8000);
+      im.onload = () => {
+        clearTimeout(tm);
+        try {
+          const w0 = im.naturalWidth || vbW || 800, h0 = im.naturalHeight || vbH || 600, k = Math.min(3, Math.max(1, 1400 / w0));
+          const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+          const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          res(c.toDataURL('image/png'));
+        } catch (e) { res(null); }
+      };
+      im.onerror = () => { clearTimeout(tm); res(null); };
+      im.src = src;
+    });
+  }
   async function describeVisuals(promptHtml) {
-    const imgs = extractImages(promptHtml).slice(0, 3);
-    if (!imgs.length) return '';
-    const key = 'nightWrVisual_' + hashStr(imgs.join('|'));
+    const imgs0 = extractImages(promptHtml).slice(0, 3);
+    if (!imgs0.length) return '';
+    const key = 'nightWrVisual_' + hashStr(imgs0.join('|'));
     try { const c = localStorage.getItem(key); if (c) return c; } catch (e) {}
+    const imgs = (await Promise.all(imgs0.map(rasterSvg))).filter(Boolean);
+    if (!imgs.length) return '';
     const content = [{ type: 'text', text:
       'These are the visual(s) for an IELTS Academic Writing Task 1 question. Transcribe them precisely and factually so that someone who cannot see them can write and grade a Task 1 report. ' +
       'Include: the visual type (line graph, bar chart, pie chart, table, map, process diagram, or mix), title, axes, units, time periods, categories, and EVERY data value you can read (as a compact table or list). ' +

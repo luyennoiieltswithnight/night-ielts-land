@@ -282,6 +282,14 @@ function doPost(e) {
       // trước đây đi nhờ "vé" của lượt trước nên tài khoản miễn phí chấm được nhiều bài hơn 2 lượt/ngày.
       const newTurn = !wr && req.turn === 'speaking';
       if (req.charge || newTurn) { const ch = wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid); if (!ch) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: 'QUOTA', quota: quota() }); } charged = wr || ch === true; }
+      else if (CacheService.getScriptCache().get('rc_' + user.uid) === skill) {
+        // 15/12: lần gọi trừ lượt trước đó lỗi (đã trả lại lượt) -> lần gọi kế tiếp của cùng lượt chấm phải trừ lượt.
+        // Trước đây lượt được trả lại mà "vé" vẫn mở -> các bước sau chạy nhờ vé: Task 1 có ảnh SVG (máy đọc ảnh báo lỗi) chấm miễn phí vô hạn.
+        CacheService.getScriptCache().remove('rc_' + user.uid);
+        const ch = wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid);
+        if (!ch) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() }); }
+        charged = wr || ch === true;
+      }
       else if (!useTicket_(user.uid)) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() }); }
     }
     // 13/12: học sinh dùng gói qua lớp của giáo viên — mỗi ngày: lớp Pro 15 lần chấm Speaking + 4 bài Writing, lớp Astra 20 + 7
@@ -310,7 +318,7 @@ function doPost(e) {
       resp = chat_(payload, skill);
     }
     if (!paid) daily_(true);   // 01/12: chỉ đếm lần gọi của tài khoản miễn phí (trước đếm cả Học sinh / Pro -> tối User bị báo "hết lượt hôm nay" oan)
-    if (!paid && charged && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); }   // lỗi ngay bước đầu -> trả lại lượt
+    if (!paid && charged && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); const rcC = CacheService.getScriptCache(); rcC.remove('tk_' + user.uid); rcC.remove('tkt_' + user.uid); rcC.put('rc_' + user.uid, skill, 1800); }   // lỗi ngay bước đầu -> trả lại lượt
     const code = resp.getResponseCode(), txt = resp.getContentText();
     let tin = 0, tout = 0;
     if (code === 200 && req.kind !== 'stt') { try { const us = JSON.parse(txt).usage || {}; tin = Number(us.prompt_tokens || us.input_tokens || 0); tout = Number(us.completion_tokens || us.output_tokens || 0); } catch (x) {} }
