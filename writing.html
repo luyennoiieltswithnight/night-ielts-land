@@ -1018,7 +1018,7 @@ body.full-work .shell>main{padding:10px}
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
   import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-  import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocFromCache, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, getDocs, getDocsFromCache, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+  import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocFromCache, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, getDocs, getDocsFromCache, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
   const app = initializeApp({
     apiKey: "AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8",
@@ -1838,6 +1838,8 @@ body.full-work .shell>main{padding:10px}
     }, 600);
   }
   document.getElementById('wkEditor').addEventListener('input', () => onWorkInput());
+  document.getElementById('wkEditor').addEventListener('compositionstart', () => { if (__live) __live.composing = true; });
+  document.getElementById('wkEditor').addEventListener('compositionend', () => { if (__live) { __live.composing = false; liveLocalChanged(); liveApplyPending(); } });
 
   // ===================== 15/12: PHÒNG DẠY CHUNG (giáo viên + học sinh cùng viết 1 bài, thấy nhau theo thời gian thực) =====================
   // Dữ liệu: writingLive/{id} = { ownerId, ownerName, item{title,promptHtml,task,type,sourceBankId}, promptKey, html, text, cid, by, byName, updatedAt,
@@ -1882,48 +1884,103 @@ body.full-work .shell>main{padding:10px}
     ed.innerHTML = d.html || '';
     onWorkInput(true);
     document.getElementById('wkSaved').textContent = 'Phòng dạy chung: bài tự đồng bộ cho mọi người trong phòng.';
-    __live = { id: id, base: d.html || '', data: d, unsub: null, sendT: 0, lastLocal: 0, pending: null, hb: 0 };
+    __live = { id: id, base: d.html || '', rev: d.rev || 0, data: d, unsub: null, sendT: 0, lastLocal: 0, pending: null, hb: 0, sending: false, again: false, composing: false };
     const beat = () => { if (__live && __live.id === id && !document.hidden) updateDoc(doc(db, 'writingLive', id), { ['members.' + __uid]: { n: liveMyName(), t: Date.now() } }).catch(() => {}); };
     beat(); __live.hb = setInterval(beat, 25000);
     __live.unsub = onSnapshot(doc(db, 'writingLive', id), sn => {
       if (!__live || __live.id !== id || !sn.exists()) return;
       const x = sn.data(); __live.data = x;
       liveBar();
-      if (sn.metadata.hasPendingWrites || x.cid === LIVE_CID || typeof x.html !== 'string') return;
-      if (x.html === __live.base) return;
-      if (Date.now() - __live.lastLocal < 900) { __live.pending = x.html; clearTimeout(__live.pendT); __live.pendT = setTimeout(liveApplyPending, 950); return; }
-      liveApply(x.html);
+      if (sn.metadata.hasPendingWrites || typeof x.html !== 'string') return;
+      if ((x.rev || 0) <= __live.rev) return;           // bản cũ hơn / bản của chính mình
+      __live.pending = { html: x.html, rev: x.rev || 0 };
+      liveApplyPending();
     }, () => {});
     liveBar();
     __live.bt = setInterval(() => { if (__live && __live.id === id) liveBar(); }, 5000);
     if (canTeach() && d.ownerId === __uid && sessionStorage.getItem('nvLiveShare_' + id) === '1') { sessionStorage.removeItem('nvLiveShare_' + id); wrLiveOpen(); }
   }
-  function liveApplyPending() { if (!__live || __live.pending == null) return; if (Date.now() - __live.lastLocal < 900) { __live.pendT = setTimeout(liveApplyPending, 400); return; } const h = __live.pending; __live.pending = null; liveApply(h); }
-  function liveApply(remote) {
-    const ed = document.getElementById('wkEditor'), local = ed.innerHTML;
-    let next = remote;
-    if (local !== __live.base && window.diff_match_patch) {
-      try { const dmp = new diff_match_patch(); next = dmp.patch_apply(dmp.patch_make(__live.base, remote), local)[0]; } catch (e) { next = remote; }
+  // Đồng bộ kiểu "rebase": máy chủ giữ 1 chuỗi bản liên tiếp (rev tăng dần, ghi bằng transaction nên không ai đè mất chữ của ai).
+  // Nhận bản mới: phần mình gõ mà chưa gửi (base -> local) được áp lên bản mới. Gửi: đọc bản hiện tại trên máy chủ, áp phần của mình lên rồi ghi rev+1.
+  // Gộp 3 chiều theo từng ký tự: chữ thêm của cả 2 bên đều giữ (không bao giờ mất chữ ai gõ), chữ bị xoá bởi 1 bên thì xoá.
+  function liveRebase(base, local, onto) {
+    if (local === base || local === onto) return onto;
+    if (onto === base) return local;
+    try {
+      const dmp = new diff_match_patch(); dmp.Diff_Timeout = 0.5;
+      const ed = x => { const d = dmp.diff_main(base, x); dmp.diff_cleanupSemanticLossless(d); const ins = new Array(base.length + 1).fill(''), del = new Uint8Array(base.length); let i = 0;
+        for (const [op, t] of d) { if (op === 0) i += t.length; else if (op === -1) { del.fill(1, i, i + t.length); i += t.length; } else ins[i] += t; }
+        return { ins, del }; };
+      const A = ed(local), B = ed(onto); const out = [];
+      for (let i = 0; i <= base.length; i++) {
+        out.push(A.ins[i] === B.ins[i] ? A.ins[i] : B.ins[i] + A.ins[i]);
+        if (i < base.length && !A.del[i] && !B.del[i]) out.push(base[i]);
+      }
+      return out.join('');
+    } catch (e) { return local; }
+  }
+  function liveSetEditor(next) {
+    const ed = document.getElementById('wkEditor'); if (ed.innerHTML === next) return;
+    const focus = document.activeElement === ed, off = focus ? caretOffset(ed) : -1, oldT = ed.textContent;
+    ed.innerHTML = next;
+    if (focus && off >= 0) {
+      let n = off;
+      try { const dmp = new diff_match_patch(); n = dmp.diff_xIndex(dmp.diff_main(oldT, ed.textContent), off); } catch (e) {}
+      setCaret(ed, n);
     }
-    const focus = document.activeElement === ed, off = focus ? caretOffset(ed) : -1;
-    if (next !== local) ed.innerHTML = next;
-    if (focus) setCaret(ed, off);
-    __live.base = remote;
+  }
+  function liveApplyPending() {
+    if (!__live || !__live.pending) return;
+    clearTimeout(__live.pendT);
+    // đang gõ dở (bộ gõ tiếng Việt đang ghép chữ, vừa gõ <0,7s) hoặc đang gửi -> chờ một chút để khỏi nhảy con trỏ
+    if (__live.sending || __live.composing || Date.now() - __live.lastLocal < 700 || !window.diff_match_patch) { __live.pendT = setTimeout(liveApplyPending, 300); return; }
+    const p = __live.pending; __live.pending = null;
+    if (p.rev <= __live.rev) return;
+    const ed = document.getElementById('wkEditor'), local = stripScripts(ed.innerHTML);
+    const next = liveRebase(__live.base, local, p.html);
+    __live.base = p.html; __live.rev = p.rev;
+    liveSetEditor(next);
     onWorkInput(true);
-    if (next !== remote) liveLocalChanged();   // bài đã gộp khác bản trên máy chủ -> gửi bản gộp
+    if (next !== p.html) liveLocalChanged();   // còn phần của mình chưa có trên máy chủ -> gửi
   }
   function liveLocalChanged() {
     if (!__live) return;
     __live.lastLocal = Date.now();
-    clearTimeout(__live.sendT);
-    __live.sendT = setTimeout(liveSend, 350);
+    if (__live.sendT) return;   // gửi đều tay mỗi ~0,35s kể cả khi gõ liên tục (không đợi ngừng gõ mới gửi)
+    const L = __live; L.sendT = setTimeout(() => { L.sendT = 0; liveSend(); }, 350);
   }
-  function liveSend() {
+  async function liveSend() {
     if (!__live) return;
-    const ed = document.getElementById('wkEditor'), html = stripScripts(ed.innerHTML);
-    if (html === __live.base) return;
-    __live.base = html;
-    updateDoc(doc(db, 'writingLive', __live.id), { html: html, text: editorText(ed).slice(0, 20000), cid: LIVE_CID, by: __uid, byName: liveMyName(), updatedAt: Date.now() }).catch(e => console.warn('Đồng bộ phòng dạy chung lỗi:', e));
+    if (__live.sending) { __live.again = true; return; }
+    if (__live.composing) return;   // gõ xong chữ (compositionend) sẽ gửi
+    const L = __live, ed = document.getElementById('wkEditor'), local = stripScripts(ed.innerHTML);
+    if (local === L.base) return;
+    if (!window.diff_match_patch) { try { await loadDmp(); } catch (e) {} }
+    L.sending = true; L.again = false;
+    const ref = doc(db, 'writingLive', L.id), base = L.base;
+    let out = null, rev = 0;
+    try {
+      await runTransaction(db, async tx => {
+        const sn = await tx.get(ref); if (!sn.exists()) throw new Error('gone');
+        const x = sn.data(), cur = typeof x.html === 'string' ? x.html : '';
+        rev = (x.rev || 0) + 1;
+        out = liveRebase(base, local, cur);
+        tx.update(ref, { html: out, rev: rev, text: htmlToText(out).slice(0, 20000), cid: LIVE_CID, by: __uid, byName: liveMyName(), updatedAt: Date.now() });
+      });
+    } catch (e) { out = null; console.warn('Đồng bộ phòng dạy chung lỗi:', e); }
+    L.sending = false;
+    if (__live !== L) return;
+    if (out == null) { clearTimeout(L.sendT); L.sendT = setTimeout(() => { L.sendT = 0; liveSend(); }, 2500); return; }   // mất mạng -> thử lại, chữ vẫn còn trên máy
+    if (rev > L.rev) {
+      if (out !== local && L.composing) { if (!L.pending || L.pending.rev < rev) L.pending = { html: out, rev: rev }; }   // đang ghép chữ (bộ gõ TV) -> hiện sau
+      else {
+        L.base = out; L.rev = rev;
+        const now = stripScripts(ed.innerHTML);
+        if (out !== local) { liveSetEditor(liveRebase(local, now, out)); onWorkInput(true); }   // trên máy chủ có thêm chữ của người khác -> hiện lên
+      }
+    }
+    if (L.pending) liveApplyPending();
+    if (L.again || stripScripts(ed.innerHTML) !== L.base) liveLocalChanged();
   }
   function liveBar() {
     const bar = document.getElementById('wkLiveBar'); if (!__live) { bar.classList.add('hidden'); return; }
