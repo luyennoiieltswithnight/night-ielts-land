@@ -833,10 +833,16 @@
     }).then(function (req) {
       // 15/12: đánh dấu lần gọi đầu tiên của 1 lượt chấm bài (để trang Lượt gọi AI đếm số bài được chấm)
       var tn = window.__aiTurn; if (tn && Date.now() - tn.t < 60000) { req.turn = tn.s; window.__aiTurn = null; }
-      var post = function () { return _fetch(settings.aiProxy, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req) }).then(function (r) {
-        if (!r.ok) throw new Error('AI đang bận, bạn chờ khoảng 1 phút rồi thử lại nhé.');
-        return r.json();
-      }); };
+      // 15/12 tối: kết nối tới máy chủ AI bị kẹt (không trả lời) -> tự huỷ sau 70 giây (nghe giọng) / 110 giây (chấm, sửa bài)
+      // để không giữ mãi "vé" của lần trừ lượt làm các lần gọi sau cũng đứng theo.
+      var post = function () {
+        var ctl = typeof AbortController === 'function' ? new AbortController() : null, tmr = ctl ? setTimeout(function () { ctl.abort(); }, req.kind === 'stt' ? 70000 : 110000) : 0;
+        return _fetch(settings.aiProxy, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), signal: ctl ? ctl.signal : undefined }).then(function (r) {
+          clearTimeout(tmr);
+          if (!r.ok) throw new Error('AI đang bận, bạn chờ khoảng 1 phút rồi thử lại nhé.');
+          return r.json();
+        }, function (e) { clearTimeout(tmr); if (e && e.name === 'AbortError') throw new Error('Mạng tới máy chủ AI đang chậm, bạn chờ 1 phút rồi thử lại nhé.'); throw e; });
+      };
       /* 01/12: lần gọi TRỪ LƯỢT phải xong (máy chủ mở "vé") rồi các lần gọi khác của cùng lần chấm mới được gửi.
          Trước đây chạy song song: lần gọi kia tới máy chủ khi chưa có vé -> cũng tự trừ lượt -> 1 lần chấm mất 2 lượt. */
       var charged = function () {

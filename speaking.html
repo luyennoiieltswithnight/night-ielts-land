@@ -667,7 +667,7 @@ html,body{background-color:#B9BCF4!important;background-image:repeating-linear-g
 #studentHomeView .ni-panel-label:before{content:"";width:12px;height:12px;border-radius:999px;background:var(--peach);flex:none}
 @media (prefers-reduced-motion:reduce){.ni-shell *,.ni-shell *:before,.ni-shell *:after,.ni-header:before{animation:none!important;transition:none!important}}
 </style>
-<script src="night-plan.js?v=20261215a"></script>
+<script src="night-plan.js?v=20261215b"></script>
 <script>window.NV_TTS_DEFAULT = 'us-f';</script>
 <script src="/tts-pref.js?v=14"></script>
 <script src="/karaoke.js?v=1"></script>
@@ -2931,9 +2931,10 @@ Is it better to read a physical book or an e-book?"></textarea>
   // Đo 15/12: máy GPU (ZeroGPU) mất 5–7 giây / lần vì phải chờ cấp GPU, CHẬM hơn đường Groq (3–4 giây) -> TẮT mặc định.
   // Bật thử trên 1 máy: localStorage.nvGpuAsr = '1'.
   function gpuAsrOn() { try { if (localStorage.getItem('nvGpuAsr') !== '1') return false; } catch (e) { return false; } return !!(auth.currentUser) && Date.now() > (window.__gpuAsrOff || 0); }
-  async function gpuTranscribe(blob, model, prompt) {
-    if (!gpuAsrOn()) return null;
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+  async function gpuTranscribe(blob, model, prompt, forceMs) {
+    // forceMs: đường dự phòng khi máy chủ AI không trả lời (15/12 tối) -> dùng máy GPU dù chưa bật mặc định
+    if (forceMs ? !(auth.currentUser && Date.now() > (window.__gpuAsrOff || 0)) : !gpuAsrOn()) return null;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), forceMs || 30000);
     try {
       const type = (blob.type || '').toLowerCase();
       const ext = /mp4|m4a|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : /mpeg|mp3/.test(type) ? 'mp3' : 'webm';
@@ -5297,7 +5298,28 @@ Is it better to read a physical book or an e-book?"></textarea>
       // Chấm lại cùng bài (lỗi AI bận ở bước sau): KHÔNG trừ thêm lượt, dùng tiếp "vé" của lần chấm trước
       // (máy chủ hết vé mà còn lượt thì tự trừ 1 lượt).
       const decP = decodeRecording(recBlob).then(p => ({ pcm: p, audio: SPCore.analyzePcm(p.samples, p.rate) })).catch(e => ({ err: e }));
-      const asrP = cache.asr ? Promise.resolve(cache.asr) : (async () => {
+      // 15/12 tối: máy chủ AI không trả lời (mạng tới máy chủ bị kẹt) -> sau 30 giây chạy song song đường dự phòng
+      // là máy GPU riêng trên Hugging Face (đường mạng khác), bên nào xong trước thì dùng. Lỗi hết lượt / chất lượng thì báo như cũ.
+      const asrFallback = (p) => new Promise((res, rej) => {
+        let done = false, gpuP = null, perr = null;
+        const ok = r => { if (!done) { done = true; clearTimeout(t0); res(r); } }, bad = e => { if (!done) { done = true; clearTimeout(t0); rej(e); } };
+        const tryGpu = () => gpuP || (gpuP = (async () => {
+          if (!quiet && !done) spinnerMsg.textContent = 'Máy nghe giọng chính đang chậm, đang thử đường dự phòng...';
+          const d = await decP.catch(() => null);
+          const g = await gpuTranscribe(recBlob, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt, 60000);
+          if (g && g.text) { tm.asrVia = 'gpu-fb'; const cl = d && d.audio ? cleanHallucinations(g, d.audio.segments) : null; ok(cl ? Object.assign({}, g, { text: cl.text, words: cl.words, segments: cl.segments, removedHallu: cl.removed }) : g); }
+          else if (perr) bad(perr);
+          return g;
+        })());
+        const t0 = setTimeout(tryGpu, 30000);
+        p.then(ok, e => {
+          if (done) return;
+          if (e && (e.code === 'QUOTA' || e.code === 'PRO_ONLY' || e.code === 'NO_KEY' || e.quality)) { bad(e); return; }
+          perr = e; clearTimeout(t0);
+          tryGpu().then(g => { if (!(g && g.text)) bad(e); }, () => bad(e));
+        });
+      });
+      const asrP = cache.asr ? Promise.resolve(cache.asr) : asrFallback((async () => {
         let r = null;
         const d = await decP;
         // 15/12: máy GPU nghe cả bài 1 lần (tự cắt khúc 30 giây); không được thì làm như cũ bên dưới
@@ -5316,8 +5338,8 @@ Is it better to read a physical book or an e-book?"></textarea>
         // V22: bỏ đoạn chữ rơi vào chỗ im lặng / lặp y hệt / câu bịa quen thuộc
         const cl = d && d.audio ? cleanHallucinations(r, d.audio.segments) : null;
         if (cl) { console.info('Bỏ đoạn máy nghe bịa:', cl.removed); r = Object.assign({}, r, { text: cl.text, words: cl.words, segments: cl.segments, removedHallu: cl.removed }); }
-        lap('asr', tA); cache.asr = r; return r;
-      })();
+        return r;
+      })()).then(r => { lap('asr', tA); cache.asr = r; return r; });
       // Lần nghe thứ 2 (để so) bỏ qua khi chấm ngầm bài thi thử -> bớt 1 lần gọi AI mỗi câu
       const asr2Call = () => gpuTranscribe(recBlob, SPCore.ENGINE.asrModel2).then(g => g || callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2));   // 15/12: GPU trước
       const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(asr2Call) : asr2Call()).then(r => { cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
@@ -5368,7 +5390,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       // 2) Đợi 2 lần nghe (đã chạy song song từ đầu)
       spinnerMsg.textContent = 'Đang chuyển giọng nói thành văn bản...';
       const asr = await asrP;
-      const asr2 = await asr2P;
+      const asr2 = await Promise.race([asr2P, new Promise(r => setTimeout(() => r(null), 15000))]);   // lần nghe thứ 2 chỉ để so: chậm quá 15 giây thì bỏ qua
       let transcript = asr.text;
       // Tăng tốc 01/12: gọi AI "đoán ý" (cho Phát âm) NGAY khi có 2 lần nghe, chạy song song với lúc đợi máy nghe từng âm.
       // Nếu sau đó bản nghe bị bỏ bớt đoạn bịa thì assessPronunciation tự gọi lại cho đúng bản mới.
