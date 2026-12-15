@@ -3969,8 +3969,12 @@ Is it better to read a physical book or an e-book?"></textarea>
   }
   async function mkClose() {
     const mk = __mk;
-    mkShell(mkHead() + '<div class="mk-timer"><i class="fa-solid fa-user-tie"></i></div><p class="mk-q">Thank you. That is the end of the speaking test.</p>');
-    await mkSay('Thank you. That is the end of the speaking test.');
+    // 15/12 tối: KHÔNG dùng mkHead() ở đây (đã qua câu cuối -> không còn câu hiện tại -> lỗi -> bài thi không nộp được, kẹt ở màn ghi âm)
+    try {
+      const n = mk.qs.length;
+      mkShell('<div class="mk-top"><span>Câu ' + n + '/' + n + '</span><div class="mk-bar"><i style="width:100%"></i></div></div><div class="mk-timer"><i class="fa-solid fa-user-tie"></i></div><p class="mk-q">Thank you. That is the end of the speaking test.</p>');
+      await Promise.race([mkSay('Thank you. That is the end of the speaking test.'), new Promise(r => setTimeout(r, 8000))]);
+    } catch (e) { console.warn('mkClose:', e); }
     if (__mk === mk) mockFinish();
   }
   window.mockNext = function () { if (!__mk || !__mk.rec || __mk.rec.state !== 'recording') return; clearInterval(__mk.tick); __mk.rec.stop(); };
