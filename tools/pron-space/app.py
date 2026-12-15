@@ -611,6 +611,21 @@ async def rec_get(key: str, request: Request):
         return JSONResponse({"error": "bad_key"}, status_code=400)
     if not key.startswith(uid + "/") and await run_in_threadpool(_role, uid, token) not in ("admin", "teacher"):
         return JSONResponse({"error": "forbidden"}, status_code=403)
+    # 15/12: tải từ máy relay về trình duyệt rất chậm (~13 KB/giây) -> ưu tiên trả link tải trực tiếp có hạn của kho HF (CDN, nhanh)
+    def _signed():
+        import requests
+        r = requests.get(f"https://huggingface.co/datasets/{REC_REPO}/resolve/main/{key}", headers={"Authorization": "Bearer " + HF_TOKEN}, allow_redirects=False, timeout=15)
+        loc = r.headers.get("location") or r.headers.get("Location")
+        return loc if r.status_code in (301, 302, 303, 307, 308) and loc and loc.startswith("https://") and "huggingface.co/datasets" not in loc else ""
+    with _rec_lock:
+        queued = key in _rec_q
+    if not queued:
+        try:
+            u = await run_in_threadpool(_signed)
+            if u:
+                return {"ok": True, "url": u}
+        except Exception:
+            pass
     fp = os.path.join(REC_DIR, key)
     if not os.path.exists(fp):
         def _dl():
