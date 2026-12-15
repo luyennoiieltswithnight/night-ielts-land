@@ -98,7 +98,7 @@ const kt = n => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1
 const hm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' });
 const ddmm = d => d.slice(6, 8) + '/' + d.slice(4, 6);
 const POLL = 10000;
-let PROXY = '', range = 0, last = null, timer = null, USERS = {}, prevTotal = null, seen = new Set(), busy = false;
+let GPU = null, PROXY = '', range = 0, last = null, timer = null, USERS = {}, prevTotal = null, seen = new Set(), busy = false;
 
 document.getElementById('tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -122,6 +122,7 @@ async function tick(force) {
   if (busy) return; busy = true;
   try {
     last = await fetchStats();
+    try { const g = await fetch('https://nightruan31-night-pron.hf.space/gpu?x=' + Date.now()); if (g.ok) GPU = await g.json(); } catch (e) {}
     $('dot').className = 'dot'; $('upd').textContent = 'Cập nhật ' + hm(Date.now());
     paint();
   } catch (e) {
@@ -173,6 +174,15 @@ function paint() {
     bar('Học sinh lớp hết lượt trong ngày', ref.class || 0, null, 'var(--bad)') +
     bar('Chạm trần AI miễn phí của cả web', ref.cap || 0, null, 'var(--bad)') + '</div>' +
     '<p class="note">Thời gian trung bình: Speaking ' + avg(sp.ms, sp.chat + sp.stt) + ' / lượt, Writing ' + avg(wr.ms, wr.chat + wr.stt) + ' / lượt (tính ở máy chủ).</p></div></div>';
+  // 15/12: máy GPU riêng trên Hugging Face (gói PRO, 40 phút / ngày) — chỉ có số của hôm nay
+  if (GPU && range === 0) {
+    const used = (GPU.sec || 0) / 60, cap = 40;
+    h += '<div class="box"><h3>Máy GPU Hugging Face <small>hôm nay · gói PRO được ' + cap + ' phút / ngày</small></h3><div class="bars">' +
+      bar('Đã dùng (ước tính, tính cả thời gian chờ)', Math.round(used * 10) / 10, cap, used > 30 ? 'var(--bad)' : 'var(--ok)') + '</div>' +
+      '<p class="note">' + nf(GPU.ocr || 0) + ' ảnh bài viết tay · ' + nf(GPU.phones || 0) + ' lần nhận dạng âm (bài nói từ 15 giây) · ' + nf(GPU.asr || 0) + ' lần nghe giọng · ' +
+      (GPU.err ? '<b style="color:var(--bad)">' + nf(GPU.err) + ' lỗi</b>, ' + nf(GPU.fallback || 0) + ' lần tự chuyển về máy thường' : 'không lỗi') +
+      (GPU.p50_ms ? ' · mỗi lần ~' + (GPU.p50_ms / 1000).toFixed(1).replace('.', ',') + ' giây' : '') + (GPU.off ? ' · <b style="color:var(--bad)">đang tạm nghỉ</b>' : '') + '</p></div>';
+  }
   // theo máy AI
   const pv = Object.entries(d.pv || {}).sort((a, b) => b[1].n - a[1].n);
   h += '<div class="grid2"><div class="box"><h3>Theo máy AI <small>nhà cung cấp / model</small></h3><div class="tw"><table><thead><tr><th>Máy</th><th class="n">Lượt</th><th class="n">Lỗi</th><th class="n">Token vào</th><th class="n">Token ra</th></tr></thead><tbody>' +

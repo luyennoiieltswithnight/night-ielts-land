@@ -874,7 +874,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       <div id="fcHub"></div>
       <p class="ni-instruction mb-4">Chọn 1 bộ câu hỏi bất kỳ để luyện tự do, hoặc làm đúng bộ đã được giao cho bạn.</p>
       <div class="home-row">
-        <button type="button" class="mock-cta" onclick="openMockTest()"><span class="mk-ic">🎤</span><span><b>Thi thử Speaking full test</b><small>Part 1 → Part 2 → Part 3 như phòng thi, 11–14 phút, chấm đủ 4 tiêu chí</small></span><i class="fa-solid fa-chevron-right"></i></button>
+        <button type="button" class="mock-cta" onclick="openMockTest()"><span class="mk-ic"><i class="fa-solid fa-user-tie"></i></span><span><b>Thi thử Speaking full test</b><small>Part 1 → Part 2 → Part 3 như phòng thi, 11–14 phút, chấm đủ 4 tiêu chí</small></span><i class="fa-solid fa-chevron-right"></i></button>
         <div class="day-goal" id="homeGoal"></div>
       </div>
       <div id="mockHist" class="mb-4"></div>
@@ -2918,6 +2918,34 @@ Is it better to read a physical book or an e-book?"></textarea>
     const inKeep = w => keep.some(g => w.s >= g.start - 0.2 && w.e <= g.end + 0.2);
     return { text: keep.map(g => g.text).join(' ').replace(/\s+/g, ' ').trim(), words: (asr.words || []).filter(inKeep), segments: keep, removed: removed };
   }
+  // 15/12: nghe giọng bằng Whisper trên máy GPU riêng (Hugging Face, gói PRO) qua máy relay night-pron.
+  // Nhanh hơn đi vòng qua máy chủ AI; lỗi / máy GPU hết phút trong ngày -> trả null, dùng đường cũ (Groq qua máy chủ AI).
+  const GPU_RELAY = 'https://nightruan31-night-pron.hf.space';
+  // Đo 15/12: máy GPU (ZeroGPU) mất 5–7 giây / lần vì phải chờ cấp GPU, CHẬM hơn đường Groq (3–4 giây) -> TẮT mặc định.
+  // Bật thử trên 1 máy: localStorage.nvGpuAsr = '1'.
+  function gpuAsrOn() { try { if (localStorage.getItem('nvGpuAsr') !== '1') return false; } catch (e) { return false; } return !!(auth.currentUser) && Date.now() > (window.__gpuAsrOff || 0); }
+  async function gpuTranscribe(blob, model, prompt) {
+    if (!gpuAsrOn()) return null;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const type = (blob.type || '').toLowerCase();
+      const ext = /mp4|m4a|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : /mpeg|mp3/.test(type) ? 'mp3' : 'webm';
+      const fd = new FormData();
+      fd.append('audio', blob, 'answer.' + ext); fd.append('model', model || SPCore.ENGINE.asrModel); fd.append('prompt', prompt || '');
+      fd.append('token', await auth.currentUser.getIdToken());
+      const r = await fetch(GPU_RELAY + '/asr', { method: 'POST', body: fd, signal: ctl.signal });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error) { if (r.status >= 500 || r.status === 0) window.__gpuAsrOff = Date.now() + 5 * 60000; throw new Error('gpu ' + r.status + ' ' + (data.error || '')); }
+      const words = (Array.isArray(data.words) ? data.words : []).map(w => ({ w: String(w.word || '').trim(), s: Number(w.start), e: Number(w.end) })).filter(w => w.w && isFinite(w.s) && isFinite(w.e));
+      const segments = (Array.isArray(data.segments) ? data.segments : []).map(g => ({ start: +Number(g.start).toFixed(2), end: +Number(g.end).toFixed(2), text: String(g.text || '').trim(), avgLogprob: +Number(g.avg_logprob || 0).toFixed(3), noSpeechProb: +Number(g.no_speech_prob || 0).toFixed(3) }));
+      const text = String(data.text || '').trim();
+      if (!text && !words.length) throw new Error('gpu empty');
+      return { text: text, words: words, segments: segments, via: 'gpu' };
+    } catch (e) {
+      if (e && e.name === 'AbortError') window.__gpuAsrOff = Date.now() + 5 * 60000;
+      console.warn('Máy GPU nghe giọng lỗi, dùng đường cũ:', e && e.message || e); return null;
+    } finally { clearTimeout(timer); }
+  }
   async function callGroqTranscribe(blob, model, prompt) {
     const cfg = getGroqConfig();
     if (!cfg.apiKey && !(window.NightPlan && (NightPlan.freeOK() || NightPlan.proxyOK()))) { const e = new Error('Chưa cấu hình Groq API Key.'); e.code = 'NO_KEY'; throw e; }
@@ -3765,9 +3793,9 @@ Is it better to read a physical book or an e-book?"></textarea>
     if (!qs) { alert('Chưa đủ bộ câu hỏi Part 1 và Part 2 + 3 để tạo đề thi thử.'); return; }
     __mk = { qs: qs, i: 0, blobs: [], notes: '' };
     mkShell('<div class="mk-part">THI THỬ IELTS SPEAKING</div><p class="mk-q">Sẵn sàng vào phòng thi?</p>' +
-      '<div class="mk-card">📋 <b>Part 1</b> · ' + qs.filter(q => q.part === '1').length + ' câu ngắn, 3 chủ đề (mỗi câu tối đa 45 giây)</div>' +
-      '<div class="mk-card">🗂️ <b>Part 2</b> · 1 phút chuẩn bị, nói tối đa 2 phút theo cue card</div>' +
-      (qs.some(q => q.part === '3') ? '<div class="mk-card">💬 <b>Part 3</b> · ' + qs.filter(q => q.part === '3').length + ' câu thảo luận (mỗi câu tối đa 90 giây)</div>' : '') +
+      '<div class="mk-card"><i class="fa-solid fa-comments"></i> <b>Part 1</b> · ' + qs.filter(q => q.part === '1').length + ' câu ngắn, 3 chủ đề (mỗi câu tối đa 45 giây)</div>' +
+      '<div class="mk-card"><i class="fa-solid fa-id-card"></i> <b>Part 2</b> · 1 phút chuẩn bị, nói tối đa 2 phút theo cue card</div>' +
+      (qs.some(q => q.part === '3') ? '<div class="mk-card"><i class="fa-solid fa-people-arrows"></i> <b>Part 3</b> · ' + qs.filter(q => q.part === '3').length + ' câu thảo luận (mỗi câu tối đa 90 giây)</div>' : '') +
       '<p class="mk-sub" style="margin-top:16px">Giám khảo đọc câu hỏi, nghe "ting" là nói. Nói xong bấm <b>Xong câu này</b>. Đeo tai nghe và ngồi chỗ yên tĩnh nhé.</p>' +
       '<button class="mk-btn" onclick="mockStart()">Bắt đầu thi</button><button class="mk-btn ghost" onclick="mockQuit()">Để sau</button>');
   };
@@ -3792,8 +3820,22 @@ Is it better to read a physical book or an e-book?"></textarea>
     __mk.key = 'mk_' + Date.now(); mkClean();
     __mk.id = 'mock_' + window.__currentUid + '_' + Date.now(); __mk.createdAt = Date.now(); __mk.status = 'testing';
     window.__mkSilent = true;   // không bật màn hình huy hiệu sau từng câu khi đang thi thử
-    mockAsk();
+    // 15/12: giám khảo chào và giới thiệu Part 1 như phòng thi thật
+    __mk.stage = 'intro'; const mk0 = __mk;
+    mkShell(mkHead() + '<div class="mk-timer"><i class="fa-solid fa-user-tie"></i></div><p class="mk-q">Good ' + mkDayPart() + '.</p><p class="mk-sub">Giám khảo đang nói…</p>');
+    await mkSay('Good ' + mkDayPart() + '. This is the IELTS Speaking test. In this first part, I would like to ask you some questions about yourself.');
+    if (__mk === mk0 && __mk.stage === 'intro') mockAsk();
   };
+  function mkDayPart() { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'; }
+  // 15/12: câu chuyển của giám khảo trước mỗi câu hỏi (đổi chủ đề Part 1, vào Part 3, câu hỏi nối tiếp)
+  function mkLead(idx) {
+    const q = __mk.qs[idx], prev = __mk.qs[idx - 1];
+    if (!prev || q.followUp) return '';
+    if (q.part === '1' && prev.part === '1' && q.srcPkg !== prev.srcPkg) return 'Now, let us talk about something else. ';
+    if (q.part === '3' && prev.part === '2') return 'Thank you. We have been talking about ' + mkTopicOf(prev) + ', and now I would like to discuss with you some more general questions related to this. ';
+    return '';
+  }
+  function mkTopicOf(q) { const t = String(q.text || '').split(/you should say/i)[0].replace(/^\s*describe\s+/i, '').replace(/[.?!:\s]+$/, '').trim(); return t && t.length < 90 ? t : 'this topic'; }
   // Lưu file ghi âm bài thi thử trên máy (IndexedDB) để mở lại từ lịch sử vẫn chấm lại được câu lỗi
   function mkDB() { return new Promise((res, rej) => { try { const r = indexedDB.open('nightMock', 1); r.onupgradeneeded = () => r.result.createObjectStore('a'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
   function mkPut(key, blob) { return mkDB().then(db2 => new Promise(res => { const t = db2.transaction('a', 'readwrite'); t.objectStore('a').put({ blob: blob, t: Date.now() }, key); t.oncomplete = res; t.onerror = res; })).catch(() => {}); }
@@ -3813,7 +3855,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       (mk.errs = mk.errs || [])[i] = err;
       if (!/bận|quá lâu|chưa trả lời|chưa chấm xong|sự cố|mạng|timeout|AI/i.test(err) || /hết .*lượt|Pro/i.test(err)) return null;   // lỗi file ghi âm / hết lượt: không thử lại
       const wait = 20 + tryN * 20;
-      const el = document.getElementById('mkBg'); if (el) el.textContent = '⏳ AI đang bận, câu ' + (i + 1) + ' sẽ được chấm lại sau ' + wait + ' giây…';
+      const el = document.getElementById('mkBg'); if (el) el.textContent = 'AI đang bận, câu ' + (i + 1) + ' sẽ được chấm lại sau ' + wait + ' giây…';
       await new Promise(r => setTimeout(r, wait * 1000));
     }
     return null;
@@ -3846,7 +3888,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     __mk.stage = 'ask';
     if (q.part === '2') {
       // 1 phút chuẩn bị, có ô ghi chú
-      mkShell(mkHead() + mkQHtml(q) + '<p class="mk-sub">⏳ Thời gian chuẩn bị</p><div class="mk-timer" id="mkT">1:00</div><textarea class="mk-notes" id="mkNotes" placeholder="Ghi chú nhanh ý chính (không bắt buộc)…"></textarea><button class="mk-btn" onclick="mockRecord()">Nói luôn</button>');
+      mkShell(mkHead() + mkQHtml(q) + '<p class="mk-sub"><i class="fa-regular fa-hourglass-half"></i> Thời gian chuẩn bị</p><div class="mk-timer" id="mkT">1:00</div><textarea class="mk-notes" id="mkNotes" placeholder="Ghi chú nhanh ý chính (không bắt buộc)…"></textarea><button class="mk-btn" onclick="mockRecord()">Nói luôn</button>');
       await mkSay('Now I am going to give you a topic, and I would like you to talk about it for one to two minutes. You have one minute to prepare. ' + String(q.text).split(/you should say/i)[0]);
       if (!__mk || __mk.i !== idx || __mk.stage !== 'ask') return;
       __mk.stage = 'prep';
@@ -3854,8 +3896,8 @@ Is it better to read a physical book or an e-book?"></textarea>
       __mk.tick = setInterval(() => { left--; const el = document.getElementById('mkT'); if (el) el.textContent = '0:' + String(Math.max(0, left)).padStart(2, '0'); if (left <= 0) { clearInterval(__mk.tick); if (__mk.i === idx && __mk.stage === 'prep') mockRecord(); } }, 1000);
       return;
     }
-    mkShell(mkHead() + mkQHtml(q) + '<div class="mk-timer">🔊</div><p class="mk-sub">Giám khảo đang hỏi…</p>');
-    await mkSay(q.text);
+    mkShell(mkHead() + mkQHtml(q) + '<div class="mk-timer"><i class="fa-solid fa-volume-high"></i></div><p class="mk-sub">Giám khảo đang hỏi…</p>');
+    await mkSay(mkLead(idx) + q.text);
     if (__mk && __mk.i === idx && __mk.stage === 'ask') mockRecord();
   }
   window.mockRecord = async function () {
@@ -3878,14 +3920,38 @@ Is it better to read a physical book or an e-book?"></textarea>
       __mk.blobs[idx] = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
       mockEnqueue(idx, __mk.blobs[idx]);
       playCue('stop');
-      __mk.i++;
-      if (__mk.i < __mk.qs.length) mockAsk(); else mockFinish();
+      const goOn = () => { if (!__mk || __mk.i !== idx) return; __mk.i++; if (__mk.i < __mk.qs.length) mockAsk(); else mkClose(); };
+      // 15/12: Part 3 — giám khảo hỏi nối tiếp dựa trên câu trả lời vừa nói (tối đa 2 lần / bài, chờ tối đa ~10 giây, không kịp thì bỏ qua)
+      if (q.part === '3' && !q.followUp && (__mk.fuN || 0) < 2 && (__mk.p3done = (__mk.p3done || 0) + 1) % 2 === 1) mkFollowUp(idx, __mk.blobs[idx]).then(goOn, goOn);
+      else goOn();
     };
     try { rec.start(1000); } catch (e) { rec.start(); }
     let sec = 0;
     clearInterval(__mk.tick);
     __mk.tick = setInterval(() => { if (__mk.rec !== rec) return; sec++; const el = document.getElementById('mkT'); if (el) el.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); if (sec >= MK_LIMIT[q.part]) mockNext(); }, 1000);
   };
+  async function mkFollowUp(idx, blob) {
+    const mk = __mk, q = mk.qs[idx];
+    mkShell(mkHead() + '<div class="mk-timer"><i class="fa-solid fa-user-tie"></i></div><p class="mk-sub">Giám khảo đang nghe câu trả lời của bạn…</p>');
+    const box = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+    try {
+      const a = await box(callGroqTranscribe(blob, SPCore.ENGINE.asrModel2).catch(() => null), 5000);
+      const said = a && a.text ? String(a.text).trim() : '';
+      if (!said || said.split(/\s+/).length < 6 || __mk !== mk) return;
+      const raw = await box(callGroqChat([{ role: 'system', content: 'You are an IELTS Speaking examiner in Part 3. Ask ONE short, natural follow-up question (max 18 words) that pushes the candidate to explain, justify, compare or speculate about what they just said. Plain English, no preamble, no quotes.' },
+        { role: 'user', content: 'Examiner question: ' + q.text + '\nCandidate answer: ' + said.slice(0, 1200) }], { temperature: 0.4, maxTokens: 300, reasoning: 'low', timeoutMs: 6000, max429: 0 }).catch(() => ''), 5000);
+      const fu = String(raw || '').replace(/^["'\s]+|["'\s]+$/g, '').split('\n')[0].trim();
+      if (!fu || fu.length > 200 || !/\?$/.test(fu) || __mk !== mk || mk.i !== idx) return;
+      mk.qs.splice(idx + 1, 0, Object.assign({}, q, { id: q.id + '__fu' + (idx + 1), text: fu, followUp: true }));
+      mk.fuN = (mk.fuN || 0) + 1;
+    } catch (e) { console.warn('Câu hỏi nối tiếp lỗi, bỏ qua:', e); }
+  }
+  async function mkClose() {
+    const mk = __mk;
+    mkShell(mkHead() + '<div class="mk-timer"><i class="fa-solid fa-user-tie"></i></div><p class="mk-q">Thank you. That is the end of the speaking test.</p>');
+    await mkSay('Thank you. That is the end of the speaking test.');
+    if (__mk === mk) mockFinish();
+  }
   window.mockNext = function () { if (!__mk || !__mk.rec || __mk.rec.state !== 'recording') return; clearInterval(__mk.tick); __mk.rec.stop(); };
   // Nộp bài: lưu ngay, chấm tiếp NGẦM (học sinh làm gì thì làm). Chấm xong -> bật thông báo "Bạn được x.x · Xem chi tiết".
   // Rời trang Speaking giữa chừng: lần sau mở trang chủ Speaking sẽ tự chấm tiếp (ghi âm đã lưu trên máy).
@@ -3899,7 +3965,7 @@ Is it better to read a physical book or an e-book?"></textarea>
   }
   function mockSubmitted(mk) {
     const okN = mk.results.filter(Boolean).length, n = mk.qs.length;
-    mkShell('<div style="text-align:center"><div style="font-size:56px">📨</div><div class="mk-part">ĐÃ NỘP BÀI</div><p class="mk-q">Night IELTS đang chấm bài thi thử của bạn</p>' +
+    mkShell('<div style="text-align:center"><div style="font-size:46px;color:#4F46E5"><i class="fa-solid fa-paper-plane"></i></div><div class="mk-part">ĐÃ NỘP BÀI</div><p class="mk-q">Night IELTS đang chấm bài thi thử của bạn</p>' +
       '<div class="mk-bar" style="height:10px"><i style="width:' + Math.round(okN / n * 100) + '%"></i></div><p class="mk-sub" style="margin-top:10px">Đã chấm ' + okN + '/' + n + ' câu</p>' +
       '<p class="mk-sub" style="margin-top:14px">Bạn cứ đi luyện câu khác hay làm việc khác. Chấm xong trang sẽ báo điểm ngay.<br>Nếu rời trang Speaking, lần sau mở lại trang này sẽ chấm tiếp.</p>' +
       '<button class="mk-btn" onclick="mockHide()">Đi làm việc khác</button><button class="mk-btn ghost" onclick="mockWait()">Ở lại chờ</button></div>');
@@ -3912,7 +3978,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     const mk = __mk; let c = document.getElementById('mkChip');
     if (!mk || !mk.scoring) { if (c) c.remove(); return; }
     if (!c) { c = document.createElement('button'); c.id = 'mkChip'; c.type = 'button'; c.style.cssText = 'position:fixed;right:14px;bottom:70px;z-index:9991;border:0;border-radius:99px;padding:10px 16px;background:#4F46E5;color:#fff;font:700 13px system-ui,sans-serif;box-shadow:0 10px 24px -10px rgba(0,0,0,.5);cursor:pointer'; c.onclick = () => { const ov = document.getElementById('mkOv'); if (ov) ov.style.display = ''; if (__mk) { __mk.view = 'submitted'; mockSubmitted(__mk); } c.remove(); }; document.body.appendChild(c); }
-    c.textContent = '🎤 Đang chấm thi thử ' + mk.results.filter(Boolean).length + '/' + mk.qs.length;
+    c.textContent = 'Đang chấm thi thử ' + mk.results.filter(Boolean).length + '/' + mk.qs.length;
   }
   function mockProgress(mk) {
     if (__mk !== mk) return;
@@ -4457,9 +4523,43 @@ Is it better to read a physical book or an e-book?"></textarea>
       } catch (e) {}
     }
   }
+  // 15/12: ghi âm bài nói lưu trên kho riêng Hugging Face qua máy relay (thay cho các mảnh base64 trong Firestore)
+  const REC_RELAY = 'https://nightruan31-night-pron.hf.space';
+  async function recUploadHf(blob, attemptId) {
+    try { if (localStorage.getItem('nvHfRec') === '0') return ''; } catch (e) {}
+    const u = auth.currentUser; if (!u || !blob || !blob.size) return '';
+    const type = (blob.type || '').toLowerCase();
+    const ext = /mp4|m4a|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : /mpeg|mp3/.test(type) ? 'mp3' : 'webm';
+    const key = u.uid + '/' + String(attemptId).replace(/[^A-Za-z0-9_-]/g, '_') + '.' + ext;
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const fd = new FormData(); fd.append('audio', blob, 'a.' + ext); fd.append('key', key); fd.append('token', await u.getIdToken());
+      const r = await fetch(REC_RELAY + '/rec', { method: 'POST', body: fd, signal: ctl.signal });
+      const d = await r.json().catch(() => ({}));
+      return r.ok && d.ok ? key : '';
+    } catch (e) { console.warn('Lưu ghi âm lên kho HF lỗi, dùng Firestore:', e && e.message || e); return ''; }
+    finally { clearTimeout(t); }
+  }
   // Tải các mảnh ghi âm của 1 lần làm (chỉ khi cần nghe)
   const __audioLoading = {};
   function ensureAudioChunks(rec) {
+    if (rec && rec.audioHf) {   // 15/12: ghi âm trên kho HF -> tải 1 file, đổi về dạng "1 mảnh" cho các chỗ dùng cũ
+      if (__audioChunks[rec.id] && __audioChunks[rec.id].length) return Promise.resolve(__audioChunks[rec.id]);
+      if (__audioLoading[rec.id]) return __audioLoading[rec.id];
+      return (__audioLoading[rec.id] = (async () => {
+        try {
+          const tok = await auth.currentUser.getIdToken();
+          const r = await fetch(REC_RELAY + '/rec/get?key=' + encodeURIComponent(rec.audioHf), { headers: { Authorization: 'Bearer ' + tok } });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !(d.b64 || d.url)) throw new Error('HTTP ' + r.status);
+          // d.url = link tải trực tiếp có hạn từ kho HF (nhanh); d.b64 = file vừa ghi, chưa kịp lên kho
+          const b64 = d.b64 || await blobToBase64Payload(await (await fetch(d.url)).blob());
+          const list = [{ idx: 0, data: b64 }];
+          __audioChunks[rec.id] = list; return list;
+        } catch (e) { console.warn('Không tải được ghi âm từ kho HF:', e); return []; }
+        finally { delete __audioLoading[rec.id]; }
+      })());
+    }
     if (rec && rec.legacyAudio && !rec.audioBase64) {
       return cacheFirstDoc(doc(db, 'speakingAttempts', rec.id)).then(sn => { if (sn.exists() && sn.data().audioBase64) rec.audioBase64 = sn.data().audioBase64; return []; }).catch(() => []);
     }
@@ -5160,7 +5260,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     const lap = (k, t) => { tm[k] = +((performance.now() - t) / 1000).toFixed(1); };
     if (!quiet) window.__onGroqWait = s => { spinnerMsg.textContent = 'AI đang bận, tự thử lại sau ' + s + ' giây...'; };
     if (!quiet) window.__aiScoring = true;
-    let audioSave = null, savedOk = false, cleanupId = null, audioChunkN = 0, audioChunkList = [];
+    let audioSave = null, savedOk = false, cleanupId = null, audioChunkN = 0, audioChunkList = [], audioHfKey = '';
     try {
       if (!recBlob.size) throw Object.assign(new Error('File ghi âm trống.'), { quality: { status: 'reject', issues: [{ code: 'empty', level: 'reject', msg: 'File ghi âm trống. Hãy ghi âm lại.' }] } });
       // CHẠY SONG SONG ngay từ đầu: 2 lần nghe (Groq) + lưu file ghi âm (Firestore) + giải mã âm thanh trên máy
@@ -5180,10 +5280,12 @@ Is it better to read a physical book or an e-book?"></textarea>
       const asrP = cache.asr ? Promise.resolve(cache.asr) : (async () => {
         let r = null;
         const d = await decP;
+        // 15/12: máy GPU nghe cả bài 1 lần (tự cắt khúc 30 giây); không được thì làm như cũ bên dưới
+        if (!r) { r = await gpuTranscribe(recBlob, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt); if (r) tm.asrVia = 'gpu'; }
         // V22: bài dài -> nghe từng khúc ≤ 25 giây, cắt ở chỗ ngừng
         // Bài dài: nghe từng khúc <=25 giây cho chính xác (không sót, không lặp). 01/12: khúc được nén MP3 trước khi
         // gửi (trước đây gửi WAV nặng gấp ~8 lần -> học sinh mạng điện thoại quay mãi rồi báo "quá lâu").
-        if (d && d.pcm && d.audio && d.audio.duration > 28) {
+        if (!r && d && d.pcm && d.audio && d.audio.duration > 28) {
           try { r = await transcribeLong(SPCore.resampleLinear(d.pcm.samples, d.pcm.rate, 16000), d.audio.segments, SPCore.ENGINE.asrModel, SPCore.ENGINE.verbatimPrompt); }
           catch (e) {
             if (/quá tải hoặc mạng chậm/.test(e && e.message || '')) throw e;   // mạng đã chậm thì gửi lại cả bài cũng chậm -> báo luôn, không bắt chờ thêm
@@ -5197,7 +5299,8 @@ Is it better to read a physical book or an e-book?"></textarea>
         lap('asr', tA); cache.asr = r; return r;
       })();
       // Lần nghe thứ 2 (để so) bỏ qua khi chấm ngầm bài thi thử -> bớt 1 lần gọi AI mỗi câu
-      const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(() => callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2)) : callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2)).then(r => { cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
+      const asr2Call = () => gpuTranscribe(recBlob, SPCore.ENGINE.asrModel2).then(g => g || callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2));   // 15/12: GPU trước
+      const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(asr2Call) : asr2Call()).then(r => { cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
       // Phát âm từng âm (máy chấm riêng): chạy song song ngay khi có lời nói, không chặn các bước khác
       const phonP = window.NightPron ? asrP.then(a => a && a.text ? window.NightPron.scoreRaw(recBlob, a.text) : null).catch(e => { console.warn('Phát âm từng âm:', e); return null; }) : Promise.resolve(null);
       asrP.catch(() => {}); // tránh báo lỗi "chưa bắt" nếu bài bị loại vì chất lượng
@@ -5208,6 +5311,9 @@ Is it better to read a physical book or an e-book?"></textarea>
       const audioMime = recBlob.type || 'audio/webm';
       const tS = performance.now();
       audioSave = (async () => {
+        // 15/12: lưu ghi âm lên kho riêng trên Hugging Face (qua máy relay); không được thì lưu Firestore như cũ
+        const hfKey = await recUploadHf(recBlob, attemptId);
+        if (hfKey) { audioHfKey = hfKey; lap('saveAudio', tS); tm.audioVia = 'hf'; return []; }
         const payload = await blobToBase64Payload(recBlob);
         const chunkDocs = [];
         for (let i = 0; i * AUDIO_CHUNK_CHARS < payload.length; i++) {
@@ -5467,8 +5573,10 @@ Is it better to read a physical book or an e-book?"></textarea>
       // Mạng chậm (4G/5G yếu): không bắt học sinh chờ file ghi âm tải xong — chờ tối đa 5 giây rồi cho xem kết quả,
       // Firestore vẫn tiếp tục gửi ngầm.
       const waitMax = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r('__slow'), ms))]);
-      try { const r = await waitMax(audioSave, 5000); if (r === '__slow') { audioChunkCount = audioChunkN; chunkDocs = audioChunkList; console.warn('Lưu ghi âm chậm, chạy ngầm'); } else { chunkDocs = r; audioChunkCount = r.length; } }
+      let audioSlow = false;
+      try { const r = await waitMax(audioSave, 5000); if (r === '__slow') { audioSlow = true; audioChunkCount = audioChunkN; chunkDocs = audioChunkList; console.warn('Lưu ghi âm chậm, chạy ngầm'); } else { chunkDocs = r; audioChunkCount = r.length; } }
       catch (e) { console.warn('Không lưu được file ghi âm:', e); audioChunkCount = 0; }
+      if (audioHfKey) audioChunkCount = 1;   // 15/12: ghi âm nằm trên kho Hugging Face (1 file); số 1 để các chỗ cũ vẫn biết "có ghi âm"
       tm.total = +((performance.now() - T0) / 1000).toFixed(1);
 
       const record = JSON.parse(JSON.stringify({
@@ -5489,7 +5597,7 @@ Is it better to read a physical book or an e-book?"></textarea>
         quality: { status: quality.status, issues: quality.issues },
         pronunciation: pron,
         engine: { rubric: SPCore.ENGINE.rubric, asr: SPCore.ENGINE.asrModel, llm: usedModel, temperature: SPCore.ENGINE.llmTemperature, pron: pron.method, rounding: SPCore.ENGINE.rounding },
-        audioChunkCount: audioChunkCount, audioMime: audioMime, timing: tm,
+        audioChunkCount: audioChunkCount, audioMime: audioMime, audioHf: audioHfKey || null, timing: tm,
         createdAt: createdAt, expiresAt: expiresAt
       }));
       const saveP = setDoc(doc(db, 'speakingAttempts', attemptId), record);
@@ -5498,7 +5606,9 @@ Is it better to read a physical book or an e-book?"></textarea>
       try { bumpDay(); } catch (e) {}
       record.id = attemptId;
       logPracticeToProgress(record, attemptId);
-      if (audioChunkCount) __audioChunks[attemptId] = chunkDocs;
+      if (audioChunkCount && !audioHfKey) __audioChunks[attemptId] = chunkDocs;
+      // Ghi âm lưu chậm (mạng yếu): xong lúc nào thì ghi bổ sung vào bài làm lúc đó
+      if (audioSlow) audioSave.then(r => { if (audioHfKey) return updateDoc(doc(db, 'speakingAttempts', attemptId), { audioHf: audioHfKey, audioChunkCount: 1 }); if (r && r.length) return updateDoc(doc(db, 'speakingAttempts', attemptId), { audioChunkCount: r.length }); }).catch(() => {});
       (hist[q.id] = hist[q.id] || []).push(record);
       try { liveReport(record, q); } catch (e) {}
       if (quiet) { C.record = record; spinner.classList.add('hidden'); try { sendSpeakingDocLog(record); } catch (e) {} return; }

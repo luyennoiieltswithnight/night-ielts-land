@@ -333,6 +333,11 @@ body.full-work .shell{max-width:none;}
 .annot-btn:hover{background:#f0f3f8;}
 
 /* ---- Modal ---- */
+.wk-photo-btn{width:auto!important;padding:0 10px!important;gap:6px;display:inline-flex;align-items:center;font-weight:700;font-size:12.5px}
+@media(max-width:640px){.wk-photo-btn span{display:none}}
+.ocr-box{max-width:640px!important}.ocr-box textarea{width:100%;min-height:300px;border:1px solid #E5E7EB;border-radius:14px;padding:12px;font:inherit;font-size:14.5px;line-height:1.6;resize:vertical;box-sizing:border-box}
+.ocr-box .imgs{display:flex;gap:6px;overflow-x:auto;margin:8px 0}.ocr-box .imgs img{height:90px;border-radius:10px;border:1px solid #E5E7EB}
+.ocr-box .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
 .modal-bg{position:fixed;inset:0;background:rgba(30,37,50,.4);display:flex;align-items:center;justify-content:center;z-index:600;padding:16px;}
 .modal{background:#fff;border-radius:16px;padding:22px;max-width:440px;width:100%;}
 .modal ol{font-size:13px;color:var(--ink-2);padding-left:18px;margin:8px 0 14px;line-height:1.6;}
@@ -812,6 +817,9 @@ body.full-work .shell>main{padding:10px}
           <button type="button" title="Gạch đầu dòng" onclick="wrCmd('wkEditor','insertUnorderedList')"><i class="fa-solid fa-list-ul"></i></button>
           <button type="button" title="Xoá định dạng" onclick="wrCmd('wkEditor','removeFormat')"><i class="fa-solid fa-text-slash"></i></button>
           <button type="button" title="Hoàn tác" onclick="wrCmd('wkEditor','undo')"><i class="fa-solid fa-rotate-left"></i></button>
+          <span class="sep"></span>
+          <button type="button" class="wk-photo-btn" title="Viết trên giấy? Chụp ảnh bài viết tay, AI chép lại thành chữ" onclick="wrPhotoPick()"><i class="fa-solid fa-camera"></i> <span>Chụp bài viết tay</span></button>
+          <input id="wkPhotoInput" type="file" accept="image/*" multiple hidden onchange="wrPhotoGo(this)">
           <span id="wkTimer" class="wk-timer" title="Thời gian đã viết (IELTS: Task 1 ~20 phút, Task 2 ~40 phút)"><i class="fa-regular fa-clock"></i> <b>00:00</b></span>
           <span id="wkWordCount" class="wc">0 từ</span>
         </div>
@@ -1815,6 +1823,66 @@ body.full-work .shell>main{padding:10px}
     }, 600);
   }
   document.getElementById('wkEditor').addEventListener('input', () => onWorkInput());
+
+  // ===== 15/12: Chụp ảnh bài viết tay -> máy GPU (Hugging Face) chép lại thành chữ -> học sinh soát rồi đưa vào bài =====
+  const GPU_RELAY = 'https://nightruan31-night-pron.hf.space';
+  window.wrPhotoPick = function () {
+    if (!auth.currentUser) return;
+    if (window.NightPlan && NightPlan.freeOK && NightPlan.freeOK()) { NightPlan.openUpgrade('Chụp ảnh bài viết tay để AI chép lại và chấm là tính năng của tài khoản Pro / Astra / gói Writing.', 'pro'); return; }
+    document.getElementById('wkPhotoInput').click();
+  };
+  function shrinkImage(file) {
+    return new Promise(res => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(b => { URL.revokeObjectURL(url); res({ blob: b || file, url: c.toDataURL('image/jpeg', 0.5) }); }, 'image/jpeg', 0.88);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); res({ blob: file, url: '' }); };
+      img.src = url;
+    });
+  }
+  window.wrPhotoGo = async function (inp) {
+    const files = Array.from(inp.files || []).slice(0, 3); inp.value = '';
+    if (!files.length) return;
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal ocr-box"><h3 style="margin:0 0 6px">Đang đọc chữ viết tay...</h3><p class="muted" style="margin:0 0 10px">AI đang chép lại bài từ ảnh (khoảng 20–60 giây). Giữ nguyên lỗi chính tả, ngữ pháp để chấm cho đúng.</p><div class="imgs"></div><div style="display:flex;justify-content:center;padding:20px"><div class="spin"></div></div></div>';
+    document.body.appendChild(bg);
+    const box = bg.querySelector('.modal');
+    try {
+      const shr = await Promise.all(files.map(shrinkImage));
+      box.querySelector('.imgs').innerHTML = shr.filter(x => x.url).map(x => '<img src="' + x.url + '" alt="">').join('');
+      const fd = new FormData();
+      shr.forEach((x, i) => fd.append('images', x.blob, 'page' + (i + 1) + '.jpg'));
+      fd.append('token', await auth.currentUser.getIdToken());
+      fd.append('task', (__work && __work.item && __work.item.task) || '');
+      const ctl = new AbortController(), tmr = setTimeout(() => ctl.abort(), 180000);
+      let r, d = {};
+      try { r = await fetch(GPU_RELAY + '/ocr', { method: 'POST', body: fd, signal: ctl.signal }); d = await r.json().catch(() => ({})); } finally { clearTimeout(tmr); }
+      const text = String(d.text || '').trim();
+      if (!r.ok || d.error || !text) throw new Error(d.error === 'gpu_off' ? 'Máy đọc ảnh hôm nay đã chạy hết giờ, bạn gõ bài vào ô viết hoặc thử lại ngày mai nhé.' : 'Chưa đọc được ảnh. Chụp thẳng, đủ sáng, chữ rõ rồi thử lại nhé.');
+      const unk = (text.match(/\[\?\]/g) || []).length;
+      box.innerHTML = '<h3 style="margin:0 0 6px">Soát lại bài AI chép từ ảnh</h3><p class="muted" style="margin:0 0 6px">AI chép <b>đúng như bạn viết</b>, kể cả lỗi, để chấm cho chính xác. Chỉ sửa chỗ AI đọc sai chữ' + (unk ? ', và ' + unk + ' chỗ <b>[?]</b> AI không đọc được' : '') + '. ' + countWords(text) + ' từ.</p>' +
+        '<div class="imgs">' + shr.filter(x => x.url).map(x => '<img src="' + x.url + '" alt="">').join('') + '</div><textarea spellcheck="false"></textarea>' +
+        '<div class="acts"><button type="button" class="btn" data-a="x">Huỷ</button><button type="button" class="btn" data-a="add">Chèn vào cuối bài</button><button type="button" class="btn-primary" data-a="put">Thay bài đang viết bằng bài này</button></div>';
+      box.querySelector('textarea').value = text;
+      box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+        const a = b.dataset.a, t = box.querySelector('textarea').value.trim();
+        if (a !== 'x' && t) {
+          const ed = document.getElementById('wkEditor');
+          const html = t.split(/\n\s*\n/).map(p => '<div>' + escapeHtml(p.trim()).replace(/\n/g, ' ') + '</div>').join('<div><br></div>');
+          ed.innerHTML = a === 'put' || !ed.innerText.trim() ? html : ed.innerHTML + '<div><br></div>' + html;
+          onWorkInput();
+        }
+        bg.remove();
+      });
+    } catch (e) {
+      box.innerHTML = '<h3 style="margin:0 0 6px">Chưa đọc được ảnh</h3><p class="muted">' + escapeHtml(e && e.name === 'AbortError' ? 'Máy đọc ảnh đang bận, bạn thử lại sau ít phút nhé.' : (e && e.message) || 'Lỗi') + '</p><div class="acts"><button type="button" class="btn-primary">Đóng</button></div>';
+      box.querySelector('button').onclick = () => bg.remove();
+    }
+  };
   // Dán từ chỗ khác vào: chỉ giữ chữ, bỏ định dạng lạ (font, màu, cỡ chữ của web khác)
   document.getElementById('wkEditor').addEventListener('paste', e => {
     const t = e.clipboardData && e.clipboardData.getData('text/plain');
