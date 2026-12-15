@@ -96,6 +96,7 @@ def write_wav16(wav):
 
 
 _fb_req = None
+_fb_cache = {}
 
 
 def fb_uid(tok):
@@ -103,13 +104,20 @@ def fb_uid(tok):
     global _fb_req
     if not tok:
         return None
+    hit = _fb_cache.get(tok)
+    if hit and hit[1] > time.time():
+        return hit[0]
     try:
         from google.oauth2 import id_token
         import google.auth.transport.requests as gar
         if _fb_req is None:
             _fb_req = gar.Request()
         info = id_token.verify_firebase_token(tok, _fb_req, audience=FB_PROJECT)
-        return info.get("user_id") or info.get("sub")
+        uid = info.get("user_id") or info.get("sub")
+        if len(_fb_cache) > 3000:
+            _fb_cache.clear()
+        _fb_cache[tok] = (uid, min(time.time() + 600, float(info.get("exp") or 0)))
+        return uid
     except Exception:
         return None
 app.add_middleware(
@@ -265,8 +273,9 @@ def decode_audio(raw):
 
 
 def recognize(wav):
-    """Trả về (danh sách âm, mốc thời gian [bắt đầu, kết thúc] giây của từng âm). 15/12: GPU trước, lỗi thì CPU."""
-    if gpu_ok():
+    """Trả về (danh sách âm, mốc thời gian [bắt đầu, kết thúc] giây của từng âm). 15/12: GPU trước, lỗi thì CPU.
+    Đo 15/12: bài 31 giây CPU 6,1 giây / GPU 2,6–5,4 giây; bài ngắn (~6 giây) GPU chậm hơn CPU vì chờ cấp GPU -> chỉ dùng GPU cho bài từ 15 giây."""
+    if len(wav) >= 15 * 16000 and gpu_ok():
         path = None
         try:
             path = write_wav16(wav)
@@ -358,8 +367,13 @@ async def asr(audio: UploadFile = File(...), model: str = Form("whisper-large-v3
 
 @app.post("/score")
 async def score(audio: UploadFile = File(...), text: str = Form(...), via: str = Form("")):
-    t0 = time.time()
     raw = await audio.read()
+    # 15/12: phần chấm (giải mã + nhận dạng + so âm) chạy ở luồng riêng, không chặn các yêu cầu khác của máy
+    return await run_in_threadpool(score_sync, raw, text, via)
+
+
+def score_sync(raw, text, via=""):
+    t0 = time.time()
     if len(raw) > 12_000_000:
         return {"error": "File ghi âm quá dài."}
     FILL = {"um", "umm", "uh", "uhm", "er", "erm", "err", "ah", "ahh", "hmm", "hm", "mm", "mmm", "eh"}
@@ -370,7 +384,7 @@ async def score(audio: UploadFile = File(...), text: str = Form(...), via: str =
     if len(wav) < 8000:
         return {"error": "Bài ghi âm quá ngắn."}
     t1 = time.time()
-    heard, htimes = await run_in_threadpool(recognize_cpu if via == "cpu" else recognize, wav)
+    heard, htimes = (recognize_cpu if via == "cpu" else recognize)(wav)
     t2 = time.time()
     # gộp nguyên âm + ɹ mà máy tách rời (ɑ ɹ -> ɑɹ) cho khớp cách espeak viết (ɑːɹ)
     RC = {"ɑ": "ɑːɹ", "ɔ": "ɔːɹ", "o": "oːɹ", "ɛ": "ɛɹ", "ɪ": "ɪɹ", "ʊ": "ʊɹ"}
