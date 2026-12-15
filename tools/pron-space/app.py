@@ -97,6 +97,7 @@ def write_wav16(wav):
 
 _fb_req = None
 _fb_cache = {}
+_fb_certs = {}
 
 
 def fb_uid(tok):
@@ -108,11 +109,15 @@ def fb_uid(tok):
     if hit and hit[1] > time.time():
         return hit[0]
     try:
-        from google.oauth2 import id_token
-        import google.auth.transport.requests as gar
-        if _fb_req is None:
-            _fb_req = gar.Request()
-        info = id_token.verify_firebase_token(tok, _fb_req, audience=FB_PROJECT)
+        from google.auth import jwt as gjwt
+        import requests
+        # khoá công khai của Firebase: tải 1 lần / giờ (trước đây mỗi lần kiểm tra lại tải -> chậm 1–5 giây)
+        if not _fb_certs.get("k") or _fb_certs.get("t", 0) < time.time():
+            _fb_certs["k"] = requests.get("https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com", timeout=10).json()
+            _fb_certs["t"] = time.time() + 3600
+        info = gjwt.decode(tok, certs=_fb_certs["k"], audience=FB_PROJECT, clock_skew_in_seconds=60)
+        if info.get("iss") != "https://securetoken.google.com/" + FB_PROJECT:
+            return None
         uid = info.get("user_id") or info.get("sub")
         if len(_fb_cache) > 3000:
             _fb_cache.clear()
@@ -544,9 +549,9 @@ def _rec_uploader():
             print("lưu ghi âm lỗi, thử lại:", str(e)[:200], flush=True)
             with _rec_lock:
                 _rec_q[:0] = batch
-        # dọn file tạm cũ hơn 3 ngày (đã nằm trên kho)
+        # dọn file tạm cũ hơn 30 ngày (đã nằm trên kho; giữ trên máy để mở nghe lại cho nhanh)
         try:
-            lim = time.time() - 3 * 86400
+            lim = time.time() - 30 * 86400
             for root, _, files in os.walk(REC_DIR):
                 for f in files:
                     fp = os.path.join(root, f)
@@ -607,9 +612,17 @@ async def rec_get(key: str, token: str = ""):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     fp = os.path.join(REC_DIR, key)
     if not os.path.exists(fp):
+        def _dl():
+            import requests
+            r = requests.get(f"https://huggingface.co/datasets/{REC_REPO}/resolve/main/{key}", headers={"Authorization": "Bearer " + HF_TOKEN}, timeout=30)
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            os.makedirs(os.path.dirname(fp), exist_ok=True)
+            with open(fp, "wb") as f:
+                f.write(r.content)
+            return fp
         try:
-            from huggingface_hub import hf_hub_download
-            fp = await run_in_threadpool(hf_hub_download, REC_REPO, key, repo_type="dataset", token=HF_TOKEN, local_dir=REC_DIR)
+            await run_in_threadpool(_dl)
         except Exception as e:
             return JSONResponse({"error": "not_found", "detail": str(e)[:120]}, status_code=404)
     ext = key.rsplit(".", 1)[-1]
