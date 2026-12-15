@@ -212,7 +212,7 @@ function oaChat_(p) {
   return UrlFetchApp.fetch(OPENAI + 'chat/completions', { method: 'post', contentType: 'application/json', payload: JSON.stringify(p), headers: { Authorization: 'Bearer ' + openaiKey_() }, muteHttpExceptions: true });
 }
 
-const FREE_PER_DAY = 2, TICKET_CALLS = 20, TICKET_MIN = 30;
+const FREE_PER_DAY = 2, TICKET_CALLS = 14, TICKET_MIN = 20;   // 15/12: vé đủ cho 1 lần chấm (kể cả bài dài cắt khúc + chấm lại cùng bài), không đủ chấm thêm bài mới
 const FREE_WRITING = 1;   // 13/12: tài khoản miễn phí: AI chấm thử 1 bài Writing (tính trọn đời, không reset)
 function writingQuota_(uid) {
   const n = Number(PropertiesService.getScriptProperties().getProperty('w_' + uid) || 0);
@@ -242,10 +242,13 @@ function chargeTurn_(uid) {
   const lock = LockService.getScriptLock(); lock.waitLock(8000);
   try {
     if (Math.random() < 0.03) { try { cleanupOldProps(); } catch (e) {} }   // thỉnh thoảng dọn bộ đếm của các ngày trước
-    const P = PropertiesService.getScriptProperties(), key = 'f_' + today_() + '_' + uid, n = Number(P.getProperty(key) || 0);
+    const P = PropertiesService.getScriptProperties(), key = 'f_' + today_() + '_' + uid, n = Number(P.getProperty(key) || 0), C = CacheService.getScriptCache();
+    // 15/12: 2 lần gọi của CÙNG 1 lần chấm tới gần như cùng lúc (1 lần có cờ trừ lượt, 1 lần mở đầu lượt chấm) -> chỉ trừ 1 lượt
+    if (Date.now() - Number(C.get('tkt_' + uid) || 0) < 45000 && Number(C.get('tk_' + uid) || 0) > 0) return 'dup';
     if (n >= FREE_PER_DAY) return false;
     P.setProperty(key, String(n + 1));
-    CacheService.getScriptCache().put('tk_' + uid, String(TICKET_CALLS), TICKET_MIN * 60);
+    C.put('tk_' + uid, String(TICKET_CALLS), TICKET_MIN * 60);
+    C.put('tkt_' + uid, String(Date.now()), 600);
     if (Math.random() < 0.05) { const pre = 'f_' + today_(); Object.keys(P.getProperties()).forEach(function (k) { if (k.indexOf('f_') === 0 && k.indexOf(pre) !== 0) P.deleteProperty(k); }); }
     return true;
   } finally { lock.releaseLock(); }
@@ -263,7 +266,7 @@ function useTicket_(uid) {
 }
 
 function doPost(e) {
-  const T0 = Date.now(); let req = {}, user = null, skill = '', who = '';
+  const T0 = Date.now(); let req = {}, user = null, skill = '', who = '', charged = false;
   try {
     req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     user = verify_(req.idToken);
@@ -275,7 +278,10 @@ function doPost(e) {
     const paid = isPaid_(user.uid, req.idToken, skill); who = paid ? 'paid' : 'free';   // Pro / Astra còn hạn (14/12: gói lẻ Speaking / Writing chỉ cho đúng kỹ năng đó), chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
     if (!paid) {
       const wr = skill === 'writing', quota = function () { return wr ? writingQuota_(user.uid) : dailyQuota_(user.uid); };
-      if (req.charge) { if (!(wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid))) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: 'QUOTA', quota: quota() }); } }
+      // 15/12: lần gọi mở đầu 1 lượt chấm Speaking (turn) mà không có cờ trừ lượt (trang cũ / máy còn key riêng cũ) -> vẫn trừ lượt,
+      // trước đây đi nhờ "vé" của lượt trước nên tài khoản miễn phí chấm được nhiều bài hơn 2 lượt/ngày.
+      const newTurn = !wr && req.turn === 'speaking';
+      if (req.charge || newTurn) { const ch = wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid); if (!ch) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: 'QUOTA', quota: quota() }); } charged = wr || ch === true; }
       else if (!useTicket_(user.uid)) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() }); }
     }
     // 13/12: học sinh dùng gói qua lớp của giáo viên — mỗi ngày: lớp Pro 15 lần chấm Speaking + 4 bài Writing, lớp Astra 20 + 7
@@ -304,12 +310,12 @@ function doPost(e) {
       resp = chat_(payload, skill);
     }
     if (!paid) daily_(true);   // 01/12: chỉ đếm lần gọi của tài khoản miễn phí (trước đếm cả Học sinh / Pro -> tối User bị báo "hết lượt hôm nay" oan)
-    if (!paid && req.charge && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); }   // lỗi ngay bước đầu -> trả lại lượt
+    if (!paid && charged && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); }   // lỗi ngay bước đầu -> trả lại lượt
     const code = resp.getResponseCode(), txt = resp.getContentText();
     let tin = 0, tout = 0;
     if (code === 200 && req.kind !== 'stt') { try { const us = JSON.parse(txt).usage || {}; tin = Number(us.prompt_tokens || us.input_tokens || 0); tout = Number(us.completion_tokens || us.output_tokens || 0); } catch (x) {} }
     stat_({ k: req.kind === 'stt' ? 'stt' : 'chat', sk: skill, who: who, u: user.uid, ok: code === 200, code: code, pv: PV_, tin: tin, tout: tout, ms: Date.now() - T0, tag: String(req.tag || '').slice(0, 20), turn: req.turn === 'speaking' || req.turn === 'writing' ? req.turn : '' });
-    return out_({ status: code, body: txt, quota: !paid && req.charge ? (skill === 'writing' ? writingQuota_(user.uid) : dailyQuota_(user.uid)) : null });
+    return out_({ status: code, body: txt, quota: !paid && (req.charge || charged) ? (skill === 'writing' ? writingQuota_(user.uid) : dailyQuota_(user.uid)) : null });
   } catch (err) {
     try { stat_({ k: 'crash', sk: skill, who: who, u: user && user.uid, pv: PV_, err: String(err && err.message || err).slice(0, 120), ms: Date.now() - T0 }); } catch (x) {}
     return out_({ error: 'AI đang bận, bạn chờ khoảng 1 phút rồi thử lại nhé.', detail: String(err && err.message || err) });

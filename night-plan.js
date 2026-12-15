@@ -832,7 +832,7 @@
       });
     }).then(function (req) {
       // 15/12: đánh dấu lần gọi đầu tiên của 1 lượt chấm bài (để trang Lượt gọi AI đếm số bài được chấm)
-      var tn = window.__aiTurn; if (tn && Date.now() - tn.t < 60000) { req.turn = tn.s; window.__aiTurn = null; }
+      var tn = window.__aiTurn; if (tn && Date.now() - tn.t < 60000 && (paidNoKey || req.charge)) { req.turn = tn.s; window.__aiTurn = null; }   // tài khoản miễn phí: chỉ gắn vào lần gọi trừ lượt
       // 15/12 tối: kết nối tới máy chủ AI bị kẹt (không trả lời) -> tự huỷ sau 70 giây (nghe giọng) / 110 giây (chấm, sửa bài)
       // để không giữ mãi "vé" của lần trừ lượt làm các lần gọi sau cũng đứng theo.
       var post = function () {
