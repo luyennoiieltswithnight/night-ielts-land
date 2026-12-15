@@ -333,6 +333,14 @@ body.full-work .shell{max-width:none;}
 .annot-btn:hover{background:#f0f3f8;}
 
 /* ---- Modal ---- */
+.wk-livebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:#EEF2FF;border-bottom:1px solid #E0E7FF;font-size:13px;color:#3730A3}
+.wk-livebar .dot{width:8px;height:8px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 3px rgba(34,197,94,.25)}
+.wk-livebar .who{font-weight:700}.wk-livebar .typing{color:#6366F1;font-style:italic}
+.wk-livebar .grow{flex:1}.wk-livebar button{border:0;background:#fff;border-radius:999px;padding:6px 12px;font-weight:700;font-size:12.5px;cursor:pointer;color:#3730A3}
+.wk-livebar .grade{background:#DCFCE7;color:#166534;border-radius:999px;padding:4px 10px;font-weight:700;text-decoration:none}
+.live-box{max-width:560px!important}.live-box .lk{display:flex;gap:6px;margin:10px 0}.live-box .lk input{flex:1;min-width:0;border:1px solid #E5E7EB;border-radius:12px;padding:10px 12px;font:inherit;font-size:13px}
+.live-box .qr{display:flex;justify-content:center;margin:6px 0 10px}.live-box .qr img{width:200px;height:200px;border-radius:12px;border:1px solid #EEE}
+.live-box .rooms{max-height:200px;overflow:auto;border-top:1px solid #F0F0F3;margin-top:10px;padding-top:8px}.live-box .rooms a{display:flex;justify-content:space-between;gap:8px;padding:8px 6px;border-radius:10px;text-decoration:none;color:inherit;font-size:13px}.live-box .rooms a:hover{background:#F5F5FA}
 .wk-photo-btn{width:auto!important;padding:0 10px!important;gap:6px;display:inline-flex;align-items:center;font-weight:700;font-size:12.5px}
 @media(max-width:640px){.wk-photo-btn span{display:none}}
 .ocr-box{max-width:640px!important}.ocr-box textarea{width:100%;min-height:300px;border:1px solid #E5E7EB;border-radius:14px;padding:12px;font:inherit;font-size:14.5px;line-height:1.6;resize:vertical;box-sizing:border-box}
@@ -820,10 +828,12 @@ body.full-work .shell>main{padding:10px}
           <span class="sep"></span>
           <button type="button" class="wk-photo-btn" title="Viết trên giấy? Chụp ảnh bài viết tay, AI chép lại thành chữ" onclick="wrPhotoPick()"><i class="fa-solid fa-camera"></i> <span>Chụp bài viết tay</span></button>
           <input id="wkPhotoInput" type="file" accept="image/*" multiple hidden onchange="wrPhotoGo(this)">
+          <button type="button" id="wkLiveBtn" class="wk-photo-btn hidden" title="Dạy chung: gửi link / mã QR cho học sinh, 2 bên cùng thấy và cùng sửa bài" onclick="wrLiveOpen()"><i class="fa-solid fa-users"></i> <span>Dạy chung</span></button>
           <span id="wkTimer" class="wk-timer" title="Thời gian đã viết (IELTS: Task 1 ~20 phút, Task 2 ~40 phút)"><i class="fa-regular fa-clock"></i> <b>00:00</b></span>
           <span id="wkWordCount" class="wc">0 từ</span>
         </div>
         <div class="wk-wbar"><i id="wkWBar"></i></div>
+        <div id="wkLiveBar" class="wk-livebar hidden"></div>
         <div class="scroll">
           <div id="wkEditor" contenteditable="true" spellcheck="false" class="editor" data-placeholder="Viết bài của bạn ở đây. Mỗi đoạn cách nhau 1 dòng trống."></div>
         </div>
@@ -900,6 +910,8 @@ body.full-work .shell>main{padding:10px}
           <div class="row mt16">
             <span id="rsMeta" class="muted grow"></span>
             <button type="button" id="rsRewriteBtn" class="btn hidden" onclick="rewriteCurrent()">Viết lại đề này</button>
+            <button type="button" id="rsLiveBtn" class="btn hidden" onclick="wrLiveFromResult()" title="Mở bài này trong phòng Dạy chung: gửi link / QR cho học sinh, cùng sửa trực tiếp"><i class="fa-solid fa-users"></i> Dạy chung bài này</button>
+            <a id="rsLiveBack" class="btn hidden" href="#"><i class="fa-solid fa-arrow-left"></i> Về phòng dạy chung</a>
             <button type="button" id="rsTeacherRegrade" class="btn hidden" onclick="regradeCurrent()">Chấm lại bằng AI</button>
             <button type="button" id="rsDeleteBtn" class="btn btn-danger hidden" onclick="__rs && deleteSubmissions([__rs.ref.id])" title="Xoá bài này"><i class="fa-regular fa-trash-can"></i> Xoá</button>
           </div>
@@ -1006,7 +1018,7 @@ body.full-work .shell>main{padding:10px}
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
   import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-  import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocFromCache, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, getDocs, getDocsFromCache } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+  import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocFromCache, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, getDocs, getDocsFromCache, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
   const app = initializeApp({
     apiKey: "AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8",
@@ -1759,7 +1771,7 @@ body.full-work .shell>main{padding:10px}
   try { __targetBand = parseFloat(localStorage.getItem('nightWrTargetBand')) || 6.5; } catch (e) {}
   const BANDS = [5.5, 6, 6.5, 7, 7.5, 8];
 
-  function draftKey() { return 'nightWrDraft_' + (__work.ref ? __work.ref.id : 'bank_' + (__work.item.sourceBankId || hashStr(__work.item.promptHtml))); }
+  function draftKey() { if (__work.liveId) return 'nightWrDraft_live_' + __work.liveId; return 'nightWrDraft_' + (__work.ref ? __work.ref.id : 'bank_' + (__work.item.sourceBankId || hashStr(__work.item.promptHtml))); }
 
   function openWork(w) {
     __work = w;
@@ -1804,6 +1816,8 @@ body.full-work .shell>main{padding:10px}
     const btn = document.getElementById('wkSubmitBtn'); btn.disabled = false;
     onWorkInput(true);
     setLeftTab('prompt'); startWorkTimer();
+    document.getElementById('wkLiveBtn').classList.toggle('hidden', !canTeach() && w.mode !== 'live');
+    if (w.mode !== 'live') document.getElementById('wkLiveBar').classList.add('hidden');
     showOnly('workView');
   }
 
@@ -1817,12 +1831,169 @@ body.full-work .shell>main{padding:10px}
     wc.classList.toggle('ok', n >= min);
     const wb = document.getElementById('wkWBar'); if (wb) { wb.style.width = Math.min(100, n / min * 100) + '%'; wb.classList.toggle('ok', n >= min); }
     if (noSave === true) return;
+    if (__work && __work.mode === 'live') liveLocalChanged();
     clearTimeout(__draftTimer);
     __draftTimer = setTimeout(() => {
       try { localStorage.setItem(draftKey(), ed.innerHTML); document.getElementById('wkSaved').textContent = 'Đã lưu nháp lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '.'; } catch (e) {}
     }, 600);
   }
   document.getElementById('wkEditor').addEventListener('input', () => onWorkInput());
+
+  // ===================== 15/12: PHÒNG DẠY CHUNG (giáo viên + học sinh cùng viết 1 bài, thấy nhau theo thời gian thực) =====================
+  // Dữ liệu: writingLive/{id} = { ownerId, ownerName, item{title,promptHtml,task,type,sourceBankId}, promptKey, html, text, cid, by, byName, updatedAt,
+  //   members{uid:{n,t}}, lastGrade{id,uid,name,overall,at}, createdAt }. Link: writing.html?live=<id>. Bài cũ của phòng vẫn mở lại được.
+  // 2 người gõ cùng lúc: gộp bằng diff-match-patch (phần của người kia chèn vào bài của mình), không ai bị mất chữ.
+  const LIVE_CID = Math.random().toString(36).slice(2, 10);
+  let __live = null;   // { id, unsub, base, sendT, lastLocal, pending, members, data, hb }
+  function canTeach() { return __role === 'admin' || !!(window.NightPlan && NightPlan.isTeacher && NightPlan.isTeacher()); }
+  function liveMyName() { const u = auth.currentUser; return (u && (u.displayName || (u.email || '').split('@')[0])) || 'Bạn'; }
+  function liveLink(id) { return location.origin + '/writing.html?live=' + id; }
+  let __dmpP = null;
+  function loadDmp() { return __dmpP || (__dmpP = new Promise((res, rej) => { if (window.diff_match_patch) return res(); const sc = document.createElement('script'); sc.src = '/vendor/diff-match-patch.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); })); }
+  function caretOffset(el) {
+    const sel = window.getSelection(); if (!sel.rangeCount || !el.contains(sel.anchorNode)) return -1;
+    const r = sel.getRangeAt(0).cloneRange(); const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.endContainer, r.endOffset);
+    return pre.toString().length;
+  }
+  function setCaret(el, off) {
+    if (off < 0) return;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, left = off;
+    while ((n = w.nextNode())) { if (left <= n.length) { const r = document.createRange(); r.setStart(n, left); r.collapse(true); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); return; } left -= n.length; }
+  }
+  function liveStop() {
+    if (!__live) return;
+    try { __live.unsub && __live.unsub(); } catch (e) {}
+    clearInterval(__live.hb); clearInterval(__live.bt); clearTimeout(__live.sendT); clearTimeout(__live.pendT);
+    __live = null;
+    document.getElementById('wkLiveBar').classList.add('hidden');
+  }
+  async function openLive(id, seq) {
+    showOnly('loadingBox');
+    await authReady;
+    let snap;
+    try { snap = await getDoc(doc(db, 'writingLive', id)); } catch (e) { if (seq === __routeSeq) showError('Lỗi kết nối. Kiểm tra mạng rồi tải lại trang.'); return; }
+    if (seq !== __routeSeq) return;
+    if (!snap.exists()) { showError('Phòng dạy chung này không còn nữa. Xin giáo viên link mới nhé.'); return; }
+    const d = snap.data();
+    liveStop();
+    loadDmp().catch(() => {});
+    openWork({ mode: 'live', liveId: id, item: Object.assign({}, d.item || {}) });
+    const ed = document.getElementById('wkEditor');
+    ed.innerHTML = d.html || '';
+    onWorkInput(true);
+    document.getElementById('wkSaved').textContent = 'Phòng dạy chung: bài tự đồng bộ cho mọi người trong phòng.';
+    __live = { id: id, base: d.html || '', data: d, unsub: null, sendT: 0, lastLocal: 0, pending: null, hb: 0 };
+    const beat = () => { if (__live && __live.id === id && !document.hidden) updateDoc(doc(db, 'writingLive', id), { ['members.' + __uid]: { n: liveMyName(), t: Date.now() } }).catch(() => {}); };
+    beat(); __live.hb = setInterval(beat, 25000);
+    __live.unsub = onSnapshot(doc(db, 'writingLive', id), sn => {
+      if (!__live || __live.id !== id || !sn.exists()) return;
+      const x = sn.data(); __live.data = x;
+      liveBar();
+      if (sn.metadata.hasPendingWrites || x.cid === LIVE_CID || typeof x.html !== 'string') return;
+      if (x.html === __live.base) return;
+      if (Date.now() - __live.lastLocal < 900) { __live.pending = x.html; clearTimeout(__live.pendT); __live.pendT = setTimeout(liveApplyPending, 950); return; }
+      liveApply(x.html);
+    }, () => {});
+    liveBar();
+    __live.bt = setInterval(() => { if (__live && __live.id === id) liveBar(); }, 5000);
+    if (canTeach() && d.ownerId === __uid && sessionStorage.getItem('nvLiveShare_' + id) === '1') { sessionStorage.removeItem('nvLiveShare_' + id); wrLiveOpen(); }
+  }
+  function liveApplyPending() { if (!__live || __live.pending == null) return; if (Date.now() - __live.lastLocal < 900) { __live.pendT = setTimeout(liveApplyPending, 400); return; } const h = __live.pending; __live.pending = null; liveApply(h); }
+  function liveApply(remote) {
+    const ed = document.getElementById('wkEditor'), local = ed.innerHTML;
+    let next = remote;
+    if (local !== __live.base && window.diff_match_patch) {
+      try { const dmp = new diff_match_patch(); next = dmp.patch_apply(dmp.patch_make(__live.base, remote), local)[0]; } catch (e) { next = remote; }
+    }
+    const focus = document.activeElement === ed, off = focus ? caretOffset(ed) : -1;
+    if (next !== local) ed.innerHTML = next;
+    if (focus) setCaret(ed, off);
+    __live.base = remote;
+    onWorkInput(true);
+    if (next !== remote) liveLocalChanged();   // bài đã gộp khác bản trên máy chủ -> gửi bản gộp
+  }
+  function liveLocalChanged() {
+    if (!__live) return;
+    __live.lastLocal = Date.now();
+    clearTimeout(__live.sendT);
+    __live.sendT = setTimeout(liveSend, 350);
+  }
+  function liveSend() {
+    if (!__live) return;
+    const ed = document.getElementById('wkEditor'), html = stripScripts(ed.innerHTML);
+    if (html === __live.base) return;
+    __live.base = html;
+    updateDoc(doc(db, 'writingLive', __live.id), { html: html, text: editorText(ed).slice(0, 20000), cid: LIVE_CID, by: __uid, byName: liveMyName(), updatedAt: Date.now() }).catch(e => console.warn('Đồng bộ phòng dạy chung lỗi:', e));
+  }
+  function liveBar() {
+    const bar = document.getElementById('wkLiveBar'); if (!__live) { bar.classList.add('hidden'); return; }
+    const x = __live.data || {}, now = Date.now();
+    const on = Object.entries(x.members || {}).filter(([u, m]) => m && now - m.t < 70000).map(([u, m]) => u === __uid ? 'Bạn' : (m.n || 'Ai đó'));
+    const typing = x.by && x.by !== __uid && now - (x.updatedAt || 0) < 4000 ? (x.byName || 'Ai đó') + ' đang gõ…' : '';
+    const g = x.lastGrade;
+    bar.innerHTML = '<span class="dot"></span><b>Phòng dạy chung</b><span>·</span><span class="who">' + escapeHtml(on.join(', ') || 'Bạn') + '</span>' +
+      (typing ? '<span class="typing">' + escapeHtml(typing) + '</span>' : '') + '<span class="grow"></span>' +
+      (g ? '<a class="grade" href="writing.html?id=' + escapeHtml(g.id) + '">' + escapeHtml(g.name || '') + ' đã chấm: band ' + fmtBand(g.overall) + ' · xem</a>' : '') +
+      (canTeach() ? '<button type="button" onclick="wrLiveOpen()"><i class="fa-solid fa-qrcode"></i> Link / QR</button>' : '');
+    bar.classList.remove('hidden');
+  }
+  async function liveCreate(item, html) {
+    const now = Date.now();
+    const ref = await addDoc(collection(db, 'writingLive'), {
+      ownerId: __uid, ownerName: liveMyName(), item: { title: item.title || '', promptHtml: item.promptHtml || '', task: item.task || null, type: item.type || null, sourceBankId: item.sourceBankId || null },
+      promptKey: hashStr(item.promptHtml || ''), html: html || '', text: '', cid: LIVE_CID, by: '', byName: '', members: {}, createdAt: now, updatedAt: now
+    });
+    try { sessionStorage.setItem('nvLiveShare_' + ref.id, '1'); } catch (e) {}
+    history.pushState(null, '', 'writing.html?live=' + ref.id);
+    route();
+  }
+  // Nút "Dạy chung": đang ở phòng -> hiện link/QR + phòng cũ + làm lại phòng mới; đang làm đề thường -> tạo phòng
+  window.wrLiveOpen = async function () {
+    if (!__work) return;
+    if (__work.mode !== 'live') {
+      if (!canTeach()) return;
+      const ed = document.getElementById('wkEditor');
+      await liveCreate(__work.item, stripScripts(ed.innerHTML).trim());
+      return;
+    }
+    const id = __work.liveId, link = liveLink(id), d = (__live && __live.data) || {};
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal live-box"><h3 style="margin:0 0 4px"><i class="fa-solid fa-users"></i> Phòng dạy chung</h3>' +
+      '<p class="muted" style="margin:0">Gửi link hoặc cho học sinh quét mã QR. Ai vào phòng (đã đăng nhập) đều thấy và sửa được bài, mọi chữ hiện ngay cho cả 2 bên.</p>' +
+      '<div class="lk"><input readonly value="' + escapeHtml(link) + '"><button type="button" class="btn-primary" data-a="copy">Sao chép</button></div>' +
+      '<div class="qr" id="liveQr"><div class="spin"></div></div>' +
+      (canTeach() ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-a="again"><i class="fa-solid fa-rotate"></i> Làm bài này một lần nữa (phòng mới, bài trống)</button><button type="button" class="btn" data-a="copyall"><i class="fa-regular fa-copy"></i> Phòng mới, giữ bài đang viết</button></div>' : '') +
+      '<div class="rooms" id="liveRooms"></div><div class="row mt8" style="justify-content:flex-end"><button type="button" class="btn-primary" data-a="x">Đóng</button></div></div>';
+    document.body.appendChild(bg);
+    const box = bg.querySelector('.modal');
+    bg.addEventListener('click', e => { if (e.target === bg) bg.remove(); });
+    box.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+      const a = b.dataset.a;
+      if (a === 'x') bg.remove();
+      else if (a === 'copy') { try { await navigator.clipboard.writeText(link); b.textContent = 'Đã chép'; } catch (e) { box.querySelector('input').select(); } }
+      else if (a === 'again' || a === 'copyall') { bg.remove(); await liveCreate(d.item || __work.item, a === 'copyall' ? stripScripts(document.getElementById('wkEditor').innerHTML) : ''); }
+    });
+    // mã QR
+    const QR = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+    const drawQr = () => { try { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); box.querySelector('#liveQr').innerHTML = '<img alt="Mã QR vào phòng" src="' + q.createDataURL(6, 2) + '">'; } catch (e) { box.querySelector('#liveQr').innerHTML = ''; } };
+    if (typeof window.qrcode === 'function') drawQr(); else { const sc = document.createElement('script'); sc.src = QR; sc.onload = drawQr; sc.onerror = () => { box.querySelector('#liveQr').innerHTML = ''; }; document.head.appendChild(sc); }
+    // các phòng cũ của đề này (của mình)
+    if (canTeach()) {
+      try {
+        const sn = await getDocs(query(collection(db, 'writingLive'), where('ownerId', '==', __uid)));
+        const key = d.promptKey || hashStr((d.item && d.item.promptHtml) || '');
+        const rows = sn.docs.map(x => Object.assign({ id: x.id }, x.data())).filter(r => r.promptKey === key).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 15);
+        box.querySelector('#liveRooms').innerHTML = rows.length > 1 ? '<p class="muted" style="margin:0 0 4px;font-size:12.5px">Các phòng của đề này (mở lại để dạy tiếp hoặc gửi link cho học sinh khác):</p>' + rows.map(r =>
+          '<a href="writing.html?live=' + r.id + '"><span>' + (r.id === id ? '<b>Phòng đang mở</b>' : new Date(r.createdAt || 0).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + ' · ' + countWords(r.text || '') + ' từ</span><span class="muted">' + Object.values(r.members || {}).map(m => m.n).filter(Boolean).slice(0, 3).map(escapeHtml).join(', ') + '</span></a>').join('') : '';
+      } catch (e) {}
+    }
+  };
+  // Từ trang kết quả của 1 bài đã làm: mở phòng dạy chung với đề + bài đó
+  window.wrLiveFromResult = async function () {
+    if (!__rs || !canTeach()) return;
+    const d = __docCache[__rs.ref.id] || {};
+    await liveCreate({ title: d.title, promptHtml: d.promptHtml, task: d.task, type: d.type || d.sourceType, sourceBankId: d.sourceBankId }, d.submissionHtml || '');
+  };
 
   // ===== 15/12: Chụp ảnh bài viết tay -> máy GPU (Hugging Face) chép lại thành chữ -> học sinh soát rồi đưa vào bài =====
   const GPU_RELAY = 'https://nightruan31-night-pron.hf.space';
@@ -2493,13 +2664,13 @@ body.full-work .shell>main{padding:10px}
     let ref, data;
     try {
       const sub = { submissionHtml: html, submissionText: text, wordCount: words, submittedAt: now, status: 'submitted', teacherSeenSubmission: false, targetBand: __targetBand, aiStatus: 'pending' };
-      if (__work.mode === 'practice') {
+      if (__work.mode === 'practice' || __work.mode === 'live') {
         const it = __work.item;
         data = Object.assign({
           studentId: __uid, kind: 'writing', title: it.title || (taskLabel(it.task) + ' — tự luyện'), promptHtml: it.promptHtml || '',
           task: it.task, type: it.type || null, sourceBankId: it.sourceBankId || null, sourceTask: it.task, sourceType: it.type || null,
           selfPracticed: true, gradedHtml: null, gradedAt: null, studentSeenGraded: false, createdAt: now, deadlineAt: null, expiresAt: now + WRITING_TTL_MS
-        }, sub);
+        }, sub, __work.mode === 'live' ? { liveId: __work.liveId, liveShare: true } : {});
         ref = await addDoc(collection(db, 'assignments'), data);
       } else {
         ref = __work.ref;
@@ -2515,7 +2686,8 @@ body.full-work .shell>main{padding:10px}
     // Bài đã lưu + đã gửi về cho giáo viên. Giờ chấm AI (lỗi thì vẫn xem được, bấm chấm lại sau).
     history.replaceState(null, '', 'writing.html?id=' + ref.id);
     __docCache[ref.id] = Object.assign({ id: ref.id }, data);
-    if (__work.mode === 'practice') __myDocs.unshift(__docCache[ref.id]);
+    if (__work.mode === 'practice' || __work.mode === 'live') __myDocs.unshift(__docCache[ref.id]);
+    const liveIdSub = __work.mode === 'live' ? __work.liveId : null;
     __gradingIds.add(ref.id);
     try {
       await runAiGrading(ref, data, s => { om.textContent = s; if (currentId() === ref.id && __rs && __rs.ref.id === ref.id) showGradingMsg(s); });
@@ -2528,6 +2700,7 @@ body.full-work .shell>main{padding:10px}
     const m = __myDocs.find(x => x.id === ref.id); if (m) Object.assign(m, data);
     logProgress(ref.id, data);
     sendWritingDocLog(data);
+    if (liveIdSub && data.ai) updateDoc(doc(db, 'writingLive', liveIdSub), { lastGrade: { id: ref.id, uid: __uid, name: liveMyName(), overall: data.ai.overall, at: Date.now() }, updatedAt: Date.now() }).catch(() => {});
     overlay.classList.add('hidden');
     if (currentId() === ref.id) renderResult(ref, data);
   };
@@ -3050,6 +3223,8 @@ body.full-work .shell>main{padding:10px}
     const isOwn = data.studentId === __uid;
     __backHref = __role === 'admin' ? (isOwn ? 'writing.html?view=practice' : 'writing.html?view=list') : 'writing.html';
     document.getElementById('rsRewriteBtn').classList.toggle('hidden', !isOwn);
+    document.getElementById('rsLiveBtn').classList.toggle('hidden', !canTeach());
+    const lb = document.getElementById('rsLiveBack'); lb.classList.toggle('hidden', !data.liveId); if (data.liveId) lb.href = 'writing.html?live=' + data.liveId;
     const oldRubric = ai && !ai.moderated;
     const rg = document.getElementById('rsTeacherRegrade');
     rg.classList.toggle('hidden', !(ai && (__role === 'admin' || (isOwn && oldRubric))));
@@ -3734,6 +3909,8 @@ body.full-work .shell>main{padding:10px}
         return;
       }
     }
+    if (p.get('live')) { await openLive(p.get('live'), seq); return; }
+    liveStop();
     if (p.get('practice')) { await openPracticeById(p.get('practice'), seq); return; }
     if (p.get('pkg')) { if (openLessonPkg(p.get('pkg'))) return; }
     if (!id) {
@@ -3777,7 +3954,7 @@ body.full-work .shell>main{padding:10px}
         showOnly('waitView');
         return;
       }
-    } else if (data.studentId !== __uid) { showError('Bạn không có quyền xem bài này.'); return; }
+    } else if (data.studentId !== __uid && !(data.liveShare && data.status !== 'assigned')) { showError('Bạn không có quyền xem bài này.'); return; }
     if (data.status === 'assigned') {
       openWork({ mode: 'assigned', ref: ref, data: data, item: { title: data.title, promptHtml: data.promptHtml, task: data.task || null, type: data.type || data.sourceType || null, deadlineAt: data.deadlineAt, sourceBankId: data.sourceBankId } });
     } else renderResult(ref, data, { noAuto: fromCache });
