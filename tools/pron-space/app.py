@@ -125,6 +125,8 @@ def fb_uid(tok):
         return uid
     except Exception:
         return None
+from fastapi.middleware.gzip import GZipMiddleware
+app.add_middleware(GZipMiddleware, minimum_size=2000)   # 15/12: nén kết quả JSON (đường tải về từ hf.space chậm)
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"https://(nightielts\.id\.vn|www\.nightielts\.id\.vn|luyennoiieltswithnight\.github\.io)|http://(localhost|127\.0\.0\.1)(:\d+)?",
