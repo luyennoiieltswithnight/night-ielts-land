@@ -3789,9 +3789,18 @@ Is it better to read a physical book or an e-book?"></textarea>
     return new Promise(res => {
       if (!('speechSynthesis' in window)) return res();
       let done = false; const fin = () => { if (!done) { done = true; res(); } };
-      try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text).replace(/\s+/g, ' ')); const v = pickEnVoice(); if (v) u.voice = v; u.lang = (v && v.lang) || 'en-US'; u.rate = 0.92; u.onend = fin; u.onerror = fin; window.speechSynthesis.speak(u); setTimeout(fin, 2500 + String(text).split(/\s+/).length * 450); } catch (e) { fin(); }
+      // 15/12: giọng AI phải tải về trước (2–5 giây) -> hẹn giờ "đọc xong" chỉ tính từ lúc BẮT ĐẦU phát, không tính từ lúc gọi
+      // (trước: hết giờ khi giọng mới đọc được vài chữ -> bật ghi âm -> cắt ngang câu hỏi)
+      const nW = String(text).split(/\s+/).length;
+      try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(mkNorm(text)); const v = pickEnVoice(); if (v) u.voice = v; u.lang = (v && v.lang) || 'en-US'; u.rate = 0.92; u.onend = fin; u.onerror = fin;
+        u.onstart = () => setTimeout(fin, 4000 + nW * 700);
+        window.speechSynthesis.speak(u); setTimeout(fin, 20000 + nW * 700); } catch (e) { fin(); }
     });
   }
+  function mkNorm(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+  // 15/12: tải sẵn giọng đọc các câu sắp hỏi để giám khảo nói ngay, không phải chờ 2–5 giây mỗi câu
+  function mkPrefetch(list) { try { if (window.NightVoice && NightVoice.prefetch) NightVoice.prefetch(list.filter(Boolean).map(mkNorm)); } catch (e) {} }
+  function mkAskText(idx) { const q = __mk && __mk.qs[idx]; if (!q) return ''; return q.part === '2' ? 'Now I am going to give you a topic, and I would like you to talk about it for one to two minutes. You have one minute to prepare. ' + String(q.text).split(/you should say/i)[0] : mkLead(idx) + q.text; }
   window.openMockTest = function (fc) {
     window.__mkSrc = fc === true ? fcPackages() : null;
     if (!ownGroqKey() && window.NightPlan && NightPlan.freeOK()) { NightPlan.openUpgrade('Thi thử full test (15 câu, chấm đủ 4 tiêu chí) dành cho tài khoản ⭐ Pro / 🌟 Astra.', 'pro'); return; }
@@ -3799,6 +3808,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     const qs = buildMockQuestions();
     if (!qs) { alert('Chưa đủ bộ câu hỏi Part 1 và Part 2 + 3 để tạo đề thi thử.'); return; }
     __mk = { qs: qs, i: 0, blobs: [], notes: '' };
+    mkPrefetch([mkGreet(), mkAskText(0), mkAskText(1)]);
     mkShell('<div class="mk-part">THI THỬ IELTS SPEAKING</div><p class="mk-q">Sẵn sàng vào phòng thi?</p>' +
       '<div class="mk-card"><i class="fa-solid fa-comments"></i> <b>Part 1</b> · ' + qs.filter(q => q.part === '1').length + ' câu ngắn, 3 chủ đề (mỗi câu tối đa 45 giây)</div>' +
       '<div class="mk-card"><i class="fa-solid fa-id-card"></i> <b>Part 2</b> · 1 phút chuẩn bị, nói tối đa 2 phút theo cue card</div>' +
@@ -3830,9 +3840,10 @@ Is it better to read a physical book or an e-book?"></textarea>
     // 15/12: giám khảo chào và giới thiệu Part 1 như phòng thi thật
     __mk.stage = 'intro'; const mk0 = __mk;
     mkShell(mkHead() + '<div class="mk-timer"><i class="fa-solid fa-user-tie"></i></div><p class="mk-q">Good ' + mkDayPart() + '.</p><p class="mk-sub">Giám khảo đang nói…</p>');
-    await mkSay('Good ' + mkDayPart() + '. This is the IELTS Speaking test. In this first part, I would like to ask you some questions about yourself.');
+    await mkSay(mkGreet());
     if (__mk === mk0 && __mk.stage === 'intro') mockAsk();
   };
+  function mkGreet() { return 'Good ' + mkDayPart() + '. This is the IELTS Speaking test. In this first part, I would like to ask you some questions about yourself.'; }
   function mkDayPart() { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'; }
   // 15/12: câu chuyển của giám khảo trước mỗi câu hỏi (đổi chủ đề Part 1, vào Part 3, câu hỏi nối tiếp)
   function mkLead(idx) {
@@ -3896,7 +3907,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     if (q.part === '2') {
       // 1 phút chuẩn bị, có ô ghi chú
       mkShell(mkHead() + mkQHtml(q) + '<p class="mk-sub"><i class="fa-regular fa-hourglass-half"></i> Thời gian chuẩn bị</p><div class="mk-timer" id="mkT">1:00</div><textarea class="mk-notes" id="mkNotes" placeholder="Ghi chú nhanh ý chính (không bắt buộc)…"></textarea><button class="mk-btn" onclick="mockRecord()">Nói luôn</button>');
-      await mkSay('Now I am going to give you a topic, and I would like you to talk about it for one to two minutes. You have one minute to prepare. ' + String(q.text).split(/you should say/i)[0]);
+      await mkSay(mkAskText(idx));
       if (!__mk || __mk.i !== idx || __mk.stage !== 'ask') return;
       __mk.stage = 'prep';
       let left = 60; clearInterval(__mk.tick);
@@ -3904,7 +3915,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       return;
     }
     mkShell(mkHead() + mkQHtml(q) + '<div class="mk-timer"><i class="fa-solid fa-volume-high"></i></div><p class="mk-sub">Giám khảo đang hỏi…</p>');
-    await mkSay(mkLead(idx) + q.text);
+    await mkSay(mkAskText(idx));
     if (__mk && __mk.i === idx && __mk.stage === 'ask') mockRecord();
   }
   window.mockRecord = async function () {
@@ -3917,6 +3928,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     mkShell(mkHead() + mkQHtml(q) + (__mk.notes && q.part === '2' ? '<div class="mk-card" style="white-space:pre-wrap;font-size:14px">📝 ' + escapeHtml(__mk.notes) + '</div>' : '') +
       '<div class="mk-timer"><span class="mk-rec"></span><span id="mkT">0:00</span></div><p class="mk-sub">Đang ghi âm · tối đa ' + (MK_LIMIT[q.part] >= 60 ? MK_LIMIT[q.part] / 60 + ' phút' : MK_LIMIT[q.part] + ' giây') + '</p><button class="mk-btn" onclick="mockNext()">Xong câu này →</button>');
     await playCue('start');
+    mkPrefetch([mkAskText(idx + 1), mkAskText(idx + 2), idx + 1 >= __mk.qs.length ? 'Thank you. That is the end of the speaking test.' : '']);
     const chunks = [];
     let rec; try { rec = new MediaRecorder(__mk.stream, { audioBitsPerSecond: REC_AUDIO_BITS_PER_SECOND }); } catch (e) { rec = new MediaRecorder(__mk.stream); }
     __mk.rec = rec;
@@ -3928,8 +3940,8 @@ Is it better to read a physical book or an e-book?"></textarea>
       mockEnqueue(idx, __mk.blobs[idx]);
       playCue('stop');
       const goOn = () => { if (!__mk || __mk.i !== idx) return; __mk.i++; if (__mk.i < __mk.qs.length) mockAsk(); else mkClose(); };
-      // 15/12: Part 3 — giám khảo hỏi nối tiếp dựa trên câu trả lời vừa nói (tối đa 2 lần / bài, chờ tối đa ~10 giây, không kịp thì bỏ qua)
-      if (q.part === '3' && !q.followUp && (__mk.fuN || 0) < 2 && (__mk.p3done = (__mk.p3done || 0) + 1) % 2 === 1) mkFollowUp(idx, __mk.blobs[idx]).then(goOn, goOn);
+      // 15/12: Part 3 — giám khảo hỏi nối tiếp dựa trên câu trả lời vừa nói (1 lần / bài ở câu Part 3 đầu tiên, chờ tối đa ~9 giây, không kịp thì bỏ qua)
+      if (q.part === '3' && !q.followUp && (__mk.fuN || 0) < 1 && (__mk.p3done = (__mk.p3done || 0) + 1) === 1) mkFollowUp(idx, __mk.blobs[idx]).then(goOn, goOn);
       else goOn();
     };
     try { rec.start(1000); } catch (e) { rec.start(); }
@@ -3942,14 +3954,15 @@ Is it better to read a physical book or an e-book?"></textarea>
     mkShell(mkHead() + '<div class="mk-timer"><i class="fa-solid fa-user-tie"></i></div><p class="mk-sub">Giám khảo đang nghe câu trả lời của bạn…</p>');
     const box = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
     try {
-      const a = await box(callGroqTranscribe(blob, SPCore.ENGINE.asrModel2).catch(() => null), 5000);
+      const a = await box(callGroqTranscribe(blob, SPCore.ENGINE.asrModel2).catch(() => null), 4500);
       const said = a && a.text ? String(a.text).trim() : '';
       if (!said || said.split(/\s+/).length < 6 || __mk !== mk) return;
       const raw = await box(callGroqChat([{ role: 'system', content: 'You are an IELTS Speaking examiner in Part 3. Ask ONE short, natural follow-up question (max 18 words) that pushes the candidate to explain, justify, compare or speculate about what they just said. Plain English, no preamble, no quotes.' },
-        { role: 'user', content: 'Examiner question: ' + q.text + '\nCandidate answer: ' + said.slice(0, 1200) }], { temperature: 0.4, maxTokens: 300, reasoning: 'low', timeoutMs: 6000, max429: 0 }).catch(() => ''), 5000);
+        { role: 'user', content: 'Examiner question: ' + q.text + '\nCandidate answer: ' + said.slice(0, 1200) }], { temperature: 0.4, maxTokens: 300, reasoning: 'low', timeoutMs: 5000, max429: 0 }).catch(() => ''), 4500);
       const fu = String(raw || '').replace(/^["'\s]+|["'\s]+$/g, '').split('\n')[0].trim();
       if (!fu || fu.length > 200 || !/\?$/.test(fu) || __mk !== mk || mk.i !== idx) return;
       mk.qs.splice(idx + 1, 0, Object.assign({}, q, { id: q.id + '__fu' + (idx + 1), text: fu, followUp: true }));
+      mkPrefetch([fu]);
       mk.fuN = (mk.fuN || 0) + 1;
     } catch (e) { console.warn('Câu hỏi nối tiếp lỗi, bỏ qua:', e); }
   }
