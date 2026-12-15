@@ -224,7 +224,7 @@ function chargeWriting_(uid) {
     const P = PropertiesService.getScriptProperties(), key = 'w_' + uid, n = Number(P.getProperty(key) || 0);
     if (n >= FREE_WRITING) return false;
     P.setProperty(key, String(n + 1));
-    CacheService.getScriptCache().put('tk_' + uid, String(TICKET_CALLS), TICKET_MIN * 60);
+    CacheService.getScriptCache().put('tkw_' + uid, String(TICKET_CALLS), TICKET_MIN * 60);   // 15/12: vé Writing riêng, không dùng được cho Speaking và ngược lại
     return true;
   } finally { lock.releaseLock(); }
 }
@@ -258,10 +258,11 @@ function refundTurn_(uid) {
   if (n > 0) P.setProperty(key, String(n - 1));
 }
 /* Dùng 1 lần gọi trong vé của lượt chấm hiện tại. */
-function useTicket_(uid) {
-  const c = CacheService.getScriptCache(), n = Number(c.get('tk_' + uid) || 0);
+function useTicket_(uid, skill) {
+  const k = (skill === 'writing' ? 'tkw_' : 'tk_') + uid;
+  const c = CacheService.getScriptCache(), n = Number(c.get(k) || 0);
   if (n <= 0) return false;
-  c.put('tk_' + uid, String(n - 1), TICKET_MIN * 60);
+  c.put(k, String(n - 1), TICKET_MIN * 60);
   return true;
 }
 
@@ -275,13 +276,15 @@ function doPost(e) {
     if (req.kind === 'tts') { const tr = tts_(user, req); stat_({ k: 'tts', u: user.uid, ok: !!tr.audio, cached: !!tr.cached, ch: String(req.text || '').length, ms: Date.now() - T0 }); return out_(tr); }   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
     if (!openaiKey_() && !groqKey_()) return out_({ error: 'AI đang bảo trì, bạn chờ một lát hoặc nhắn Night IELTS nhé.' });
     skill = req.skill === 'writing' ? 'writing' : 'speaking';
+    // 15/12: gửi bài chấm Writing nhưng khai là Speaking (để dùng lượt / gói Speaking) -> vẫn tính là Writing
+    if (skill === 'speaking' && req.kind !== 'stt' && /IELTS Writing/i.test(String(req.body || '').slice(0, 60000))) skill = 'writing';
     const paid = isPaid_(user.uid, req.idToken, skill); who = paid ? 'paid' : 'free';   // Pro / Astra còn hạn (14/12: gói lẻ Speaking / Writing chỉ cho đúng kỹ năng đó), chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
     if (!paid) {
       const wr = skill === 'writing', quota = function () { return wr ? writingQuota_(user.uid) : dailyQuota_(user.uid); };
       // 15/12: lần gọi mở đầu 1 lượt chấm Speaking (turn) mà không có cờ trừ lượt (trang cũ / máy còn key riêng cũ) -> vẫn trừ lượt,
       // trước đây đi nhờ "vé" của lượt trước nên tài khoản miễn phí chấm được nhiều bài hơn 2 lượt/ngày.
       const newTurn = !wr && req.turn === 'speaking';
-      if (req.charge || newTurn) { const ch = wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid); if (!ch) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: 'QUOTA', quota: quota() }); } charged = wr || ch === true; }
+      if (req.charge || newTurn) { const ch = wr ? chargeWriting_(user.uid) : chargeTurn_(user.uid); if (!ch) { CacheService.getScriptCache().remove(wr ? 'tkw_' + user.uid : 'tk_' + user.uid); stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: 'QUOTA', quota: quota() }); } charged = wr || ch === true; }
       else if (CacheService.getScriptCache().get('rc_' + user.uid) === skill) {
         // 15/12: lần gọi trừ lượt trước đó lỗi (đã trả lại lượt) -> lần gọi kế tiếp của cùng lượt chấm phải trừ lượt.
         // Trước đây lượt được trả lại mà "vé" vẫn mở -> các bước sau chạy nhờ vé: Task 1 có ảnh SVG (máy đọc ảnh báo lỗi) chấm miễn phí vô hạn.
@@ -290,16 +293,19 @@ function doPost(e) {
         if (!ch) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() }); }
         charged = wr || ch === true;
       }
-      else if (!useTicket_(user.uid)) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() }); }
+      else if (!useTicket_(user.uid, skill)) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: wr ? 'PRO_ONLY' : 'QUOTA', quota: quota() }); }
     }
     // 13/12: học sinh dùng gói qua lớp của giáo viên — mỗi ngày: lớp Pro 15 lần chấm Speaking + 4 bài Writing, lớp Astra 20 + 7
-    const vt = paid && req.charge ? CacheService.getScriptCache().get('vt_' + user.uid) : null;
-    if (vt) {
+    // 15/12: học sinh lớp giáo viên: đếm lần chấm theo cờ trừ lượt HOẶC lần mở đầu lượt chấm (turn), 2 lần gọi của cùng 1 lần chấm
+    // trong 45 giây chỉ tính 1; dùng hết lượt của lớp thì chặn mọi lần gọi AI của kỹ năng đó (trừ các bước còn lại của lần chấm cuối, 20 phút).
+    const vtC = CacheService.getScriptCache(), vt0 = paid ? vtC.get('vt_' + user.uid) : null, vlk = 'vtl_' + skill + '_' + user.uid, vlast = Number(vtC.get(vlk) || 0);
+    if (vt0) {
       who = 'class';
-      const ck = 'vtn_' + skill + '_' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd') + '_' + user.uid, cc = CacheService.getScriptCache();
-      const astra = vt === 'astra', used = parseInt(cc.get(ck) || '0', 10), lim = skill === 'writing' ? (astra ? 7 : 4) : (astra ? 20 : 15);
-      if (used >= lim) { stat_({ k: 'ref', why: 'class', sk: skill, u: user.uid }); return out_({ error: 'Hôm nay bạn đã dùng hết ' + lim + (skill === 'writing' ? ' bài Writing' : ' lần chấm Speaking') + ' của lớp. Quay lại vào ngày mai nhé.' }); }
-      cc.put(ck, String(used + 1), 21600);
+      const count = !!(req.charge || req.turn) && Date.now() - vlast > 45000;
+      const ck = 'vtn_' + skill + '_' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd') + '_' + user.uid;
+      const astra = vt0 === 'astra', used = parseInt(vtC.get(ck) || '0', 10), lim = skill === 'writing' ? (astra ? 7 : 4) : (astra ? 20 : 15);
+      if (used >= lim && (count || Date.now() - vlast > 1200000)) { stat_({ k: 'ref', why: 'class', sk: skill, u: user.uid }); return out_({ error: 'Hôm nay bạn đã dùng hết ' + lim + (skill === 'writing' ? ' bài Writing' : ' lần chấm Speaking') + ' của lớp. Quay lại vào ngày mai nhé.' }); }   // hết lượt của lớp: chặn lần chấm mới, các bước còn lại của lần chấm cuối (trong 20 phút) vẫn chạy
+      if (count) { vtC.put(vlk, String(Date.now()), 21600); vtC.put(ck, String(used + 1), 21600); }
     }
     if (!paid && !daily_(false)) { stat_({ k: 'ref', why: 'cap', sk: skill, u: user.uid }); return out_({ error: 'AI miễn phí hôm nay đã đủ số lần dùng. Bạn quay lại vào ngày mai, hoặc nâng cấp Pro để dùng không giới hạn nhé.' }); }
 
@@ -318,7 +324,7 @@ function doPost(e) {
       resp = chat_(payload, skill);
     }
     if (!paid) daily_(true);   // 01/12: chỉ đếm lần gọi của tài khoản miễn phí (trước đếm cả Học sinh / Pro -> tối User bị báo "hết lượt hôm nay" oan)
-    if (!paid && charged && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); const rcC = CacheService.getScriptCache(); rcC.remove('tk_' + user.uid); rcC.remove('tkt_' + user.uid); rcC.put('rc_' + user.uid, skill, 1800); }   // lỗi ngay bước đầu -> trả lại lượt
+    if (!paid && charged && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); const rcC = CacheService.getScriptCache(); rcC.remove(skill === 'writing' ? 'tkw_' + user.uid : 'tk_' + user.uid); rcC.remove('tkt_' + user.uid); rcC.put('rc_' + user.uid, skill, 1800); }   // lỗi ngay bước đầu -> trả lại lượt
     const code = resp.getResponseCode(), txt = resp.getContentText();
     let tin = 0, tout = 0;
     if (code === 200 && req.kind !== 'stt') { try { const us = JSON.parse(txt).usage || {}; tin = Number(us.prompt_tokens || us.input_tokens || 0); tout = Number(us.completion_tokens || us.output_tokens || 0); } catch (x) {} }
