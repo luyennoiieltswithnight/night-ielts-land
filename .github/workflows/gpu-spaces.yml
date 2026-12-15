@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'tools/gpu-speech/**'
+      - 'tools/gpu-vision/**'
       - 'tools/pron-space/**'
       - '.github/workflows/gpu-spaces.yml'
 jobs:
@@ -29,25 +30,29 @@ jobs:
           from huggingface_hub import HfApi
           api = HfApi(token=os.environ['HF_TOKEN'])
           G = 'nightruan31/night-gpu-speech'
+          V = 'nightruan31/night-gpu-vision'
           P = 'nightruan31/night-pron'
-          api.create_repo(G, repo_type='space', space_sdk='gradio', space_hardware='zero-a10g', exist_ok=True)
-          try:
-              api.request_space_hardware(G, 'zero-a10g')
-          except Exception as e:
-              print('hardware:', e)
-          api.upload_folder(folder_path='tools/gpu-speech', repo_id=G, repo_type='space', commit_message='cập nhật máy GPU', ignore_patterns=['__pycache__/*'])
-          print('đã đăng', G)
+          for sp, d in ((G, 'tools/gpu-speech'), (V, 'tools/gpu-vision')):
+              api.create_repo(sp, repo_type='space', space_sdk='gradio', space_hardware='zero-a10g', exist_ok=True)
+              try:
+                  api.request_space_hardware(sp, 'zero-a10g')
+              except Exception as e:
+                  print('hardware:', e)
+              api.upload_folder(folder_path=d, repo_id=sp, repo_type='space', commit_message='cập nhật máy GPU', ignore_patterns=['__pycache__/*'])
+              print('đã đăng', sp)
+          api.add_space_variable(P, 'VIS_SPACE', V)
           api.add_space_secret(P, 'HF_TOKEN', os.environ['HF_TOKEN'])
           api.add_space_variable(P, 'GPU_SPACE', G)
           api.upload_folder(folder_path='tools/pron-space', repo_id=P, repo_type='space', commit_message='máy chấm phát âm: dùng máy GPU', ignore_patterns=['__pycache__/*', 'test/*'])
           print('đã đăng', P)
           for i in range(60):
-              rg, rp = api.get_space_runtime(G), api.get_space_runtime(P)
-              print(time.strftime('%H:%M:%S'), 'GPU:', rg.stage, rg.hardware, '| pron:', rp.stage, rp.hardware, flush=True)
-              if rg.stage in ('RUNNING',) and rp.stage in ('RUNNING',):
+              rs = [api.get_space_runtime(x) for x in (G, V, P)]
+              print(time.strftime('%H:%M:%S'), ' | '.join(f'{x}: {r.stage}' for x, r in zip(('speech', 'vision', 'pron'), rs)), flush=True)
+              if all(r.stage == 'RUNNING' for r in rs):
                   break
-              if rg.stage in ('BUILD_ERROR', 'RUNTIME_ERROR', 'CONFIG_ERROR') or rp.stage in ('BUILD_ERROR', 'RUNTIME_ERROR', 'CONFIG_ERROR'):
-                  print('LỖI', getattr(rg, 'raw', {}).get('errorMessage'), getattr(rp, 'raw', {}).get('errorMessage'))
+              bad = [r for r in rs if r.stage in ('BUILD_ERROR', 'RUNTIME_ERROR', 'CONFIG_ERROR')]
+              if bad:
+                  for r in bad: print('LỖI', str(getattr(r, 'raw', {}).get('errorMessage'))[-1500:])
                   break
               time.sleep(30)
           PY
@@ -56,7 +61,7 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          for s in night-gpu-speech night-pron; do
+          for s in night-gpu-speech night-gpu-vision night-pron; do
             echo "=== $s build"; curl -s -m 20 -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/nightruan31/$s/logs/build" | tail -c 3000; echo
             echo "=== $s run";   curl -s -m 20 -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/nightruan31/$s/logs/run" | tail -c 4000; echo
           done

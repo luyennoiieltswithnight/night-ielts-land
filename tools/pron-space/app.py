@@ -26,10 +26,14 @@ app = FastAPI()
 # Máy này (CPU, luôn thức) đứng giữa: nhận file từ web, gọi máy GPU bằng HF token của chủ tài khoản
 # (dùng 40 phút GPU/ngày của gói PRO). GPU lỗi / bận / gần hết phút trong ngày -> tự chạy bằng CPU như cũ.
 GPU_SPACE = os.environ.get("GPU_SPACE", "nightruan31/night-gpu-speech")
+VIS_SPACE = os.environ.get("VIS_SPACE", "nightruan31/night-gpu-vision")
+# Giới hạn phút GPU/ngày (cả 2 máy dùng chung 40 phút của gói PRO): việc chính (nghe giọng, âm) dùng tới 36 phút,
+# đọc ảnh bài viết tới 33 phút, việc chữ phụ chỉ khi còn dưới 25 phút. Quá mức -> web tự dùng đường cũ.
+LIMIT = {"speech": 36 * 60, "ocr": 33 * 60, "chat": 25 * 60}
 HF_TOKEN = os.environ.get("HF_TOKEN", "")
 GPU_DAY_SEC = int(os.environ.get("GPU_DAY_SEC", str(30 * 60)))   # để dành ~10 phút cho máy OCR / chữ
 FB_PROJECT = os.environ.get("FB_PROJECT", "night-ielts-land")
-_gpu = {"client": None, "day": "", "sec": 0.0, "calls": 0, "err": 0, "fallback": 0, "off_until": 0.0, "last_err": "", "asr": 0, "ph": 0, "ms": []}
+_gpu = {"client": None, "vclient": None, "ocr": 0, "cha": 0, "day": "", "sec": 0.0, "calls": 0, "err": 0, "fallback": 0, "off_until": 0.0, "last_err": "", "asr": 0, "ph": 0, "ms": []}
 _gpu_lock = threading.Lock()
 
 
@@ -37,26 +41,33 @@ def _today():
     return (datetime.datetime.utcnow() + datetime.timedelta(hours=7)).strftime("%Y-%m-%d")
 
 
-def _gpu_client():
+def _gpu_client(vis=False):
     from gradio_client import Client
-    if _gpu["client"] is None:
-        _gpu["client"] = Client(GPU_SPACE, hf_token=HF_TOKEN or None, verbose=False)
-    return _gpu["client"]
+    k = "vclient" if vis else "client"
+    if _gpu[k] is None:
+        _gpu[k] = Client(VIS_SPACE if vis else GPU_SPACE, hf_token=HF_TOKEN or None, verbose=False)
+    return _gpu[k]
 
 
-def gpu_ok():
+def gpu_ok(kind="speech"):
     with _gpu_lock:
         if _gpu["day"] != _today():
-            _gpu.update(day=_today(), sec=0.0, calls=0, err=0, fallback=0, asr=0, ph=0, ms=[])
-        return bool(HF_TOKEN) and time.time() > _gpu["off_until"] and _gpu["sec"] < GPU_DAY_SEC
+            _gpu.update(day=_today(), sec=0.0, calls=0, err=0, fallback=0, asr=0, pho=0, ocr=0, cha=0, ms=[])
+        return bool(HF_TOKEN) and time.time() > _gpu["off_until"] and _gpu["sec"] < LIMIT.get(kind, LIMIT["speech"])
 
 
-def gpu_call(api, *args, timeout=45):
-    """Gọi 1 hàm của máy GPU. Lỗi -> raise (bên gọi tự chạy CPU / báo web dùng đường cũ)."""
+def _fileify(a):
     from gradio_client import handle_file
+    if isinstance(a, list):
+        return [_fileify(x) for x in a]
+    return handle_file(a) if isinstance(a, str) and a.startswith("/") and os.path.exists(a) else a
+
+
+def gpu_call(api, *args, timeout=45, vis=False):
+    """Gọi 1 hàm của máy GPU. Lỗi -> raise (bên gọi tự chạy CPU / báo web dùng đường cũ)."""
     t0 = time.time()
     try:
-        job = _gpu_client().submit(*[handle_file(a) if isinstance(a, str) and a.startswith("/") and os.path.exists(a) else a for a in args], api_name=api)
+        job = _gpu_client(vis).submit(*[_fileify(a) for a in args], api_name=api)
         out = job.result(timeout=timeout)
         dt = time.time() - t0
         with _gpu_lock:
@@ -70,7 +81,9 @@ def gpu_call(api, *args, timeout=45):
             if re.search(r"quota|exceeded", msg, re.I):
                 _gpu["off_until"] = time.time() + 3600          # hết phút GPU: nghỉ 1 tiếng rồi thử lại
             elif re.search(r"Could not fetch config|connect|Space .* (sleeping|paused|building)|404|502|503", msg, re.I):
-                _gpu["client"] = None; _gpu["off_until"] = time.time() + 120
+                _gpu["vclient" if vis else "client"] = None
+                if not vis:
+                    _gpu["off_until"] = time.time() + 120
         raise
 
 
@@ -309,7 +322,8 @@ def health():
 def gpu_stats():
     gpu_ok()
     ms = sorted(_gpu["ms"])
-    return {"day": _gpu["day"], "calls": _gpu["calls"], "asr": _gpu.get("asr", 0), "phones": _gpu.get("pho", 0), "sec": round(_gpu["sec"], 1), "limit": GPU_DAY_SEC,
+    return {"day": _gpu["day"], "calls": _gpu["calls"], "asr": _gpu.get("asr", 0), "phones": _gpu.get("pho", 0), "ocr": _gpu.get("ocr", 0), "chat": _gpu.get("cha", 0),
+            "sec": round(_gpu["sec"], 1), "limit": LIMIT,
             "err": _gpu["err"], "fallback": _gpu["fallback"], "off": _gpu["off_until"] > time.time(), "last_err": _gpu["last_err"][:160],
             "p50_ms": ms[len(ms) // 2] if ms else None, "p90_ms": ms[int(len(ms) * 0.9)] if ms else None}
 
@@ -438,3 +452,43 @@ async def score(audio: UploadFile = File(...), text: str = Form(...)):
     n_gb, n_us = acc.count("gb"), acc.count("us")
     return {"ok": True, "accent": "gb" if n_gb > n_us else "us" if n_us > n_gb else "mix", "score": round(tot_s / tot_w) if tot_w else 0, "skipped": sum(1 for x in W if x["skip"]), "words": W, "heard": " ".join(heard),
             "sec": round(len(wav) / 16000, 1), "ms": int((time.time() - t0) * 1000), "ms_model": int((t2 - t1) * 1000)}
+
+
+@app.post("/ocr")
+async def ocr(images: list[UploadFile] = File(...), token: str = Form(""), task: str = Form("")):
+    """15/12: đọc ảnh bài Writing viết tay (tối đa 3 ảnh) -> chữ, giữ nguyên lỗi của học sinh."""
+    if not await run_in_threadpool(fb_uid, token):
+        return JSONResponse({"error": "login"}, status_code=401)
+    if not gpu_ok("ocr"):
+        return JSONResponse({"error": "gpu_off"}, status_code=503)
+    paths = []
+    try:
+        for im in images[:3]:
+            raw = await im.read()
+            if len(raw) > 8_000_000:
+                return JSONResponse({"error": "too_big"}, status_code=413)
+            f = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False); f.write(raw); f.close(); paths.append(f.name)
+        extra = "This is IELTS Writing Task 1." if task == "task1" else "This is IELTS Writing Task 2." if task == "task2" else ""
+        return await run_in_threadpool(gpu_call, "/ocr", paths, extra, timeout=170, vis=True)
+    except Exception as e:
+        return JSONResponse({"error": "gpu", "detail": str(e)[:200]}, status_code=502)
+    finally:
+        for pth in paths:
+            try: os.unlink(pth)
+            except Exception: pass
+
+
+@app.post("/chat")
+async def chat(request_body: dict):
+    """15/12: việc chữ phụ bằng mô hình mở trên GPU. body: {token, messages, max_tokens}. Trả {text}."""
+    if not await run_in_threadpool(fb_uid, request_body.get("token") or ""):
+        return JSONResponse({"error": "login"}, status_code=401)
+    if not gpu_ok("chat"):
+        return JSONResponse({"error": "gpu_off"}, status_code=503)
+    msgs = request_body.get("messages") or []
+    if not isinstance(msgs, list) or not msgs or len(json.dumps(msgs)) > 60000:
+        return JSONResponse({"error": "bad"}, status_code=400)
+    try:
+        return await run_in_threadpool(gpu_call, "/chat", json.dumps(msgs), int(request_body.get("max_tokens") or 800), timeout=130, vis=True)
+    except Exception as e:
+        return JSONResponse({"error": "gpu", "detail": str(e)[:200]}, status_code=502)
