@@ -3,13 +3,15 @@ POST /score  (multipart): audio = file ghi âm (webm/m4a/wav...), text = lời h
 Trả về: điểm tổng + từng chữ + từng âm (đúng / gần đúng / sai thành âm khác / thiếu) + âm thừa.
 Mô hình nhận dạng âm: facebook/wav2vec2-lv-60-espeak-cv-ft ; phiên âm chuẩn: espeak-ng giọng Mỹ (en-us) VÀ giọng Anh (en-gb):
 mỗi chữ chấm theo giọng nào học sinh nói gần hơn (01/12), nên đọc kiểu Anh (car /kɑː/, hot /hɒt/, go /ɡəʊ/) không bị trừ."""
-import os, re, subprocess, tempfile, time, threading
+import os, re, subprocess, tempfile, time, threading, json, wave, datetime
 from functools import lru_cache
 
 import numpy as np
 import torch
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from transformers import AutoModelForCTC, AutoProcessor
 from phonemizer.backend import EspeakBackend
 from phonemizer.separator import Separator
@@ -19,6 +21,84 @@ MAX_SEC = 150
 torch.set_num_threads(int(os.environ.get("THREADS", "2")))  # máy free 2 nhân: đặt nhiều luồng hơn sẽ chậm hơn
 
 app = FastAPI()
+
+# ---------- 15/12: chuyển việc nặng sang máy GPU (ZeroGPU, Space nightruan31/night-gpu-speech) ----------
+# Máy này (CPU, luôn thức) đứng giữa: nhận file từ web, gọi máy GPU bằng HF token của chủ tài khoản
+# (dùng 40 phút GPU/ngày của gói PRO). GPU lỗi / bận / gần hết phút trong ngày -> tự chạy bằng CPU như cũ.
+GPU_SPACE = os.environ.get("GPU_SPACE", "nightruan31/night-gpu-speech")
+HF_TOKEN = os.environ.get("HF_TOKEN", "")
+GPU_DAY_SEC = int(os.environ.get("GPU_DAY_SEC", str(30 * 60)))   # để dành ~10 phút cho máy OCR / chữ
+FB_PROJECT = os.environ.get("FB_PROJECT", "night-ielts-land")
+_gpu = {"client": None, "day": "", "sec": 0.0, "calls": 0, "err": 0, "fallback": 0, "off_until": 0.0, "last_err": "", "asr": 0, "ph": 0, "ms": []}
+_gpu_lock = threading.Lock()
+
+
+def _today():
+    return (datetime.datetime.utcnow() + datetime.timedelta(hours=7)).strftime("%Y-%m-%d")
+
+
+def _gpu_client():
+    from gradio_client import Client
+    if _gpu["client"] is None:
+        _gpu["client"] = Client(GPU_SPACE, hf_token=HF_TOKEN or None, verbose=False)
+    return _gpu["client"]
+
+
+def gpu_ok():
+    with _gpu_lock:
+        if _gpu["day"] != _today():
+            _gpu.update(day=_today(), sec=0.0, calls=0, err=0, fallback=0, asr=0, ph=0, ms=[])
+        return bool(HF_TOKEN) and time.time() > _gpu["off_until"] and _gpu["sec"] < GPU_DAY_SEC
+
+
+def gpu_call(api, *args, timeout=45):
+    """Gọi 1 hàm của máy GPU. Lỗi -> raise (bên gọi tự chạy CPU / báo web dùng đường cũ)."""
+    from gradio_client import handle_file
+    t0 = time.time()
+    try:
+        job = _gpu_client().submit(*[handle_file(a) if isinstance(a, str) and a.startswith("/") and os.path.exists(a) else a for a in args], api_name=api)
+        out = job.result(timeout=timeout)
+        dt = time.time() - t0
+        with _gpu_lock:
+            _gpu["calls"] += 1; _gpu["sec"] += dt; _gpu[api.strip("/")[:3]] = _gpu.get(api.strip("/")[:3], 0) + 1
+            _gpu["ms"] = (_gpu["ms"] + [int(dt * 1000)])[-200:]
+        return json.loads(out) if isinstance(out, str) else out
+    except Exception as e:
+        msg = str(e)
+        with _gpu_lock:
+            _gpu["err"] += 1; _gpu["last_err"] = msg[:300]
+            if re.search(r"quota|exceeded", msg, re.I):
+                _gpu["off_until"] = time.time() + 3600          # hết phút GPU: nghỉ 1 tiếng rồi thử lại
+            elif re.search(r"Could not fetch config|connect|Space .* (sleeping|paused|building)|404|502|503", msg, re.I):
+                _gpu["client"] = None; _gpu["off_until"] = time.time() + 120
+        raise
+
+
+def write_wav16(wav):
+    f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    with wave.open(f.name, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+        w.writeframes((np.clip(wav, -1, 1) * 32767).astype(np.int16).tobytes())
+    return f.name
+
+
+_fb_req = None
+
+
+def fb_uid(tok):
+    """Kiểm tra token đăng nhập Firebase của học sinh (chỉ người đã đăng nhập web mới dùng được máy GPU)."""
+    global _fb_req
+    if not tok:
+        return None
+    try:
+        from google.oauth2 import id_token
+        import google.auth.transport.requests as gar
+        if _fb_req is None:
+            _fb_req = gar.Request()
+        info = id_token.verify_firebase_token(tok, _fb_req, audience=FB_PROJECT)
+        return info.get("user_id") or info.get("sub")
+    except Exception:
+        return None
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"https://(nightielts\.id\.vn|www\.nightielts\.id\.vn|luyennoiieltswithnight\.github\.io)|http://(localhost|127\.0\.0\.1)(:\d+)?",
@@ -172,7 +252,26 @@ def decode_audio(raw):
 
 
 def recognize(wav):
-    """Trả về (danh sách âm, mốc thời gian [bắt đầu, kết thúc] giây của từng âm)."""
+    """Trả về (danh sách âm, mốc thời gian [bắt đầu, kết thúc] giây của từng âm). 15/12: GPU trước, lỗi thì CPU."""
+    if gpu_ok():
+        path = None
+        try:
+            path = write_wav16(wav)
+            r = gpu_call("/phones", path, timeout=30)
+            if isinstance(r, dict) and isinstance(r.get("tokens"), list):
+                return r["tokens"], [list(t) for t in r["times"]]
+        except Exception as e:
+            print("GPU phones lỗi -> CPU:", str(e)[:200], flush=True)
+        finally:
+            if path:
+                try: os.unlink(path)
+                except Exception: pass
+        with _gpu_lock:
+            _gpu["fallback"] += 1
+    return recognize_cpu(wav)
+
+
+def recognize_cpu(wav):
     proc, model = load()
     tok = proc.tokenizer
     skip = {tok.pad_token, "|", " ", "<s>", "</s>", "<unk>", None}
@@ -203,7 +302,44 @@ WORD_RE = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 
 @app.get("/")
 def health():
-    return {"ok": True, "ready": _model is not None}
+    return {"ok": True, "ready": _model is not None, "gpu": bool(HF_TOKEN)}
+
+
+@app.get("/gpu")
+def gpu_stats():
+    gpu_ok()
+    ms = sorted(_gpu["ms"])
+    return {"day": _gpu["day"], "calls": _gpu["calls"], "asr": _gpu.get("asr", 0), "phones": _gpu.get("pho", 0), "sec": round(_gpu["sec"], 1), "limit": GPU_DAY_SEC,
+            "err": _gpu["err"], "fallback": _gpu["fallback"], "off": _gpu["off_until"] > time.time(), "last_err": _gpu["last_err"][:160],
+            "p50_ms": ms[len(ms) // 2] if ms else None, "p90_ms": ms[int(len(ms) * 0.9)] if ms else None}
+
+
+@app.post("/asr")
+async def asr(audio: UploadFile = File(...), model: str = Form("whisper-large-v3"), prompt: str = Form(""), token: str = Form("")):
+    """15/12: nghe giọng bằng Whisper trên máy GPU. Trả JSON giống Groq verbose_json. Lỗi -> {"error"}, web tự dùng đường cũ."""
+    t0 = time.time()
+    if not await run_in_threadpool(fb_uid, token):
+        return JSONResponse({"error": "login"}, status_code=401)
+    if not gpu_ok():
+        return JSONResponse({"error": "gpu_off"}, status_code=503)
+    raw = await audio.read()
+    if len(raw) > 12_000_000:
+        return JSONResponse({"error": "too_big"}, status_code=413)
+    wav = await run_in_threadpool(decode_audio, raw)
+    if len(wav) < 1600:
+        return JSONResponse({"error": "too_short"}, status_code=400)
+    path = None
+    try:
+        path = write_wav16(wav)
+        r = await run_in_threadpool(gpu_call, "/asr", path, model if model in ("whisper-large-v3", "whisper-large-v3-turbo") else "whisper-large-v3", prompt[:400], timeout=60)
+        r["ms_total"] = int((time.time() - t0) * 1000)
+        return r
+    except Exception as e:
+        return JSONResponse({"error": "gpu", "detail": str(e)[:200]}, status_code=502)
+    finally:
+        if path:
+            try: os.unlink(path)
+            except Exception: pass
 
 
 @app.post("/score")
@@ -220,7 +356,7 @@ async def score(audio: UploadFile = File(...), text: str = Form(...)):
     if len(wav) < 8000:
         return {"error": "Bài ghi âm quá ngắn."}
     t1 = time.time()
-    heard, htimes = recognize(wav)
+    heard, htimes = await run_in_threadpool(recognize, wav)
     t2 = time.time()
     # gộp nguyên âm + ɹ mà máy tách rời (ɑ ɹ -> ɑɹ) cho khớp cách espeak viết (ɑːɹ)
     RC = {"ɑ": "ɑːɹ", "ɔ": "ɔːɹ", "o": "oːɹ", "ɛ": "ɛɹ", "ɪ": "ɪɹ", "ʊ": "ʊɹ"}

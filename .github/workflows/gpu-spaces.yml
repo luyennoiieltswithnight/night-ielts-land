@@ -1,0 +1,62 @@
+# 15/12: Máy GPU (ZeroGPU) + máy chấm phát âm (relay) trên Hugging Face.
+# - Sửa code trong tools/gpu-speech hoặc tools/pron-space -> tự đăng lại lên Space.
+# - In trạng thái máy sau khi đăng để biết chạy được chưa.
+name: Máy GPU + máy chấm phát âm (Hugging Face)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/gpu-speech/**'
+      - 'tools/pron-space/**'
+      - '.github/workflows/gpu-spaces.yml'
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Đăng lên Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Chưa có HF_TOKEN"; exit 1; }
+          pip install -q huggingface_hub
+          python - <<'PY'
+          import os, time
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ['HF_TOKEN'])
+          G = 'nightruan31/night-gpu-speech'
+          P = 'nightruan31/night-pron'
+          api.create_repo(G, repo_type='space', space_sdk='gradio', space_hardware='zero-a10g', exist_ok=True)
+          try:
+              api.request_space_hardware(G, 'zero-a10g')
+          except Exception as e:
+              print('hardware:', e)
+          api.upload_folder(folder_path='tools/gpu-speech', repo_id=G, repo_type='space', commit_message='cập nhật máy GPU', ignore_patterns=['__pycache__/*'])
+          print('đã đăng', G)
+          api.add_space_secret(P, 'HF_TOKEN', os.environ['HF_TOKEN'])
+          api.add_space_variable(P, 'GPU_SPACE', G)
+          api.upload_folder(folder_path='tools/pron-space', repo_id=P, repo_type='space', commit_message='máy chấm phát âm: dùng máy GPU', ignore_patterns=['__pycache__/*', 'test/*'])
+          print('đã đăng', P)
+          for i in range(60):
+              rg, rp = api.get_space_runtime(G), api.get_space_runtime(P)
+              print(time.strftime('%H:%M:%S'), 'GPU:', rg.stage, rg.hardware, '| pron:', rp.stage, rp.hardware, flush=True)
+              if rg.stage in ('RUNNING',) and rp.stage in ('RUNNING',):
+                  break
+              if rg.stage in ('BUILD_ERROR', 'RUNTIME_ERROR', 'CONFIG_ERROR') or rp.stage in ('BUILD_ERROR', 'RUNTIME_ERROR', 'CONFIG_ERROR'):
+                  print('LỖI', getattr(rg, 'raw', {}).get('errorMessage'), getattr(rp, 'raw', {}).get('errorMessage'))
+                  break
+              time.sleep(30)
+          PY
+      - name: Nhật ký máy GPU (lỗi nếu có)
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          for s in night-gpu-speech night-pron; do
+            echo "=== $s build"; curl -s -m 20 -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/nightruan31/$s/logs/build" | tail -c 3000; echo
+            echo "=== $s run";   curl -s -m 20 -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/nightruan31/$s/logs/run" | tail -c 4000; echo
+          done
