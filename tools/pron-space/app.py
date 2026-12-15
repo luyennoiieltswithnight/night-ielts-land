@@ -630,4 +630,6 @@ async def rec_get(key: str, request: Request):
     mt = {"webm": "audio/webm", "m4a": "audio/mp4", "mp4": "audio/mp4", "ogg": "audio/ogg", "wav": "audio/wav", "mp3": "audio/mpeg"}.get(ext, "application/octet-stream")
     with open(fp, "rb") as f:
         data = f.read()
-    return Response(content=data, media_type=mt, headers={"Cache-Control": "private, max-age=86400", "Content-Length": str(len(data))})
+    # trả JSON base64 (trang web vốn dùng base64); file nhị phân qua cổng hf.space bị treo khi tải về
+    import base64
+    return {"ok": True, "mime": mt, "b64": base64.b64encode(data).decode("ascii")}
