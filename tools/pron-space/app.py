@@ -8,7 +8,7 @@ from functools import lru_cache
 
 import numpy as np
 import torch
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -601,8 +601,9 @@ async def rec_put(audio: UploadFile = File(...), key: str = Form(...), token: st
 
 
 @app.get("/rec/get")
-async def rec_get(key: str, token: str = ""):
-    from fastapi.responses import FileResponse
+async def rec_get(key: str, request: Request):
+    from fastapi.responses import Response
+    token = (request.headers.get("authorization") or "").replace("Bearer ", "").strip()   # token ở header, không nằm trong link (không lộ ra nhật ký)
     uid = await run_in_threadpool(fb_uid, token)
     if not uid:
         return JSONResponse({"error": "login"}, status_code=401)
@@ -627,4 +628,6 @@ async def rec_get(key: str, token: str = ""):
             return JSONResponse({"error": "not_found", "detail": str(e)[:120]}, status_code=404)
     ext = key.rsplit(".", 1)[-1]
     mt = {"webm": "audio/webm", "m4a": "audio/mp4", "mp4": "audio/mp4", "ogg": "audio/ogg", "wav": "audio/wav", "mp3": "audio/mpeg"}.get(ext, "application/octet-stream")
-    return FileResponse(fp, media_type=mt, headers={"Cache-Control": "private, max-age=86400"})
+    with open(fp, "rb") as f:
+        data = f.read()
+    return Response(content=data, media_type=mt, headers={"Cache-Control": "private, max-age=86400", "Content-Length": str(len(data))})
