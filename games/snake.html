@@ -29,7 +29,7 @@ canvas{display:block;width:100%;border-radius:6px;image-rendering:pixelated;touc
 (function () {
   var body = NG.boot({ id: 'snake', title: 'RẮN SĂN TỪ', sub: 'Đọc nghĩa tiếng Việt · ăn đúng chữ tiếng Anh', need: 'words', min: 6,
     levels: [['easy', 'Dễ · 3 lựa chọn, chậm, đọc cả từ tiếng Anh', 'turtle'], ['mid', 'Vừa · 4 lựa chọn', 'snake'], ['hard', 'Khó · nhanh, 5 lựa chọn', 'bolt']],
-    help: 'Nghĩa tiếng Việt hiện to ở khung trên và được đọc lên. Điều khiển rắn bằng phím mũi tên / WASD, hoặc vuốt trên điện thoại, để ăn quả táo có chữ tiếng Anh đúng. Mức Dễ đọc luôn từ tiếng Anh; mức Vừa và Khó bấm "Nghe từ" khi cần gợi ý. Ăn sai mất 1 tim; đâm tường hoặc tự cắn đuôi là thua.',
+    help: 'Nghĩa tiếng Việt hiện to ở khung trên và được đọc lên. Điều khiển rắn bằng phím mũi tên / WASD, hoặc vuốt trên điện thoại, để ăn quả táo có chữ tiếng Anh đúng. Mức Dễ đọc luôn từ tiếng Anh; mức Vừa và Khó bấm "Nghe từ" khi cần gợi ý. Rắn đi xuyên tường được: ra mép này thì hiện ở mép đối diện. Ăn sai mất 1 tim; tự cắn đuôi là thua.',
     onStart: start });
   var POOL, LV, cv, cx, COLS = 14, ROWS = 9, CELL = 52, CW, CH, S, timer;
   var APPLE = ['....dg..', '...dgg..', '.rrrrrr.', 'rrwrrrrR', 'rwrrrrrR', 'rrrrrrRR', '.rrrrRR.', '..rRRR..'];
@@ -38,7 +38,7 @@ canvas{display:block;width:100%;border-radius:6px;image-rendering:pixelated;touc
     if (window.innerWidth < 640) { COLS = 9; ROWS = 12; } else { COLS = 14; ROWS = 9; }
     CW = COLS * CELL; CH = ROWS * CELL;
     body.innerHTML = NG.qbar() + '<div class="sn-st"><span>ĐIỂM <b id="sc">0</b></span><span class="hn"><button class="sn-hint" id="hint">' + NG.ic('spk', 14, { q: '#24242A', y: '#6C70DC' }) + 'Nghe từ</button><span id="hp"></span></span></div>' +
-      '<div class="sn-board"><canvas id="cv" width="' + CW + '" height="' + CH + '"></canvas><div class="sn-lb" id="lb"></div></div><div class="sn-pad"><button class="x"></button><button data-d="0,-1">▲</button><button class="x"></button><button data-d="-1,0">◀</button><button data-d="0,1">▼</button><button data-d="1,0">▶</button></div><p class="sn-tip">Chữ đúng được đọc to khi rắn ăn trúng.</p>';
+      '<div class="sn-board"><canvas id="cv" width="' + CW + '" height="' + CH + '"></canvas><div class="sn-lb" id="lb"></div></div><div class="sn-pad"><button class="x"></button><button data-d="0,-1">▲</button><button class="x"></button><button data-d="-1,0">◀</button><button data-d="0,1">▼</button><button data-d="1,0">▶</button></div><p class="sn-tip">Rắn đi xuyên tường được · chữ đúng được đọc to khi rắn ăn trúng.</p>';
     cv = document.getElementById('cv'); cx = cv.getContext('2d');
     document.getElementById('hint').onclick = function () { if (S && S.target) { NG.say([[S.target.w, 'en', .8]]); if (LV !== 'easy') S.hinted = true; } };
     body.querySelectorAll('[data-d]').forEach(function (b) { b.onpointerdown = function (e) { e.preventDefault(); var d = b.dataset.d.split(',').map(Number); turn(d[0], d[1]); }; });
@@ -81,8 +81,8 @@ canvas{display:block;width:100%;border-radius:6px;image-rendering:pixelated;touc
   document.addEventListener('touchend', function (e) { if (!S) return; var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return; if (Math.abs(dx) > Math.abs(dy)) turn(dx > 0 ? 1 : -1, 0); else turn(0, dy > 0 ? 1 : -1); });
   function tick() {
     if (!S.alive) return;
-    S.dir = S.next; var h = S.snake[0], nh = [h[0] + S.dir[0], h[1] + S.dir[1]];
-    if (nh[0] < 0 || nh[1] < 0 || nh[0] >= COLS || nh[1] >= ROWS || S.snake.some(function (p) { return p[0] === nh[0] && p[1] === nh[1]; })) return die();
+    S.dir = S.next; var h = S.snake[0], nh = [(h[0] + S.dir[0] + COLS) % COLS, (h[1] + S.dir[1] + ROWS) % ROWS];   // 16/12: đi xuyên tường — ra mép này thì hiện ở mép đối diện
+    if (S.snake.some(function (p) { return p[0] === nh[0] && p[1] === nh[1]; })) return die();
     S.snake.unshift(nh);
     var f = S.foods.filter(function (f) { return f.x === nh[0] && f.y === nh[1]; })[0];
     if (f) {
