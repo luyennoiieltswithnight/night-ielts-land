@@ -134,15 +134,15 @@ async function tick(force) {
 /* gộp nhiều ngày thành 1 */
 function merge(days) {
   const add = (a, b) => { Object.keys(b || {}).forEach(k => { const v = b[k]; if (typeof v === 'number') a[k] = (a[k] || 0) + v; else if (Array.isArray(v)) { a[k] = a[k] || new Array(v.length).fill(0); v.forEach((x, i) => a[k][i] += x); } else if (v && typeof v === 'object') add(a[k] = a[k] || {}, v); }); return a; };
-  const m = {}, users = {};
-  days.forEach(x => { const d = Object.assign({}, x.d); delete d.at; add(m, d); add(users, x.users); });
-  return { d: m, users };
+  const m = {}, users = {}, tts = {}, refs = {};
+  days.forEach(x => { const d = Object.assign({}, x.d); delete d.at; add(m, d); add(users, x.users); add(tts, x.tts); add(refs, x.refs); });
+  return { d: m, users, tts, refs };
 }
 const sk0 = { chat: 0, stt: 0, ok: 0, err: 0, tin: 0, tout: 0, ms: 0 };
 function paint() {
   const all = last.days || [];
   const sel = range === 0 ? all.slice(0, 1) : range === 1 ? all.slice(1, 2) : all.slice(0, range);
-  const { d, users } = merge(sel);
+  const { d, users, tts: uTts, refs: uRefs } = merge(sel);
   const sp = Object.assign({}, sk0, (d.sk || {}).speaking), wr = Object.assign({}, sk0, (d.sk || {}).writing), tts = d.tts || {}, ref = d.ref || {}, who = d.who || {}, turn = d.turn || {};
   const api = sp.chat + sp.stt + wr.chat + wr.stt, err = sp.err + wr.err + (d.crash || 0);
   const tokIn = sp.tin + wr.tin, tokOut = sp.tout + wr.tout;
@@ -189,9 +189,11 @@ function paint() {
     (pv.length ? pv.map(([k, v]) => '<tr><td>' + pvName(k) + '</td><td class="n">' + nf(v.n) + '</td><td class="n">' + (v.err ? '<span class="pill bad">' + nf(v.err) + '</span>' : '0') + '</td><td class="n">' + kt(v.tin) + '</td><td class="n">' + kt(v.tout) + '</td></tr>').join('') : '<tr><td colspan="5" class="empty">Chưa có lượt nào</td></tr>') +
     '</tbody></table></div><p class="note">Groq là key miễn phí, OpenAI trả theo token, Gemini là dự phòng cuối. "nghe giọng" = chuyển ghi âm thành chữ.</p></div>';
   // người dùng nhiều nhất
-  const top = Object.entries(users || {}).sort((a, b) => b[1] - a[1]).slice(0, 12);
-  h += '<div class="box"><h3>Dùng nhiều nhất <small>' + nf(Object.keys(users || {}).length) + ' người</small></h3><div class="tw"><table><tbody>' +
-    (top.length ? top.map(([id, n], i) => { const u = USERS[id] || {}; return '<tr><td>' + (i + 1) + '</td><td>' + esc(u.name || u.email || id) + (u.email && u.name ? '<br><small style="color:var(--mut)">' + esc(u.email) + '</small>' : '') + '</td><td>' + roleTag(u) + '</td><td class="n"><b>' + nf(n) + '</b></td></tr>'; }).join('') : '<tr><td class="empty">Chưa có ai</td></tr>') +
+  // 16/12: cột chính = lượt AI thật (chấm, nghe giọng); giọng đọc và lần bị chặn ghi nhỏ bên dưới (số từ 16/12 trở đi mới tách được)
+  const ids = Array.from(new Set(Object.keys(users || {}).concat(Object.keys(uTts || {}), Object.keys(uRefs || {}))));
+  const top = ids.map(id => [id, (users || {})[id] || 0, (uTts || {})[id] || 0, (uRefs || {})[id] || 0]).sort((a, b) => b[1] - a[1] || b[2] - a[2]).slice(0, 12);
+  h += '<div class="box"><h3>Dùng nhiều nhất <small>' + nf(ids.length) + ' người · số lớn = lượt AI</small></h3><div class="tw"><table><tbody>' +
+    (top.length ? top.map(([id, n, t, r], i) => { const u = USERS[id] || {}; const sub = [t ? nf(t) + ' giọng đọc' : '', r ? nf(r) + ' bị chặn' : ''].filter(Boolean).join(' · '); return '<tr><td>' + (i + 1) + '</td><td>' + esc(u.name || u.email || id) + (u.email && u.name ? '<br><small style="color:var(--mut)">' + esc(u.email) + '</small>' : '') + '</td><td>' + roleTag(u) + '</td><td class="n"><b>' + nf(n) + '</b>' + (sub ? '<br><small style="color:var(--mut)">' + sub + '</small>' : '') + '</td></tr>'; }).join('') : '<tr><td class="empty">Chưa có ai</td></tr>') +
     '</tbody></table></div></div></div>';
   // lượt gần nhất
   const rc = (last.recent || []);

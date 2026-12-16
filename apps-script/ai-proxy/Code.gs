@@ -366,7 +366,8 @@ function stat_(ev) {
       d.at = now.getTime();
       P.setProperty(key, JSON.stringify(d));
       if (ev.u && ev.k !== 'login') {
-        const uk = 'su_' + day; let um = {};
+        // 16/12: tách theo người: su_ = lượt AI thật (chấm / nghe giọng), tu_ = giọng đọc (TTS), ru_ = lần bị chặn (hết lượt)
+        const uk = (ev.k === 'tts' ? 'tu_' : ev.k === 'ref' ? 'ru_' : 'su_') + day; let um = {};
         try { um = JSON.parse(P.getProperty(uk) || '{}'); } catch (x) { um = {}; }
         const id = String(ev.u).slice(0, 8), raw = JSON.stringify(um);
         if (um[id] || raw.length < 8400) { um[id] = (um[id] || 0) + 1; P.setProperty(uk, JSON.stringify(um)); }
@@ -376,7 +377,8 @@ function stat_(ev) {
       if (!C.get('st_clean_' + day)) {
         C.put('st_clean_' + day, '1', 21600);
         const lim = Utilities.formatDate(new Date(now.getTime() - 62 * 86400000), 'Asia/Ho_Chi_Minh', 'yyyyMMdd');
-        P.getKeys().forEach(function (k) { const m = k.match(/^(st|su)_(\d{8})$/); if (m && m[2] < lim) P.deleteProperty(k); });
+        const lim14 = Utilities.formatDate(new Date(now.getTime() - 14 * 86400000), 'Asia/Ho_Chi_Minh', 'yyyyMMdd');
+        P.getKeys().forEach(function (k) { const m = k.match(/^(st|su|tu|ru)_(\d{8})$/); if (m && m[2] < (m[1] === 'tu' || m[1] === 'ru' ? lim14 : lim)) P.deleteProperty(k); });   // giọng đọc / bị chặn theo người: giữ 14 ngày
       }
       if (ev.k !== 'login') {
         let rc = []; try { rc = JSON.parse(C.get('st_recent') || '[]'); } catch (x) { rc = []; }
@@ -402,10 +404,10 @@ function stats_(user, req) {
   const P = PropertiesService.getScriptProperties(), days = Math.max(1, Math.min(31, Number(req.days) || 1)), out = { days: [], now: Date.now() };
   for (let i = 0; i < days; i++) {
     const day = Utilities.formatDate(new Date(Date.now() - i * 86400000), 'Asia/Ho_Chi_Minh', 'yyyyMMdd');
-    let d = {}, um = {};
+    let d = {}, um = {}, tu = {}, ru = {};
     try { d = JSON.parse(P.getProperty('st_' + day) || '{}'); } catch (x) {}
-    if (i < 2 || req.users) { try { um = JSON.parse(P.getProperty('su_' + day) || '{}'); } catch (x) {} }
-    out.days.push({ day: day, d: d, users: um });
+    if (i < 2 || req.users) { try { um = JSON.parse(P.getProperty('su_' + day) || '{}'); tu = JSON.parse(P.getProperty('tu_' + day) || '{}'); ru = JSON.parse(P.getProperty('ru_' + day) || '{}'); } catch (x) {} }
+    out.days.push({ day: day, d: d, users: um, tts: tu, refs: ru });
   }
   try { out.recent = JSON.parse(CacheService.getScriptCache().get('st_recent') || '[]'); } catch (x) { out.recent = []; }
   out.health = oaHealth_();
