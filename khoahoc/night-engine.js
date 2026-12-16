@@ -313,7 +313,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V) V.open(word, { sentence: V.sentenceOf(range, word) }); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js?v=20261214b", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261216a", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }
@@ -321,7 +321,7 @@
     const go = () => { const V = window.NightVocabTeach; if (V && V.saveWord) V.saveWord(word, V.sentenceOf(range, word)); };
     if (window.NightVocabTeach) return go();
     const s = document.createElement("script");
-    s.src = new URL("../vocab-teach.js?v=20261214b", ENGINE_SRC || location.href).href;
+    s.src = new URL("../vocab-teach.js?v=20261216a", ENGINE_SRC || location.href).href;
     s.onload = go;
     document.head.appendChild(s);
   }

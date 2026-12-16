@@ -10,7 +10,7 @@
  *     · dán ảnh Ctrl+V / kéo thả / dán link · nút 🔎 Google mở Google Ảnh
  *   - Nghĩa + ảnh lưu theo từ trên máy (localStorage), lần sau mở lại có sẵn
  * Nạp ở cuối trang:
- *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261214b" defer></script>
+ *   <script src="https://nightielts.id.vn/vocab-teach.js?v=20261216a" defer></script>
  * Trang dùng night-engine.js: nút nằm sẵn trong thanh bôi đen của engine (engine gọi NightVocabTeach.open).
  */
 (function () {
@@ -31,12 +31,50 @@
   function playUrl(u, rate) {
     return new Promise(function (res, rej) {
       var a = new Audio(); curAudio = a;
-      var t = setTimeout(function () { rej(new Error('timeout')); }, 4000);
+      var t = setTimeout(function () { rej(new Error('timeout')); }, 3000);
       a.onerror = function () { clearTimeout(t); rej(new Error('audio')); };
       a.onplaying = function () { clearTimeout(t); res(); };
       a.playbackRate = rate || 1; a.src = u;
       var p = a.play(); if (p && p.catch) p.catch(function (e) { clearTimeout(t); rej(e); });
     });
+  }
+  /* 16/12: giọng Google Dịch bị Google chặn khi trình duyệt gửi kèm địa chỉ trang (Referer) -> trước đây lần nào cũng lỗi,
+     rơi xuống giọng dự phòng (có máy phải gọi giọng đọc qua mạng 1–5 giây) nên bấm loa đọc rất lâu.
+     Giờ: tạm tắt Referer lúc tải tiếng + tải sẵn tiếng của từ và câu ví dụ ngay khi mở thẻ -> bấm loa là đọc liền. */
+  var gCache = {};
+  function noRef(on) {
+    try { var m = document.getElementById('nvt-noref'); if (on && !m) { m = document.createElement('meta'); m.id = 'nvt-noref'; m.name = 'referrer'; m.content = 'no-referrer'; document.head.appendChild(m); } if (!on && m) m.remove(); } catch (e) {}
+  }
+  function gUrl(text, tl, h) { return (h ? 'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8' : 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob') + '&tl=' + tl + '&q=' + encodeURIComponent(text); }
+  function gLoad(text, tl) {   // tải sẵn tiếng Google (không phát); thử máy thứ 2 nếu máy 1 lỗi
+    var k = tl + '|' + text; if (gCache[k]) return gCache[k];
+    var e = gCache[k] = { a: null, ok: false, fail: false, wait: [] };
+    var go = function (h) {
+      var a = new Audio(); a.preload = 'auto'; e.a = a;
+      var done = function (ok) { clearTimeout(t); noRef(false); if (!ok && !h) return go(1); e.ok = ok; e.fail = !ok; var w = e.wait; e.wait = []; w.forEach(function (f) { f(); }); };
+      var t = setTimeout(function () { done(false); }, 3500);
+      a.oncanplaythrough = function () { done(true); }; a.onerror = function () { done(false); };
+      noRef(true); a.src = gUrl(text, tl, h); try { a.load(); } catch (er) {}
+    };
+    go(0);
+    return e;
+  }
+  function gPlay(text, tl, rate) {
+    return new Promise(function (res, rej) {
+      var e = gLoad(text, tl);
+      var run = function () {
+        if (!e.ok) { delete gCache[tl + '|' + text]; return rej(new Error('google')); }
+        var a = e.a; curAudio = a; try { a.currentTime = 0; } catch (er) {} a.playbackRate = rate || 1;
+        var p = a.play(); if (p && p.then) p.then(res, function (er) { rej(er); }); else res();
+      };
+      if (e.ok || e.fail) run(); else e.wait.push(run);
+    });
+  }
+  function preload(text) {   // gọi lúc mở thẻ
+    text = String(text || '').replace(/\s+/g, ' ').trim(); if (!text || text.length > 190) return;
+    var cjk = isCJK(text), single = !cjk && !/\s/.test(text) && text.length < 40;
+    if (single) dict(text);   // từ đơn: ưu tiên bản ghi âm người thật của từ điển
+    gLoad(text, cjk ? 'zh-CN' : 'en-GB');
   }
   var BAD_VOICE = /compact|espeak|fred|albert|zarvox|bad news|bells|bubbles|cellos|jester|organ|trinoids|whisper|wobble|boing|good news|superstar|junior|ralph|kathy|bahh|grandma|grandpa|rocko|shelley|sandy|eddy|flo|reed/i;
   function bestVoice(lang) {
@@ -72,10 +110,11 @@
     stopAll();
     var cjk = isCJK(text), lang = cjk ? 'zh-CN' : 'en-GB';
     var single = !cjk && !/\s/.test(text) && text.length < 40;
-    var human = single ? Promise.resolve(dictCache[text.toLowerCase()] || dict(text)).then(function (d) { if (d && d.audio) return playUrl(d.audio, 1); throw 0; }) : Promise.reject(0);
+    // từ đơn: bản ghi âm từ điển (chờ tra từ điển tối đa 1,5 giây, không có thì đọc bằng Google luôn)
+    var human = single ? Promise.resolve(dictCache[text.toLowerCase()] || timeout(dict(text), 1500, null)).then(function (d) { if (d && d.audio) return playUrl(d.audio, 1); throw 0; }) : Promise.reject(0);
     human.catch(function () {
       if (text.length > 190) throw 0;
-      return playUrl('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + (cjk ? 'zh-CN' : 'en-GB') + '&q=' + encodeURIComponent(text), rate && rate < 0.9 ? 0.92 : 1);
+      return gPlay(text, cjk ? 'zh-CN' : 'en-GB', rate && rate < 0.9 ? 0.92 : 1);
     }).catch(function () { synth(text, rate, lang); });
   }
   try { if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = function () {}; } } catch (e) {}
@@ -214,6 +253,7 @@
       '@keyframes nvtFade{from{opacity:0}to{opacity:1}}',
       '@keyframes nvtWig{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}',
       '.nvt-root,.nvt-root *{box-sizing:border-box}',
+      'html.nv-board-on .nvt-root,html.nv-board-on .nvt-root *{animation-play-state:paused!important}html.nv-board-on .nvt-root{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(15,23,42,.8)!important}' +   /* 16/12: đang bật bút vẽ trên thẻ từ -> dừng hiệu ứng chạy + bỏ làm mờ nền, máy chỉ lo vẽ nét -> nét mượt, không giật */
       '.nvt-root{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;overflow-y:auto;padding:12px;background:rgba(15,23,42,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:nvtFade .25s ease both;font-family:"Plus Jakarta Sans","Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;color:#1e293b;line-height:1.4;text-align:left}',
       '.nvt-deco{position:absolute;pointer-events:none;user-select:none;font-size:34px;opacity:.85;animation:nvtFloat 3.2s ease-in-out infinite}',
       '.nvt-ring{position:relative;margin:auto;width:100%;max-width:900px;border-radius:36px;padding:5px;box-shadow:0 30px 80px rgba(0,0,0,.35);background:linear-gradient(120deg,#f9a8d4,#c4b5fd,#fde68a,#99f6e4,#f9a8d4);background-size:300% 300%;animation:nvtPop .55s cubic-bezier(.2,1.4,.4,1) both,nvtShine 6s linear infinite}',
@@ -334,6 +374,7 @@
       root.querySelector('.nvt-mtop [data-a="hide"]').textContent = hide ? '👀 Mở' : '🙈 Che';
       var ex = $('ex');
       if (!d.example && !d.example_vi) { ex.style.display = 'none'; return; }
+      if (d.example) { try { preload(d.example); } catch (er) {} }   // có câu ví dụ (kể cả khi dịch xong mới có) -> tải sẵn tiếng
       ex.style.display = '';
       var e = esc(d.example), i = d.example.toLowerCase().indexOf(word.toLowerCase());
       if (i >= 0) e = esc(d.example.slice(0, i)) + '<mark>' + esc(d.example.slice(i, i + word.length)) + '</mark>' + esc(d.example.slice(i + word.length));
@@ -422,6 +463,7 @@
     if (!d.img) loadPics(tab);
     if (!d.ipa && !isCJK(word)) dict(word).then(function (x) { if (x && openRoot === root) { d.ipa = d.ipa || x.ipa; d.pos = d.pos || x.pos; renderText(); } });
     speak(word, 0.8);
+    try { if (d.example) preload(d.example); } catch (e) {}   // tải sẵn tiếng câu ví dụ
   }
   function close() {
     if (!openRoot) return;
