@@ -585,7 +585,7 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261215c"></script>
+<script src="night-plan.js?v=20261216a"></script>
 <script src="night-class.js?v=20261213a" defer></script>
 <script src="night-home.js?v=1d"></script>
 <script src="night-wall.js?v=5"></script>
@@ -3292,7 +3292,10 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             const flag = 'nightSpBackfill_v1_' + uid;
             try { if (localStorage.getItem(flag)) return; } catch (e) {}
             try {
-                const snap = await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid), where('kind', '==', 'attempt')));
+                // 16/12: tải nhẹ (chỉ vài trường) thay vì nguyên mọi bài — học sinh làm nhiều có thể tới ~70 MB
+                let snap;
+                try { const L = await window.NightPlan.lightAttempts(uid, ['packageTitle', 'questionText', 'createdAt', 'scores', 'kind'], 'attempt'); snap = L.map(a => ({ id: a.id, data: () => a })); }
+                catch (e0) { snap = await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid), where('kind', '==', 'attempt'))); }
                 const writes = [];
                 snap.forEach(d => {
                     const a = d.data();

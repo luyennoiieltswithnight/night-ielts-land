@@ -790,6 +790,30 @@
   function idToken() {
     return ensure().then(function () { return fb(); }).then(function (o) { var u = o.auth.currentUser; if (!u) throw new Error('LOGIN'); return u.getIdToken(); });
   }
+  /* 16/12: tải NHẸ danh sách bài Speaking đã làm (chỉ vài trường: bộ, câu, thời điểm, điểm) qua Firestore REST có chọn trường.
+     Trước đây trang tải NGUYÊN mọi bài (lời nói, sửa lỗi, phân tích âm…): học sinh làm nhiều (600+ bài) phải tải ~70 MB mỗi lần mở trang,
+     điện thoại không tải nổi -> tiến độ hiện 0, tưởng mất bài. Giờ ~0,2 MB. Trả về mảng { id, ...các trường đã chọn }. */
+  function fsVal(x) {
+    if (!x) return null;
+    if ('stringValue' in x) return x.stringValue; if ('integerValue' in x) return Number(x.integerValue); if ('doubleValue' in x) return x.doubleValue;
+    if ('booleanValue' in x) return x.booleanValue; if ('nullValue' in x) return null; if ('timestampValue' in x) return Date.parse(x.timestampValue);
+    if ('arrayValue' in x) return (x.arrayValue.values || []).map(fsVal);
+    if ('mapValue' in x) { var o = {}, f = x.mapValue.fields || {}; for (var k in f) o[k] = fsVal(f[k]); return o; }
+    return null;
+  }
+  function lightAttempts(uid, fields, kind) {
+    fields = fields || ['packageId', 'questionId', 'createdAt', 'scores', 'kind'];
+    return idToken().then(function (tok) {
+      var filters = [{ fieldFilter: { field: { fieldPath: 'studentId' }, op: 'EQUAL', value: { stringValue: uid } } }];
+      if (kind) filters.push({ fieldFilter: { field: { fieldPath: 'kind' }, op: 'EQUAL', value: { stringValue: kind } } });
+      var body = { structuredQuery: { from: [{ collectionId: 'speakingAttempts' }], select: { fields: fields.map(function (f) { return { fieldPath: f }; }) },
+        where: filters.length > 1 ? { compositeFilter: { op: 'AND', filters: filters } } : filters[0] } };
+      var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : 0;
+      return _fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents:runQuery', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('FS_' + r.status); return r.json(); })
+        .then(function (j) { if (!Array.isArray(j)) throw new Error('FS_BAD'); return j.filter(function (x) { return x && x.document; }).map(function (x) { var o = fsVal({ mapValue: { fields: x.document.fields || {} } }) || {}; o.id = x.document.name.split('/').pop(); return o; }); });
+    });
+  }
   var __chargeP = null;
   function groqFetch(url, init, skill) {
     if (!ONE_KEY && hasRealKey(init)) return _fetch(url, init);
@@ -1098,7 +1122,7 @@
     FREE_LESSONS: FREE_LESSONS, init: boot, role: role, effRole: effRole, me: function () { return me; }, settings: function () { return settings; },
     freeOK: freeOK, proxyOK: function () { var r = role(); return r === 'pro' || (ONE_KEY && (r === 'admin' || r === 'student')); }, courseAccess: courseAccess, lessonFree: lessonFree,
     openUpgrade: openUpgrade, openAdmin: openAdmin, skillPlan: function (u) { return skillPlan(u); }, pendingCount: pendingCount, isTeacher: function (u) { return isTeacher(u || me); }, classOnly: function () { return classOnly(); }, tierOf: tierOf, payApi: payApi, fb: fb, TEACHER_PRICES: TEACHER_PRICES, teacherPrice: teacherPrice, openTeacherBuy: openTeacherBuy, money: function (n) { return money(n); },
-    groqFetch: groqFetch, tts: tts, idToken: idToken, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
+    groqFetch: groqFetch, tts: tts, idToken: idToken, lightAttempts: lightAttempts, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
   };
   /* Nút "Góp ý · Khiếu nại" -> mở Zalo của giáo viên (số nhập trong 👑 Tài khoản → Cài đặt) */
   function zaloNum() { var z = String((settings && settings.zalo) || '').replace(/[^0-9]/g, ''); return z.length >= 9 ? z : ''; }

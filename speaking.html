@@ -667,7 +667,7 @@ html,body{background-color:#B9BCF4!important;background-image:repeating-linear-g
 #studentHomeView .ni-panel-label:before{content:"";width:12px;height:12px;border-radius:999px;background:var(--peach);flex:none}
 @media (prefers-reduced-motion:reduce){.ni-shell *,.ni-shell *:before,.ni-shell *:after,.ni-header:before{animation:none!important;transition:none!important}}
 </style>
-<script src="night-plan.js?v=20261215c"></script>
+<script src="night-plan.js?v=20261216a"></script>
 <script>window.NV_TTS_DEFAULT = 'us-f';</script>
 <script src="/tts-pref.js?v=14"></script>
 <script src="/karaoke.js?v=1"></script>
@@ -3711,9 +3711,18 @@ Is it better to read a physical book or an e-book?"></textarea>
     // Tiến độ: mỗi bộ đã làm bao nhiêu câu (đếm theo câu khác nhau đã có ít nhất 1 lần làm)
     __spDoneByPkg = {};
     const pC = (async () => {
-      const take = (snap) => { setTimeout(() => { syncDayFromAttempts(); paintGoals(); }, 0); const m = {}; __spMyAttempts = []; snap.forEach(d => { const a = d.data(); if (a.kind && a.kind !== 'attempt') return; if (!a.packageId || !a.questionId) return; (m[a.packageId] = m[a.packageId] || {})[a.questionId] = 1; if (a.scores) __spMyAttempts.push({ q: a.questionId, p: a.packageId, t: Number(a.createdAt) || 0, s: a.scores }); }); __spDoneByPkg = m; paint(); };
-      try { take(await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid), where('kind', '==', 'attempt')))); }
-      catch (e) { try { take(await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid)))); } catch (e2) {} }
+      // 16/12: list = mảng dữ liệu thô (đã tải nhẹ) hoặc snapshot Firestore (đường cũ dự phòng)
+      const take = (snap) => { setTimeout(() => { syncDayFromAttempts(); paintGoals(); }, 0); const m = {}; __spMyAttempts = []; snap.forEach(d => { const a = typeof d.data === 'function' ? d.data() : d; if (a.kind && a.kind !== 'attempt') return; if (!a.packageId || !a.questionId) return; (m[a.packageId] = m[a.packageId] || {})[a.questionId] = 1; if (a.scores) __spMyAttempts.push({ q: a.questionId, p: a.packageId, t: Number(a.createdAt) || 0, s: a.scores }); }); __spDoneByPkg = m; paint(); };
+      // 16/12: hiện ngay bản lưu trên máy, rồi tải nhẹ (chỉ bộ / câu / thời điểm / điểm) thay vì tải nguyên mọi bài (~70 MB với học sinh làm nhiều)
+      const LSK = 'nvSpDone_' + uid;
+      try { const c = JSON.parse(localStorage.getItem(LSK) || 'null'); if (c && Array.isArray(c) && !__spMyAttempts.length) take(c); } catch (e) {}
+      const keep = (list) => { try { localStorage.setItem(LSK, JSON.stringify(list.map(a => ({ kind: 'attempt', packageId: a.packageId, questionId: a.questionId, createdAt: a.createdAt, scores: a.scores || null })).slice(-3000))); } catch (e) {} };
+      try { const list = await window.NightPlan.lightAttempts(uid, ['packageId', 'questionId', 'createdAt', 'scores', 'kind'], 'attempt'); take(list); keep(list); }
+      catch (e0) {
+        console.warn('Tải nhẹ tiến độ lỗi, dùng cách cũ:', e0);
+        try { take(await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid), where('kind', '==', 'attempt')))); }
+        catch (e) { try { take(await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid)))); } catch (e2) {} }
+      }
     })();
     const now = Date.now();
     const q = query(collection(db, 'assignments'), where('studentId', '==', uid), where('kind', '==', 'speaking'));
@@ -5586,9 +5595,16 @@ Is it better to read a physical book or an e-book?"></textarea>
       {
         const plain = ' ' + transcript.toLowerCase().replace(/[’]/g, "'").replace(/\b(er|erm|err|um+|uh+m?|ah+|hm+|mm+|like)\b/g, ' ') + ' ';
         const content = plain.split(/[^a-z']+/).filter(Boolean).length;
-        const refuse = /\b(no idea|don'?t know|do not know|not sure (what|how|about)|can'?t (answer|think|say)|cannot (answer|think)|nothing to say|don'?t remember|do not remember|forgot|no answer)\b/.test(plain);
+        const REF = "\\b(no idea|don'?t know|do not know|not sure (what|how|about)|can'?t (answer|think|say)|cannot (answer|think)|nothing to say|don'?t remember|do not remember|forgot|no answer)\\b";
+        const refuse = new RegExp(REF).test(plain);
+        // 16/12: "I don't remember the exact amount, but I think I spend about 10,000..." VẪN LÀ CÂU TRẢ LỜI -> không chặn.
+        // Chỉ coi là không trả lời khi bỏ câu "không biết / không nhớ…" (+ vài chữ theo sau) đi thì gần như không còn nội dung,
+        // và không có vế trả lời kiểu "but I think / I guess / probably / because…".
+        const rest = plain.replace(new RegExp(REF + "(\\s+[a-z0-9']+){0,4}", 'g'), ' ').replace(/\b(well|to be honest|honestly|actually|so|i mean|you know|really|um|uh)\b/g, ' ');
+        const restN = rest.split(/[^a-z0-9']+/).filter(w => w.length > 1).length;
+        const hedge = new RegExp(REF + "[\\s\\S]*\\b(but|because|though|although|however|i think|i guess|i suppose|i'?d say|probably|maybe|perhaps|i believe)\\b(\\s+[a-z0-9']+){2,}|(around|about|approximately|roughly|nearly|almost)\\s+[a-z]*\\s*\\d").test(plain);
         const lim = part === '2' ? 60 : 30;
-        if (refuse && content < lim) {
+        if (refuse && content < lim && restN < 6 && !hedge) {
           const why = 'chưa trả lời câu hỏi (chỉ nói là không biết / không có ý), chưa có nội dung để chấm';
           const CAPS = { fluency: 3, lexical: 3, grammar: 3, pronunciation: 4 };
           Object.keys(CAPS).forEach(k => { const c = norm.criteria[k]; if (c && c.band != null && c.band > CAPS[k]) { norm.gates[k] = { from: c.band, to: CAPS[k], why: why }; c.band = CAPS[k]; norm.scores[k] = CAPS[k]; } });
