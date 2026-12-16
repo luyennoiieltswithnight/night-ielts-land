@@ -2901,6 +2901,33 @@ Is it better to read a physical book or an e-book?"></textarea>
     return { text: texts.join(' ').replace(/\s+/g, ' ').trim(), words: words, segments: segments, chunks: plan.length };
   }
   const HALLU_RE = /\b(thanks? (you )?for watching|please subscribe|subscribe to (my|the|our) channel|like and subscribe|subtitles? by|transcri(bed|ption) by|see you (in the )?next (video|time)|amara\.org)\b|[♪♫]/i;
+  // 16/12: máy nghe giọng (Whisper) đôi khi bị "kẹt vòng": gặp tiếng ồn / im lặng cuối bài thì lặp 1 cụm ngắn hàng trăm lần
+  // ("to, uh, to, uh, …"). Cụm 1–4 chữ lặp liền nhau nhiều lần -> giữ 1 lần (lần cuối), bỏ phần lặp (người thật không nói vậy).
+  // Ngưỡng: cụm 1 chữ lặp từ 5 lần, cụm 2–4 chữ lặp từ 4 lần ("very very very" hay "I think I think" vẫn giữ nguyên).
+  function collapseLoops(asr) {
+    if (!asr || !asr.text) return asr;
+    const nz = t => String(t || '').toLowerCase().replace(/[^a-z0-9']+/g, '');
+    const hasW = Array.isArray(asr.words) && asr.words.length >= 8;
+    const toks = hasW ? asr.words.map(w => nz(w.w)) : String(asr.text).split(/\s+/).filter(Boolean).map(nz);
+    const drop = new Uint8Array(toks.length); let cut = 0;
+    for (let i = 0; i < toks.length; i++) {
+      if (drop[i] || !toks[i]) continue;
+      for (let n = 1; n <= 4; n++) {
+        if (i + n > toks.length) break;
+        let k = 1;
+        while (i + (k + 1) * n <= toks.length) { let same = true; for (let j = 0; j < n; j++) if (toks[i + k * n + j] !== toks[i + j]) { same = false; break; } if (!same) break; k++; }
+        if (k >= (n === 1 ? 5 : 4)) { for (let x = i; x < i + (k - 1) * n; x++) drop[x] = 1;   /* giữ lần lặp CUỐI để câu nối tiếp tự nhiên */ cut += (k - 1) * n; i += k * n - 1; break; }
+      }
+    }
+    if (!cut) return asr;
+    console.warn('Bỏ ' + cut + ' chữ máy nghe giọng lặp vòng');
+    if (hasW) {
+      const words = asr.words.filter((w, i) => !drop[i]);
+      return Object.assign({}, asr, { words, text: words.map(w => w.w).join(' ').replace(/\s+([,.!?;:])/g, '$1').trim(), loopCut: cut });
+    }
+    const parts = String(asr.text).split(/\s+/).filter(Boolean);
+    return Object.assign({}, asr, { text: parts.filter((w, i) => !drop[i]).join(' '), loopCut: cut });
+  }
   function cleanHallucinations(asr, speech) {
     if (!asr || !Array.isArray(asr.segments) || !asr.segments.length) return null;
     const ov = (a, b) => (speech || []).reduce((t, sp) => t + Math.max(0, Math.min(b, sp.end) - Math.max(a, sp.start)), 0);
@@ -5315,7 +5342,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       // là máy GPU riêng trên Hugging Face (đường mạng khác), bên nào xong trước thì dùng. Lỗi hết lượt / chất lượng thì báo như cũ.
       const asrFallback = (p) => new Promise((res, rej) => {
         let done = false, gpuP = null, perr = null;
-        const ok = r => { if (!done) { done = true; clearTimeout(t0); res(r); } }, bad = e => { if (!done) { done = true; clearTimeout(t0); rej(e); } };
+        const ok = r => { if (!done) { done = true; clearTimeout(t0); try { r = collapseLoops(r); } catch (e) {} res(r); } }, bad = e => { if (!done) { done = true; clearTimeout(t0); rej(e); } };
         const tryGpu = () => gpuP || (gpuP = (async () => {
           if (!quiet && !done) spinnerMsg.textContent = 'Máy nghe giọng chính đang chậm, đang thử đường dự phòng...';
           const d = await decP.catch(() => null);
@@ -5355,7 +5382,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       })()).then(r => { lap('asr', tA); cache.asr = r; return r; });
       // Lần nghe thứ 2 (để so) bỏ qua khi chấm ngầm bài thi thử -> bớt 1 lần gọi AI mỗi câu
       const asr2Call = () => gpuTranscribe(recBlob, SPCore.ENGINE.asrModel2).then(g => g || callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2));   // 15/12: GPU trước
-      const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(asr2Call) : asr2Call()).then(r => { cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
+      const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(asr2Call) : asr2Call()).then(r => { try { r = collapseLoops(r); } catch (e) {} cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
       // Phát âm từng âm (máy chấm riêng): chạy song song ngay khi có lời nói, không chặn các bước khác
       const phonP = window.NightPron ? asrP.then(a => a && a.text ? window.NightPron.scoreRaw(recBlob, a.text) : null).catch(e => { console.warn('Phát âm từng âm:', e); return null; }) : Promise.resolve(null);
       asrP.catch(() => {}); // tránh báo lỗi "chưa bắt" nếu bài bị loại vì chất lượng
