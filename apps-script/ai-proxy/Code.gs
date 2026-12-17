@@ -519,6 +519,9 @@ function daily_(add) {
 function stt_(req) {
   // Nghe giọng: Groq (key miễn phí, rẻ nhất) trước; Groq lỗi/hết lượt mới dùng OpenAI whisper-1 (~160đ/phút).
   let g = null;
+  // 17/12: x_nopaid = lần nghe phụ (chỉ để so) -> không bao giờ dùng OpenAI (tốn tiền); bỏ trường này trước khi gửi đi
+  const noPaid = (req.fields || []).some(function (f) { return f[0] === 'x_nopaid'; });
+  req.fields = (req.fields || []).filter(function (f) { return f[0] !== 'x_nopaid'; });
   if (groqKey_()) {
     const mg = multipart_(req.fields || [], req.file);
     PV_ = 'groq/nghe-giong';
@@ -527,7 +530,10 @@ function stt_(req) {
     });
     if (g && g.getResponseCode() === 200) return g;
   }
-  if (openaiKey_() && !(oaSkip_() && g)) {
+  // 17/12: Groq (miễn phí) hết lượt -> máy GPU Hugging Face (gói PRO trả tháng, không tốn thêm) trước, OpenAI (tốn tiền) để cuối cùng
+  const h = hfStt_(req);
+  if (h) return h;
+  if (openaiKey_() && !(oaSkip_() && g) && !(noPaid && g)) {
     const fields = (req.fields || []).map(function (f) { return f[0] === 'model' ? ['model', oaModel_('stt')] : f; });
     const mp = multipart_(fields, req.file); PV_ = 'openai/nghe-giong';
     const o = UrlFetchApp.fetch(OPENAI + 'audio/transcriptions', { method: 'post', contentType: 'multipart/form-data; boundary=' + mp.boundary, payload: mp.bytes, headers: { Authorization: 'Bearer ' + openaiKey_() }, muteHttpExceptions: true });
@@ -537,6 +543,21 @@ function stt_(req) {
   return g;
 }
 /* Dựng multipart bằng tay để giữ được các trường lặp lại (timestamp_granularities[]). */
+const HF_RELAY = 'https://nightruan31-night-pron.hf.space';
+function hfStt_(req) {
+  try {
+    if (!req.idToken || !req.file || !req.file.b64) return null;
+    const f = req.fields || [], get = function (n) { const x = f.filter(function (z) { return z[0] === n; })[0]; return x ? String(x[1]) : ''; };
+    const blob = Utilities.newBlob(Utilities.base64Decode(req.file.b64), String(req.file.type || 'audio/webm'), String(req.file.name || 'answer.webm').replace(/[^\w.\-]/g, ''));
+    const r = UrlFetchApp.fetch(HF_RELAY + '/asr', { method: 'post', muteHttpExceptions: true,
+      payload: { audio: blob, model: /turbo/.test(get('model')) ? 'whisper-large-v3-turbo' : 'whisper-large-v3', prompt: get('prompt').slice(0, 400), token: req.idToken } });
+    if (r.getResponseCode() !== 200) return null;
+    const j = JSON.parse(r.getContentText() || '{}');
+    if (!j || j.error || !(j.text || (j.words || []).length)) return null;
+    PV_ = 'hf/nghe-giong';
+    return r;
+  } catch (e) { return null; }
+}
 function multipart_(fieldList, file) {
   const boundary = '----NightIelts' + Utilities.getUuid().replace(/-/g, '');
   const enc = function (s) { return Utilities.newBlob(s).getBytes(); };

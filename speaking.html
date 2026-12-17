@@ -2981,7 +2981,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       console.warn('Máy GPU nghe giọng lỗi, dùng đường cũ:', e && e.message || e); return null;
     } finally { clearTimeout(timer); }
   }
-  async function callGroqTranscribe(blob, model, prompt) {
+  async function callGroqTranscribe(blob, model, prompt, noPaid) {   // noPaid: không dùng OpenAI (tốn tiền) cho lần nghe phụ
     const cfg = getGroqConfig();
     if (!cfg.apiKey && !(window.NightPlan && (NightPlan.freeOK() || NightPlan.proxyOK()))) { const e = new Error('Chưa cấu hình Groq API Key.'); e.code = 'NO_KEY'; throw e; }
     const type = (blob.type || '').toLowerCase();
@@ -2993,6 +2993,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       fd.append('language', 'en');
       fd.append('temperature', '0');
       if (prompt) fd.append('prompt', prompt);
+      if (noPaid) fd.append('x_nopaid', '1');
       if (verbose) { fd.append('response_format', 'verbose_json'); fd.append('timestamp_granularities[]', 'word'); fd.append('timestamp_granularities[]', 'segment'); }
       return (window.NightPlan ? NightPlan.groqFetch : fetch)('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { 'Authorization': 'Bearer ' + cfg.apiKey }, body: fd }, 'speaking');
     };
@@ -5381,7 +5382,7 @@ Is it better to read a physical book or an e-book?"></textarea>
         return r;
       })()).then(r => { lap('asr', tA); cache.asr = r; return r; });
       // Lần nghe thứ 2 (để so) bỏ qua khi chấm ngầm bài thi thử -> bớt 1 lần gọi AI mỗi câu
-      const asr2Call = () => gpuTranscribe(recBlob, SPCore.ENGINE.asrModel2).then(g => g || callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2));   // 15/12: GPU trước
+      const asr2Call = () => gpuTranscribe(recBlob, SPCore.ENGINE.asrModel2).then(g => g || callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2, '', true));   // 15/12: GPU trước
       const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(asr2Call) : asr2Call()).then(r => { try { r = collapseLoops(r); } catch (e) {} cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
       // Phát âm từng âm (máy chấm riêng): chạy song song ngay khi có lời nói, không chặn các bước khác
       const phonP = window.NightPron ? asrP.then(a => a && a.text ? window.NightPron.scoreRaw(recBlob, a.text) : null).catch(e => { console.warn('Phát âm từng âm:', e); return null; }) : Promise.resolve(null);
