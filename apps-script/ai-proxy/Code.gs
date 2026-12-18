@@ -411,8 +411,8 @@ function stats_(user, req) {
   }
   try { out.recent = JSON.parse(CacheService.getScriptCache().get('st_recent') || '[]'); } catch (x) { out.recent = []; }
   out.health = oaHealth_();
-  try { const C = CacheService.getScriptCache(), codes = [0, 400, 401, 403, 413, 429, 498, 500, 502, 503]; out.groqFail = {}; out.groqMsg = {};
-    codes.forEach(function (c) { const n = Number(C.get('gfx_' + today_() + '_' + c) || 0); if (n) { out.groqFail[c] = n; out.groqMsg[c] = C.get('gfm_' + c) || ''; } }); out.groqKeys = groqKeys_().length; } catch (x) {}
+  try { const C = CacheService.getScriptCache(); out.groqFail = JSON.parse(C.get('gfmap_' + today_()) || '{}'); out.groqMsg = {};
+    Object.keys(out.groqFail).forEach(function (c) { out.groqMsg[c] = C.get('gfm_' + c) || ''; }); out.groqKeys = groqKeys_().length; } catch (x) {}
   return out;
 }
 
@@ -532,7 +532,7 @@ function stt_(req) {
     });
     if (g && g.getResponseCode() === 200) return g;
     // 18/12: ghi lại vì sao Groq không nghe được (mã lỗi + 1 dòng thông báo) để xem trên trang Lượt gọi AI
-    try { const C = CacheService.getScriptCache(), code = g ? g.getResponseCode() : 0, k = 'gfx_' + today_() + '_' + code; C.put(k, String(Number(C.get(k) || 0) + 1), 21600); if (g) C.put('gfm_' + code, String(g.getContentText() || '').slice(0, 300), 21600); } catch (x) {}
+    try { const C = CacheService.getScriptCache(), code = String(g ? g.getResponseCode() : 0), k = 'gfmap_' + today_(); const m = JSON.parse(C.get(k) || '{}'); m[code] = (m[code] || 0) + 1; C.put(k, JSON.stringify(m), 21600); if (g) C.put('gfm_' + code, String(g.getContentText() || '').slice(0, 300), 21600); } catch (x) {}
   }
   // 17/12: Groq (miễn phí) hết lượt -> máy GPU Hugging Face (gói PRO trả tháng, không tốn thêm) trước, OpenAI (tốn tiền) để cuối cùng
   const h = hfStt_(req);
