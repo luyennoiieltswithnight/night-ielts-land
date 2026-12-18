@@ -111,7 +111,7 @@
     if (window.NightPlan) return Promise.resolve(window.NightPlan);
     return new Promise(function (res) {
       var sc = document.createElement('script');
-      try { sc.src = new URL('../night-plan.js?v=20261216a', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js?v=20261216a'; }
+      try { sc.src = new URL('../night-plan.js?v=20261218a', document.querySelector('script[src*="night-progress.js"]').src).href; } catch (e) { sc.src = '/night-plan.js?v=20261218a'; }
       sc.onload = function () { res(window.NightPlan || null); }; sc.onerror = function () { res(null); };
       document.head.appendChild(sc);
     });

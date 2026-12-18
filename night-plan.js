@@ -300,7 +300,7 @@
     pro: { name: 'Pro', icon: '⭐', prices: { 1: 59000, 3: 155000, 6: 275000 }, perks: ['AI chấm chữa <b>Speaking</b> và <b>Writing</b> không giới hạn', 'Gợi ý AI khi viết, sửa lỗi, phân tích band chi tiết', 'Luyện phát âm từng âm + Vườn từ vựng không giới hạn', '<span style="color:#9F1239">Không gồm khoá học</span>'] },
     astra: { name: 'Astra', icon: '🌟', prices: { 1: 79000, 3: 199000, 6: 359000 }, perks: ['<b>Tất cả quyền lợi gói Pro</b> (AI chấm Speaking, Writing không giới hạn)', 'Mở <b>cả 5 khoá học</b>: Giao tiếp, Speaking 6.0, Writing 6.0→8.0, 25 Chuyên đề, Tiếng Trung', 'Chép chính tả Listening bằng audio gốc'] },
     /* 14/12: gói lẻ 1 kỹ năng — chỉ bán theo tháng, chỉ mở AI của kỹ năng đó (phần còn lại như tài khoản miễn phí) */
-    speaking: { name: 'Speaking', icon: '', prices: { 1: 39000 }, perks: ['AI chấm chữa <b>Speaking</b> không giới hạn', '<span style="color:#9F1239">Không gồm Writing, luyện phát âm từng âm, Vườn từ vựng, khoá học</span>'] },
+    speaking: { name: 'Speaking', icon: '', prices: { 1: 39000 }, perks: ['AI chấm chữa <b>Speaking</b> — <b>25 lượt / ngày</b>', '<span style="color:#9F1239">Không gồm Writing, luyện phát âm từng âm, Vườn từ vựng, khoá học</span>'] },
     writing: { name: 'Writing', icon: '', prices: { 1: 39000 }, perks: ['AI chấm chữa <b>Writing</b> + gợi ý khi viết không giới hạn', '<span style="color:#9F1239">Không gồm Speaking, Vườn từ vựng, khoá học</span>'] }
   };
   var SKILL_PLANS = { speaking: 1, writing: 1 };
@@ -320,7 +320,7 @@
   function compareHtml() {
     var y = '<b style="color:#15803D">✓</b>', n = '<span style="color:#C4C4CE">—</span>';
     var rows = [
-      ['AI chấm Speaking', '2 lượt / ngày', '2 lượt / ngày', 'gói Speaking: ' + y + ' không giới hạn', y + ' không giới hạn', y + ' không giới hạn'],
+      ['AI chấm Speaking', '2 lượt / ngày', '2 lượt / ngày', 'gói Speaking: ' + y + ' 25 lượt / ngày', y + ' không giới hạn', y + ' không giới hạn'],
       ['AI chấm Writing + gợi ý khi viết', 'thử 1 bài', 'thử 1 bài', 'gói Writing: ' + y + ' không giới hạn', y + ' không giới hạn', y + ' không giới hạn'],
       ['Luyện phát âm từng âm', '5 lượt / ngày', '5 lượt / ngày', '5 lượt / ngày', y, y],
       ['Vườn từ vựng', n, n, n, y, y],
@@ -888,6 +888,11 @@
       if (j.error === 'PRO_ONLY' || (j.error === 'QUOTA' && skill === 'writing')) { try { localStorage.removeItem('nvWrTrialUntil'); } catch (e) {} }
       else if (!j.error && skill === 'writing' && j.quota && j.quota.skill === 'writing') { try { if (!localStorage.getItem('nvWrTrialDone')) { localStorage.setItem('nvWrTrialUntil', String(Date.now() + 29 * 60e3)); localStorage.setItem('nvWrTrialDone', '1'); } } catch (e) {} }
       if (j.error === 'QUOTA') { var e = new Error(quotaMsg(j.quota)); e.code = 'QUOTA'; showQuota(j.quota); throw e; }
+      if (j.error === 'PLAN_DAY') {   // 18/12: gói Speaking 39k hết lượt chấm trong ngày
+        var e4 = new Error('Gói Speaking chấm tối đa ' + (j.limit || 25) + ' lượt mỗi ngày và hôm nay bạn đã dùng hết. Ngày mai bạn có lượt mới, hoặc nâng cấp Pro để chấm không giới hạn nhé.'); e4.code = 'PLAN_DAY';
+        try { openUpgrade('Gói Speaking chấm tối đa <b>' + (j.limit || 25) + ' lượt mỗi ngày</b> — hôm nay bạn đã dùng hết. Nâng cấp <b>Pro</b> để AI chấm Speaking & Writing <b>không giới hạn</b>.', 'pro', true); } catch (er) {}
+        throw e4;
+      }
       if (j.error === 'PRO_ONLY') { var e3 = new Error('Tính năng AI này dành cho tài khoản ⭐ Pro / 🌟 Astra.'); e3.code = 'PRO_ONLY'; throw e3; }
       if (j.error) throw new Error(j.error);
       if (j.quota) showQuota(j.quota);

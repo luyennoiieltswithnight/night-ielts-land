@@ -212,6 +212,7 @@ function oaChat_(p) {
   return UrlFetchApp.fetch(OPENAI + 'chat/completions', { method: 'post', contentType: 'application/json', payload: JSON.stringify(p), headers: { Authorization: 'Bearer ' + openaiKey_() }, muteHttpExceptions: true });
 }
 
+const SPK_PLAN_DAY = 25;   // 18/12: gói lẻ Speaking 39k — số lần chấm tối đa mỗi ngày
 const FREE_PER_DAY = 2, TICKET_CALLS = 14, TICKET_MIN = 20;   // 15/12: vé đủ cho 1 lần chấm (kể cả bài dài cắt khúc + chấm lại cùng bài), không đủ chấm thêm bài mới
 const FREE_WRITING = 1;   // 13/12: tài khoản miễn phí: AI chấm thử 1 bài Writing (tính trọn đời, không reset)
 function writingQuota_(uid) {
@@ -306,6 +307,16 @@ function doPost(e) {
       const astra = vt0 === 'astra', used = parseInt(vtC.get(ck) || '0', 10), lim = skill === 'writing' ? (astra ? 7 : 4) : (astra ? 20 : 15);
       if (used >= lim && (count || Date.now() - vlast > 1200000)) { stat_({ k: 'ref', why: 'class', sk: skill, u: user.uid }); return out_({ error: 'Hôm nay bạn đã dùng hết ' + lim + (skill === 'writing' ? ' bài Writing' : ' lần chấm Speaking') + ' của lớp. Quay lại vào ngày mai nhé.' }); }   // hết lượt của lớp: chặn lần chấm mới, các bước còn lại của lần chấm cuối (trong 20 phút) vẫn chạy
       if (count) { vtC.put(vlk, String(Date.now()), 21600); vtC.put(ck, String(used + 1), 21600); }
+    }
+    // 18/12: gói lẻ Speaking (39k): tối đa SPK_PLAN_DAY lần chấm / ngày, quá thì phải nâng cấp Pro. Đếm theo lần mở đầu
+    // mỗi lượt chấm (cờ trừ lượt / turn, 2 lần gọi trong 45 giây = 1). Lượt chấm cuối cùng được chạy nốt các bước (20 phút).
+    // Bộ đếm lưu ở Script Properties tên f_YYYYMMDD_sp_<uid> (tiền tố f_ -> tự dọn ngày cũ như bộ đếm miễn phí).
+    else if (paid && skill === 'speaking' && vtC.get('paid_' + user.uid) === 'S') {
+      const lk = 'spl_' + user.uid, last = Number(vtC.get(lk) || 0);
+      const count = !!(req.charge || req.turn) && Date.now() - last > 45000;
+      const P = PropertiesService.getScriptProperties(), pk = 'f_' + today_() + '_sp_' + user.uid, used = Number(P.getProperty(pk) || 0);
+      if (used >= SPK_PLAN_DAY && (count || Date.now() - last > 1200000)) { stat_({ k: 'ref', why: 'plan_day', sk: skill, u: user.uid }); return out_({ error: 'PLAN_DAY', limit: SPK_PLAN_DAY, used: used }); }
+      if (count) { vtC.put(lk, String(Date.now()), 21600); P.setProperty(pk, String(used + 1)); }
     }
     if (!paid && !daily_(false)) { stat_({ k: 'ref', why: 'cap', sk: skill, u: user.uid }); return out_({ error: 'AI miễn phí hôm nay đã đủ số lần dùng. Bạn quay lại vào ngày mai, hoặc nâng cấp Pro để dùng không giới hạn nhé.' }); }
 
