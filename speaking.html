@@ -1107,12 +1107,13 @@ Is it better to read a physical book or an e-book?"></textarea>
               <span id="resOverallRing" class="hidden"></span>
             </div>
 
-            <details class="pv-card fold">
+            <!-- 19/12: thầy bỏ 2 phần phân tích (đỡ tốn tiền AI viết nhận xét) -> ẩn, giữ code để bài cũ / trang khác không lỗi -->
+            <details class="pv-card fold hidden" style="display:none">
               <summary class="sec-h">Phân tích band chi tiết <small>các ô tiêu chí từng band · bấm để xem</small></summary>
               <div id="resCriteria"></div>
             </details>
 
-            <details class="pv-card fold" id="deepCard">
+            <details class="pv-card fold hidden" id="deepCard" style="display:none">
               <summary class="sec-h">Phân tích chuyên sâu <small>phát triển ý · từ vựng · ngữ pháp · bấm để xem</small></summary>
               <p class="crit-meta" style="margin:-6px 0 12px;">Hiểu <b>vì sao</b> câu trả lời tốt / chưa tốt và học lại được: bấm từng tab để phân tích (mỗi tab 1 lần, lưu lại để xem sau). Bấm "＋ Lưu" để đưa cụm từ, mẫu câu vào sổ của bạn.</p>
               <div id="deepTabs" class="up-tabs" role="tablist">
@@ -5252,6 +5253,9 @@ Is it better to read a physical book or an e-book?"></textarea>
   // ---- Phát âm: (1) máy chấm OpenPronounce nếu có, (2) số đo gián tiếp (độ rõ 2 lần nghe, ngữ điệu, nhịp) luôn kèm theo ----
   // "Bản học sinh muốn nói": AI (model nhỏ, giới hạn lượt riêng) chỉ sửa những từ lạc ngữ cảnh mà nghe giống từ khác
   const INTENT_PROMPT = 'A Vietnamese learner of English answered an IELTS Speaking question. You get exactly what a speech recogniser heard (and, if available, a second independent recognition). Some words may be wrong because the learner MISPRONOUNCED them, so the recogniser heard a similar-sounding but different word that does not fit the context (e.g. "walk" for "work", "sheep" for "ship", "sink" for "think", "berry" for "very"). Reconstruct what the learner most likely MEANT to say. Rules: change ONLY words that do not fit the context AND could be a mis-hearing of a similar-sounding word; you may also restore a dropped final -s / -ed when the context clearly needs it. Keep everything else EXACTLY as heard: the learner\'s own grammar mistakes, word choices, fillers and repetitions. Never improve style, polish the English or add ideas. Never add a word that neither recognition supports. If the heard word makes sense, keep it. If you are not confident a word was misheard, KEEP the heard word and list it under "unsure" instead of changing it. Respond with ONE JSON object: {"intended": the full reconstructed text, "changes": [{"heard": text as heard, "intended": your replacement, "why": a few English words}], "unsure": [words you suspect but did not change]}.';
+  // 19/12: thầy bỏ phần nhận xét chữ (2 mục phân tích đã ẩn) -> lượt chấm không viết feedback / toNextBand / whyNotHigher nữa, bớt ~20% chữ AI viết ra.
+  // Ghép ở CUỐI đề bài nên phần đầu vẫn giống hệt -> vẫn được tính giá "cached". Đã thử 8 bài thật: band lệch trong mức dao động sẵn có của AI.
+  const SCORE_NO_FEEDBACK = '\n\nOUTPUT SIZE (overrides the explanation fields above): the learner does NOT see written feedback, so set "feedback", "toNextBand", "uncertainty", "whyNotHigher", "changeNote" and the sampleAdequacy "note" to empty strings "". Judge every criterion and every error exactly as carefully as before; only the written explanations are dropped.';
   async function reconstructIntended(question, heardText, altText) {
     const parsed = await callGroqChatJson([
       { role: 'system', content: INTENT_PROMPT },
@@ -5526,7 +5530,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       const userMsg = { role: 'user', content: 'Assess this response. All evidence is below as JSON.\n\n' + JSON.stringify(evidence) };
       let usedModel = model;
       try {
-        parsed = await callGroqChatJson([{ role: 'system', content: SCORING_SYSTEM_PROMPT }, userMsg],
+        parsed = await callGroqChatJson([{ role: 'system', content: SCORING_SYSTEM_PROMPT + SCORE_NO_FEEDBACK }, userMsg],
           { temperature: SPCore.ENGINE.llmTemperature, maxTokens: 6500, json: true, reasoning: 'low', noRetry: true, max429: 1, timeoutMs: 90000 });
       } catch (e1) {
         if (e1 && (e1.code === 'NO_KEY' || e1.code === 'QUOTA')) throw e1;
@@ -6676,7 +6680,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     const items = await loadBank();
     const m = document.getElementById('bankModal');
     const by = k => items.filter(x => x.mastery === k).length;
-    document.getElementById('bankBody').innerHTML = !items.length ? '<p class="crit-meta">Sổ còn trống. Mở "Phân tích chuyên sâu" sau khi chấm và bấm "＋ Lưu" ở cụm từ, mẫu câu muốn học.</p>' :
+    document.getElementById('bankBody').innerHTML = !items.length ? '<p class="crit-meta">Sổ còn trống.</p>' :
       '<p class="crit-meta">' + items.length + ' mục · ' + by('used') + ' đã tự dùng trong bài nói · ' + by('seen') + ' đã gặp lại · ' + by('saved') + ' mới lưu. Khi bạn tự nói được cụm đã lưu trong một bài sau, trang tự đánh dấu "Đã tự dùng".</p>' +
       items.slice().reverse().map(x => '<div class="bank-row"><span class="bank-m ' + x.mastery + '">' + MASTERY_VI[x.mastery] + '</span><div><b>' + E(x.text) + '</b>' + (x.meaning ? ' — ' + E(x.meaning) : '') + (x.examples && x.examples.length ? '<br><i>' + E(x.examples[x.examples.length - 1]) + '</i>' : '') + (x.count > 1 ? ' <small>(lưu ' + x.count + ' lần)</small>' : '') + '</div><button type="button" class="bank-del" onclick="bankDelete(\'' + E(x.key).replace(/'/g, '&#39;') + '\')" title="Xoá">✕</button></div>').join('');
     m.classList.remove('hidden');
