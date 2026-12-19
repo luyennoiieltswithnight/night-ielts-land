@@ -9,7 +9,7 @@ api = HfApi(token=T)
 files = [f for f in api.list_repo_files("nightruan31/night-speaking-rec", repo_type="dataset") if f.endswith(".webm")]
 files.sort(key=lambda f: int(re.findall(r"_(\d{13})\.", f)[-1]) if re.findall(r"_(\d{13})\.", f) else 0)
 pick = files[-60::6][:10]
-gpu = Client("nightruan31/night-gpu-speech", hf_token=T, verbose=False)
+gpu = Client("nightruan31/night-gpu-speech", token=T, verbose=False)
 PROMPT = "Umm, let me think like, hmm... Okay, here's what I'm, like, thinking."
 FILL = re.compile(r"\b(uh|um|uhm|er|erm|ah|hmm)\b", re.I)
 
