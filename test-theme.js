@@ -1179,3 +1179,133 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
+
+/* ===== 19/12: TRANSCRIPT LISTENING CHẠY THEO AUDIO (đề bộ Orange inspired / VOL) =====
+   - Bấm vào câu nào trong transcript -> audio tua tới đầu câu đó và phát.
+   - Audio đang phát -> dòng đang đọc sáng lên, chữ to + đậm hơn; từ đang đọc được tô vàng (chạy chữ như karaoke).
+   Dùng mốc thời gian từng từ trong testN-align.json (dò bằng Whisper), đếm từ y như luyengo/dictation.js.
+   Không đổi DOM của transcript (tô từ bằng CSS Highlight API) nên tô sáng / ghi chú / dịch của học viên vẫn nguyên.
+   Thanh nghe (.nt-dock) nổi trên cùng, kể cả trên bảng Xem lại đáp án. */
+(function () {
+  if (!/\/listening\/(cam|real)\d+\//.test(location.pathname)) return;
+  var PFX = /^([A-Z][A-Z .'’-]{1,30}):\s*/, PFX2 = /^([A-Z][A-Za-z.'’-]*(?: [A-Za-z.'’-]+){0,2}):\s+/;
+  var SPLIT = /(?<=[.?!])\s+(?=["'“‘(]?[A-Z0-9])/;
+  var norm = function (t) { return String(t).toLowerCase().replace(/[^a-z0-9]/g, ''); };
+  var cnt = function (s) { return s.split(' ').filter(function (w) { return norm(w); }).length; };
+  var T = null, IDX = {}, HL = !!(window.CSS && CSS.highlights && window.Highlight);
+  var st = document.createElement('style');
+  st.textContent = 'html.nt-tseek [id^="passage-"][id$="-text"] p{cursor:pointer;border-radius:12px;transition:background .2s,font-size .2s,font-weight .2s,box-shadow .2s;padding-left:6px;padding-right:6px}' +
+    'html.nt-tseek [id^="passage-"][id$="-text"] p:hover{background:rgba(108,112,220,.07)}' +
+    'html.nt-tseek [id^="passage-"][id$="-text"] p.nt-now{background:#FFF6D6!important;font-weight:700;font-size:1.08em;box-shadow:inset 4px 0 0 #F5B400}' +
+    '::highlight(nt-word){background-color:#FFD23F;color:#24242A}' +
+    'html body .nt-dock{z-index:100050!important}';
+  document.head.appendChild(st);
+
+  function load() {
+    var a = document.getElementById('global-audio'), src = a && (a.currentSrc || a.getAttribute('src') || (a.querySelector('source') || {}).src);
+    try { if (!src && typeof AUDIO_SRC !== 'undefined') src = AUDIO_SRC; } catch (e) {}
+    if (!src) return;
+    var u = new URL(src, location.href).href.replace(/-audio\.mp3(\?.*)?$|\.mp3(\?.*)?$/, '') + '-align.json';
+    fetch(u, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.s) return; T = j; document.documentElement.classList.add('nt-tseek'); follow();
+    }).catch(function () {});
+  }
+  /* Bảng tra Section n: từng từ (theo chỉ số file mốc) -> vị trí trong DOM; từng đoạn <p> -> khoảng chỉ số */
+  function index(n) {
+    if (IDX[n]) return IDX[n];
+    var box = document.getElementById('passage-' + n + '-text'); if (!box) return null;
+    var words = [], paras = [], tok = 0;
+    box.querySelectorAll('p').forEach(function (p) {
+      var raw = (p.textContent || '').replace(/\s+/g, ' ').trim(), skip = 0, first = tok;
+      var m = raw.match(PFX); if (m) skip = cnt(m[1]);
+      var nodes = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), nd, full = '';
+      while ((nd = tw.nextNode())) { nodes.push([nd, full.length]); full += nd.data; }
+      var at = function (off) { for (var k = nodes.length - 1; k >= 0; k--) if (nodes[k][1] <= off) return [nodes[k][0], off - nodes[k][1]]; return null; };
+      var re = /\S+/g, mm;
+      while ((mm = re.exec(full))) {
+        if (!norm(mm[0])) continue;
+        if (skip > 0) { skip--; continue; }
+        words[tok++] = { p: p, a: at(mm.index), b: at(mm.index + mm[0].length) };
+      }
+      paras.push({ p: p, a: first, b: tok - 1 });
+    });
+    return (IDX[n] = { words: words, paras: paras });
+  }
+  /* chỉ số từ đầu câu chứa vị trí bấm */
+  function tokenAt(p, prefixLen) {
+    var box = p.closest('[id^="passage-"][id$="-text"]'), n = +(box.id.match(/passage-(\d+)-text/) || [])[1];
+    var tok = 0, ps = box.querySelectorAll('p');
+    for (var i = 0; i < ps.length; i++) {
+      var raw = (ps[i].textContent || '').replace(/\s+/g, ' ').trim(), off = 0;
+      var m = raw.match(PFX);
+      if (m) off = m[0].length;
+      else { var m2 = raw.match(PFX2); if (m2) { tok += cnt(m2[1]); off = m2[0].length; } }
+      var body = raw.slice(off);
+      if (ps[i] !== p) { tok += cnt(body); continue; }
+      var at = Math.max(0, prefixLen - off), pos = 0, parts = body.split(SPLIT);
+      for (var k = 0; k < parts.length; k++) {
+        var end = pos + parts[k].length;
+        if (at <= end || k === parts.length - 1) return { n: n, i: tok };
+        tok += cnt(parts[k]); pos = body.indexOf(parts[k + 1], end);
+      }
+      return { n: n, i: tok };
+    }
+    return null;
+  }
+  document.addEventListener('click', function (e) {
+    if (!T) return;
+    var p = e.target.closest && e.target.closest('[id^="passage-"][id$="-text"] p');
+    if (!p || e.target.closest('a,button,input,textarea,.user-annotation,#annot-toolbar')) return;
+    var sel = window.getSelection && window.getSelection(); if (sel && String(sel).trim()) return;
+    var r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null, prefix = 0;
+    if (!r && document.caretPositionFromPoint) { var cp = document.caretPositionFromPoint(e.clientX, e.clientY); if (cp) { r = document.createRange(); r.setStart(cp.offsetNode, cp.offset); } }
+    if (r && p.contains(r.startContainer)) { var pre = document.createRange(); pre.setStart(p, 0); pre.setEnd(r.startContainer, r.startOffset); prefix = pre.toString().replace(/\s+/g, ' ').replace(/^\s+/, '').length; }
+    var at = tokenAt(p, prefix); if (!at) return;
+    var arr = T.s[at.n], t = arr && arr[at.i]; if (t == null) return;
+    var a = document.getElementById('global-audio'); if (!a) return;
+    try { a.currentTime = Math.max(0, t - 0.25); var pr = a.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (er) {}
+    lastP = null; tick(true);
+  });
+
+  /* ---- chạy chữ theo audio ---- */
+  var lastP = null, lastW = -1, userScrollAt = 0, raf = 0;
+  ['wheel', 'touchmove'].forEach(function (ev) { document.addEventListener(ev, function () { userScrollAt = Date.now(); }, { passive: true }); });
+  function find(t) {
+    for (var n in T.s) {
+      var arr = T.s[n]; if (!arr || !arr.length || t < arr[0] - 0.5 || t > arr[arr.length - 1] + 2) continue;
+      var lo = 0, hi = arr.length - 1;
+      while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (arr[mid] <= t) lo = mid; else hi = mid - 1; }
+      return { n: +n, i: lo };
+    }
+    return null;
+  }
+  function clear() { if (lastP) lastP.classList.remove('nt-now'); lastP = null; lastW = -1; if (HL) CSS.highlights.delete('nt-word'); }
+  function tick(force) {
+    var a = document.getElementById('global-audio'); if (!a || !T) return;
+    var hit = find(a.currentTime + 0.05);
+    var box = hit && document.getElementById('passage-' + hit.n + '-text');
+    if (!hit || !box || !box.offsetParent) { clear(); return; }
+    var I = index(hit.n), w = I && I.words[hit.i]; if (!w) { clear(); return; }
+    if (w.p !== lastP) {
+      if (lastP) lastP.classList.remove('nt-now');
+      w.p.classList.add('nt-now'); lastP = w.p;
+      if (Date.now() - userScrollAt > 4000 || force) {
+        var rc = w.p.getBoundingClientRect(), vh = innerHeight;
+        if (rc.top < 90 || rc.bottom > vh - 140) w.p.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }
+    if (HL && hit.i !== lastW && w.a && w.b) {
+      lastW = hit.i;
+      try { var r = new Range(); r.setStart(w.a[0], w.a[1]); r.setEnd(w.b[0], w.b[1]); CSS.highlights.set('nt-word', new Highlight(r)); } catch (e) {}
+    }
+  }
+  function loop() { tick(); var a = document.getElementById('global-audio'); raf = a && !a.paused ? requestAnimationFrame(loop) : 0; }
+  function follow() {
+    var a = document.getElementById('global-audio'); if (!a || a.__ntFollow) return; a.__ntFollow = 1;
+    a.addEventListener('play', function () { if (!raf) raf = requestAnimationFrame(loop); });
+    a.addEventListener('seeked', function () { tick(); });
+    a.addEventListener('pause', function () { tick(); });
+    if (!a.paused) raf = requestAnimationFrame(loop);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(load, 300); }); else setTimeout(load, 300);
+})();
