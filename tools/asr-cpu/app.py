@@ -26,10 +26,15 @@ def model(name):
     return MODELS[name]
 
 
+BENCH_KEY = os.environ.get("BENCH_KEY", "")
+
+
 def fb_uid(tok):
-    """Kiểm tra đăng nhập Firebase (giống máy night-pron)."""
+    """Kiểm tra đăng nhập Firebase (giống máy night-pron). BENCH_KEY: khoá riêng để GitHub Actions đo tốc độ."""
     if not tok:
         return None
+    if BENCH_KEY and tok == BENCH_KEY:
+        return "bench"
     hit = _fb_cache.get(tok)
     if hit and hit[1] > time.time():
         return hit[0]

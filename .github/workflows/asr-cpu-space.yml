@@ -1,0 +1,65 @@
+# 20/12: Máy nghe giọng chạy CPU miễn phí (thử nghiệm) — nightruan31/night-asr-cpu
+# Đăng code tools/asr-cpu lên Space, chờ chạy, rồi đo tốc độ nghe 1 câu ~35 giây bằng 2 model.
+name: Máy nghe giọng CPU (Hugging Face)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/asr-cpu/**'
+      - '.github/workflows/asr-cpu-space.yml'
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Đăng lên Space + chờ chạy
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Chưa có HF_TOKEN"; exit 1; }
+          pip install -q huggingface_hub
+          python - <<'PY'
+          import os, time
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ['HF_TOKEN'])
+          S = 'nightruan31/night-asr-cpu'
+          api.create_repo(S, repo_type='space', space_sdk='docker', exist_ok=True)
+          api.add_space_secret(S, 'BENCH_KEY', os.environ['HF_TOKEN'])
+          api.upload_folder(folder_path='tools/asr-cpu', repo_id=S, repo_type='space', commit_message='máy nghe giọng CPU', ignore_patterns=['__pycache__/*'])
+          print('đã đăng', S, flush=True)
+          for i in range(50):
+              r = api.get_space_runtime(S)
+              print(time.strftime('%H:%M:%S'), r.stage, r.hardware, flush=True)
+              if r.stage == 'RUNNING':
+                  break
+              if r.stage in ('BUILD_ERROR', 'RUNTIME_ERROR', 'CONFIG_ERROR'):
+                  print('LỖI', str(getattr(r, 'raw', {}).get('errorMessage'))[-1500:]); break
+              time.sleep(30)
+          PY
+      - name: Đo tốc độ (câu ~35 giây)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null
+          curl -sL -o jfk.flac https://github.com/openai/whisper/raw/main/tests/jfk.flac
+          ffmpeg -loglevel error -i jfk.flac -i jfk.flac -i jfk.flac -filter_complex "[0:a][1:a][2:a]concat=n=3:v=0:a=1" -ac 1 -ar 48000 -c:a libopus -b:a 32k t35.webm
+          ffprobe -v error -show_entries format=duration -of csv=p=0 t35.webm
+          U=https://nightruan31-night-asr-cpu.hf.space
+          for i in $(seq 1 20); do curl -s -m 20 $U/ && break; sleep 15; done; echo
+          for m in large-v3-turbo distil-large-v3 large-v3-turbo; do
+            s=$(date +%s.%N)
+            curl -s -m 300 -F "audio=@t35.webm" -F "model=$m" -F "wait=1" -F "token=$HF_TOKEN" -F "prompt=Umm, let me think like, hmm... Okay, here's what I'm, like, thinking." $U/asr | python3 -c "import sys,json; j=json.load(sys.stdin); print('$m', 'server_ms=', j.get('x_ms'), 'audio_s=', round(j.get('duration',0),1), 'words=', len(j.get('words',[])), '|', (j.get('text') or j.get('error') or '')[:160])"
+            echo "  tổng thời gian (gồm gửi file): $(echo "$(date +%s.%N) - $s" | bc) giây"
+          done
+          curl -s $U/; echo
+      - name: Nhật ký Space
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          echo "=== build"; curl -s -m 20 -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/nightruan31/night-asr-cpu/logs/build" | tail -c 2500; echo
+          echo "=== run";   curl -s -m 20 -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/nightruan31/night-asr-cpu/logs/run" | tail -c 2500; echo
