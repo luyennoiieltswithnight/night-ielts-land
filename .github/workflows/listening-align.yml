@@ -1,0 +1,61 @@
+name: Dò lại mốc thời gian transcript Listening
+on:
+  workflow_dispatch:
+    inputs:
+      books:
+        description: 'Các bộ đề, cách nhau dấu cách (vd: cam13 real9). Để trống = tất cả'
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      books: ${{ steps.b.outputs.books }}
+    steps:
+      - id: b
+        run: |
+          B="${{ github.event.inputs.books }}"
+          [ -z "$B" ] && B="cam10 cam11 cam12 cam13 cam14 cam15 cam16 cam17 cam18 cam19 cam20 real9"
+          echo "books=$(printf '%s\n' $B | jq -R . | jq -cs .)" >> $GITHUB_OUTPUT
+  align:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        book: ${{ fromJson(needs.plan.outputs.books) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/listening-align
+            listening/${{ matrix.book }}
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q faster-whisper==1.1.1
+      - run: python tools/listening-align/align.py listening/${{ matrix.book }}/test*.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: align-${{ matrix.book }}
+          path: listening/${{ matrix.book }}/*-align.json
+  commit:
+    needs: align
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: listening
+          sparse-checkout-cone-mode: true
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - run: |
+          for d in art/align-*; do b=${d#art/align-}; cp $d/*-align.json listening/$b/ 2>/dev/null || true; done
+          git config user.name "Night IELTS"; git config user.email "luyennoiieltswithnight@users.noreply.github.com"
+          git add listening/*/test*-align.json
+          git diff --cached --quiet && echo "Không có gì thay đổi" && exit 0
+          git commit -m "Listening: dò lại mốc thời gian transcript bằng Whisper"
+          git pull --rebase -q && git push -q
