@@ -10,7 +10,7 @@ from faster_whisper import WhisperModel
 
 FB_PROJECT = os.environ.get("FB_PROJECT", "night-ielts-land")
 THREADS = int(os.environ.get("THREADS", str(os.cpu_count() or 2)))
-MODELS = {"large-v3-turbo": None, "distil-large-v3": None}
+MODELS = {"large-v3-turbo": None, "large-v3": None}
 _lock = threading.Lock()
 _state = {"busy": False, "day": "", "n": 0, "sec_audio": 0.0, "sec_cpu": 0.0, "busy_rejects": 0, "last": None}
 _fb_cache = {}
