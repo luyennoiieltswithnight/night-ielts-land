@@ -41,7 +41,7 @@
   var TCACHE = {};
   function timing(url) {
     if (!url) return Promise.resolve(null);
-    if (!TCACHE[url]) TCACHE[url] = fetch(url, { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    if (!TCACHE[url]) TCACHE[url] = fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'v=2', { cache: 'force-cache' }) /* v=2: mốc dò lại bằng Whisper 19/12, bỏ bản cũ trong cache */.then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
     return TCACHE[url];
   }
   /* gắn mốc thời gian (giây) cho từng câu của Section n */
