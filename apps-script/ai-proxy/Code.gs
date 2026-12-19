@@ -281,6 +281,7 @@ function doPost(e) {
     user = verify_(req.idToken);
     if (!user) { stat_({ k: 'login' }); return out_({ error: 'Phiên đăng nhập hết hạn. Tải lại trang rồi thử lại nhé.' }); }
     if (req.kind === 'stats') return out_(stats_(user, req));   // 15/12: trang quản lý lượt gọi AI (chỉ admin)
+    if (req.kind === 'groqkey') return out_(groqKeyAdd_(user, req));   // 19/12: admin thêm key Groq từ trang Lượt gọi AI (giao diện Apps Script khoá khi > 50 thuộc tính)
     if (req.kind === 'tts') { const tr = tts_(user, req); stat_({ k: 'tts', u: user.uid, ok: !!tr.audio, cached: !!tr.cached, ch: String(req.text || '').length, ms: Date.now() - T0 }); return out_(tr); }   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
     if (!openaiKey_() && !groqKey_()) return out_({ error: 'AI đang bảo trì, bạn chờ một lát hoặc nhắn Night IELTS nhé.' });
     skill = req.skill === 'writing' ? 'writing' : 'speaking';
@@ -434,6 +435,21 @@ function stats_(user, req) {
   return out;
 }
 
+function groqKeyAdd_(user, req) {
+  if (!isAdmin_(user.uid, req.idToken)) return { error: 'Chỉ admin làm được.' };
+  const k = String(req.key || '').trim();
+  if (!/^gsk_[A-Za-z0-9]{20,}$/.test(k)) return { error: 'Key không đúng dạng (phải bắt đầu bằng gsk_ và không có dấu cách).' };
+  const have = groqKeys_();
+  if (have.indexOf(k) !== -1) return { ok: true, dup: true, n: have.length };
+  const r = UrlFetchApp.fetch(GROQ + 'models', { headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return { error: 'Groq không nhận key này (mã ' + r.getResponseCode() + '). Kiểm tra lại key.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(5000);
+  try {
+    const P = PropertiesService.getScriptProperties(), cur = String(P.getProperty('GROQ_API_KEY') || '').trim();
+    P.setProperty('GROQ_API_KEY', cur ? cur + ',' + k : k);
+  } finally { lock.releaseLock(); }
+  return { ok: true, n: groqKeys_().length };
+}
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function groqKeys_() {
   const P = PropertiesService.getScriptProperties().getProperties();

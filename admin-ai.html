@@ -81,6 +81,15 @@ tr.new td{animation:nw 1.6s ease}@keyframes nw{0%{background:#ECFDF5}100%{backgr
       <button data-r="7">7 ngày</button>
       <button data-r="30">30 ngày</button>
     </div>
+    <div class="box" id="gkBox" style="margin-bottom:14px">
+      <h3>Key Groq miễn phí <small id="gkN"></small></h3>
+      <p class="note" style="margin:4px 0 10px">Mỗi key phải tạo từ <b>một tài khoản Groq khác</b> (Gmail khác). Mỗi tài khoản thêm khoảng 100 lượt nghe giọng / ngày cho mỗi model. Key được kiểm tra với Groq rồi mới lưu.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="gkIn" type="password" autocomplete="off" placeholder="Dán key gsk_... vào đây" style="flex:1;min-width:220px;padding:10px 12px;border-radius:10px;border:1.5px solid #E5E7EB;font:inherit">
+        <button id="gkBtn" type="button" style="padding:10px 16px;border-radius:10px;border:0;background:#111827;color:#fff;font:inherit;font-weight:700;cursor:pointer">Thêm key</button>
+      </div>
+      <div id="gkMsg" class="note" style="margin-top:8px"></div>
+    </div>
     <div id="view"><div class="empty">Đang tải…</div></div>
   </div>
 </div>
@@ -107,6 +116,21 @@ document.getElementById('tabs').addEventListener('click', e => {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
+// 19/12: thêm key Groq (giao diện Apps Script chỉ đọc khi có hơn 50 thuộc tính)
+$('gkBtn').addEventListener('click', async () => {
+  const k = $('gkIn').value.trim(), m = $('gkMsg'), b = $('gkBtn');
+  if (!k) { m.textContent = 'Dán key vào ô trước đã.'; return; }
+  b.disabled = true; m.textContent = 'Đang kiểm tra key với Groq…';
+  try {
+    const tok = await auth.currentUser.getIdToken();
+    const j = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ kind: 'groqkey', idToken: tok, key: k }) }).then(r => r.json());
+    if (j.error) throw new Error(/không hợp lệ/.test(j.error) ? 'máy chủ AI chưa cập nhật bản mới' : j.error);
+    $('gkIn').value = '';
+    m.textContent = (j.dup ? 'Key này đã có sẵn.' : 'Đã thêm key.') + ' Hiện có ' + j.n + ' key Groq.';
+    $('gkN').textContent = j.n + ' key';
+  } catch (e) { m.textContent = 'Chưa thêm được: ' + e.message; }
+  finally { b.disabled = false; }
+});
 async function fetchStats() {
   const tok = await auth.currentUser.getIdToken();
   const days = range === 0 ? 1 : range === 1 ? 2 : range;
@@ -124,6 +148,7 @@ async function tick(force) {
     last = await fetchStats();
     try { const g = await fetch('https://nightruan31-night-pron.hf.space/gpu?x=' + Date.now()); if (g.ok) GPU = await g.json(); } catch (e) {}
     $('dot').className = 'dot'; $('upd').textContent = 'Cập nhật ' + hm(Date.now());
+    if (last && last.groqKeys != null) $('gkN').textContent = last.groqKeys + ' key';
     paint();
   } catch (e) {
     $('dot').className = 'dot err'; $('upd').textContent = 'Lỗi: ' + e.message;
