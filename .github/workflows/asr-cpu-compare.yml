@@ -1,0 +1,24 @@
+# 20/12: so máy nghe CPU với máy GPU trên bài ghi âm thật (chỉ in con số)
+name: So máy nghe CPU vs GPU
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/asr-cpu/compare.py'
+      - '.github/workflows/asr-cpu-compare.yml'
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: So sánh
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null
+          pip install -q huggingface_hub gradio_client requests
+          python tools/asr-cpu/compare.py
