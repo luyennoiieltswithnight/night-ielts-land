@@ -281,7 +281,8 @@ function doPost(e) {
     user = verify_(req.idToken);
     if (!user) { stat_({ k: 'login' }); return out_({ error: 'Phiên đăng nhập hết hạn. Tải lại trang rồi thử lại nhé.' }); }
     if (req.kind === 'stats') return out_(stats_(user, req));   // 15/12: trang quản lý lượt gọi AI (chỉ admin)
-    if (req.kind === 'groqkey') return out_(groqKeyAdd_(user, req));   // 19/12: admin thêm key Groq từ trang Lượt gọi AI (giao diện Apps Script khoá khi > 50 thuộc tính)
+    if (req.kind === 'groqkey') return out_(groqKeyAdd_(user, req));
+    if (req.kind === 'dikey') return out_(diKeySet_(user, req));   // 19/12: admin thêm key Groq từ trang Lượt gọi AI (giao diện Apps Script khoá khi > 50 thuộc tính)
     if (req.kind === 'tts') { const tr = tts_(user, req); stat_({ k: 'tts', u: user.uid, ok: !!tr.audio, cached: !!tr.cached, ch: String(req.text || '').length, ms: Date.now() - T0 }); return out_(tr); }   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
     if (!openaiKey_() && !groqKey_()) return out_({ error: 'AI đang bảo trì, bạn chờ một lát hoặc nhắn Night IELTS nhé.' });
     skill = req.skill === 'writing' ? 'writing' : 'speaking';
@@ -332,7 +333,11 @@ function doPost(e) {
     if (req.kind === 'stt') {
       if (!req.file || !req.file.b64) return out_({ error: 'Thiếu file ghi âm.' });
       if (req.file.b64.length > 25000000) return out_({ error: 'File ghi âm quá dài.' });
-      resp = stt_(req);
+      // 20/12: admin thử riêng DeepInfra (x_force=di) để so trước khi bật cho học sinh
+      const force = (req.fields || []).some(function (f) { return f[0] === 'x_force' && f[1] === 'di'; });
+      req.fields = (req.fields || []).filter(function (f) { return f[0] !== 'x_force'; });
+      if (force && isAdmin_(user.uid, req.idToken)) { resp = diStt_(req) || out_({ error: 'DeepInfra không nghe được' }); }
+      else resp = stt_(req);
     } else {
       const body = String(req.body || '');
       if (body.length > MAX_BODY) return out_({ error: 'Bài gửi lên quá dài.' });
@@ -435,6 +440,33 @@ function stats_(user, req) {
   return out;
 }
 
+function diKey_() { return String(PropertiesService.getScriptProperties().getProperty('DEEPINFRA_API_KEY') || '').trim(); }
+function diOn_() { return !!diKey_() && PropertiesService.getScriptProperties().getProperty('DI_ON') === '1'; }
+function diStt_(req) {
+  const k = diKey_(); if (!k) return null;
+  const fields = (req.fields || []).map(function (f) { return f[0] === 'model' ? ['model', /turbo/.test(String(f[1])) ? 'openai/whisper-large-v3-turbo' : 'openai/whisper-large-v3'] : f; });
+  const mp = multipart_(fields, req.file);
+  try {
+    const r = UrlFetchApp.fetch('https://api.deepinfra.com/v1/openai/audio/transcriptions', { method: 'post', contentType: 'multipart/form-data; boundary=' + mp.boundary, payload: mp.bytes, headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) { PV_ = 'deepinfra/nghe-giong'; return r; }
+    try { CacheService.getScriptCache().put('di_err', String(r.getResponseCode()) + ' ' + r.getContentText().slice(0, 300), 21600); } catch (x) {}
+  } catch (e) { try { CacheService.getScriptCache().put('di_err', String(e).slice(0, 300), 21600); } catch (x) {} }
+  return null;
+}
+// 20/12: admin lưu key DeepInfra / bật-tắt dùng DeepInfra từ trang Lượt gọi AI
+function diKeySet_(user, req) {
+  if (!isAdmin_(user.uid, req.idToken)) return { error: 'Chỉ admin làm được.' };
+  const P = PropertiesService.getScriptProperties();
+  if (req.key) {
+    const k = String(req.key).trim();
+    if (!/^[A-Za-z0-9_\-]{20,200}$/.test(k)) return { error: 'Key không đúng dạng (không có dấu cách).' };
+    const r = UrlFetchApp.fetch('https://api.deepinfra.com/v1/openai/models', { headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return { error: 'DeepInfra không nhận key này (mã ' + r.getResponseCode() + ').' };
+    P.setProperty('DEEPINFRA_API_KEY', k);
+  }
+  if (req.on === true || req.on === false) P.setProperty('DI_ON', req.on ? '1' : '0');
+  return { ok: true, has: !!diKey_(), on: diOn_(), lastErr: CacheService.getScriptCache().get('di_err') || '' };
+}
 function groqKeyAdd_(user, req) {
   if (!isAdmin_(user.uid, req.idToken)) return { error: 'Chỉ admin làm được.' };
   const k = String(req.key || '').trim();
@@ -588,6 +620,8 @@ function stt_(req) {
       if (gt && gt.getResponseCode() === 200) { PV_ = 'groq/nghe-giong'; return gt; }
     }
   }
+  // 20/12: DeepInfra (cùng Whisper, rẻ hơn OpenAI ~15 lần) trước OpenAI — chỉ khi thầy đã bật (DI_ON) sau khi thử
+  if (!noPaid && diOn_()) { const d = diStt_(req); if (d) return d; }
   if (openaiKey_() && !(oaSkip_() && g) && !(noPaid && g)) {
     const fields = (req.fields || []).map(function (f) { return f[0] === 'model' ? ['model', oaModel_('stt')] : f; });
     const mp = multipart_(fields, req.file); PV_ = 'openai/nghe-giong';

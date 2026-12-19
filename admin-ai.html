@@ -90,6 +90,16 @@ tr.new td{animation:nw 1.6s ease}@keyframes nw{0%{background:#ECFDF5}100%{backgr
       </div>
       <div id="gkMsg" class="note" style="margin-top:8px"></div>
     </div>
+    <div class="box" id="diBox" style="margin-bottom:14px">
+      <h3>Key DeepInfra (nghe giọng trả tiền rẻ) <small id="diSt"></small></h3>
+      <p class="note" style="margin:4px 0 10px">Dùng thay OpenAI ở bước nghe giọng khi Groq + GPU hết lượt. Key được kiểm tra với DeepInfra rồi mới lưu. Chỉ bật sau khi đã thử ổn.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="diIn" type="password" autocomplete="off" placeholder="Dán key DeepInfra vào đây" style="flex:1;min-width:220px;padding:10px 12px;border-radius:10px;border:1.5px solid #E5E7EB;font:inherit">
+        <button id="diBtn" type="button" style="padding:10px 16px;border-radius:10px;border:0;background:#111827;color:#fff;font:inherit;font-weight:700;cursor:pointer">Lưu key</button>
+        <button id="diOn" type="button" style="padding:10px 16px;border-radius:10px;border:1.5px solid #111827;background:#fff;font:inherit;font-weight:700;cursor:pointer">Bật / tắt</button>
+      </div>
+      <div id="diMsg" class="note" style="margin-top:8px"></div>
+    </div>
     <div id="view"><div class="empty">Đang tải…</div></div>
   </div>
 </div>
@@ -131,6 +141,24 @@ $('gkBtn').addEventListener('click', async () => {
   } catch (e) { m.textContent = 'Chưa thêm được: ' + e.message; }
   finally { b.disabled = false; }
 });
+// 20/12: key DeepInfra
+let DI = null;
+async function diCall(body) {
+  const tok = await auth.currentUser.getIdToken();
+  const j = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ kind: 'dikey', idToken: tok }, body)) }).then(r => r.json());
+  if (j.error) throw new Error(/không hợp lệ/.test(j.error) ? 'máy chủ AI chưa cập nhật bản mới' : j.error);
+  DI = j; $('diSt').textContent = j.has ? (j.on ? 'đã có key · ĐANG BẬT' : 'đã có key · đang tắt') : 'chưa có key';
+  return j;
+}
+$('diBtn').addEventListener('click', async () => {
+  const k = $('diIn').value.trim(); if (!k) { $('diMsg').textContent = 'Dán key vào ô trước đã.'; return; }
+  $('diMsg').textContent = 'Đang kiểm tra key với DeepInfra…';
+  try { await diCall({ key: k }); $('diIn').value = ''; $('diMsg').textContent = 'Đã lưu key.'; } catch (e) { $('diMsg').textContent = 'Chưa lưu được: ' + e.message; }
+});
+$('diOn').addEventListener('click', async () => {
+  try { const j = await diCall({ on: !(DI && DI.on) }); $('diMsg').textContent = j.on ? 'Đã bật: nghe giọng sẽ dùng DeepInfra trước OpenAI.' : 'Đã tắt DeepInfra.'; } catch (e) { $('diMsg').textContent = e.message; }
+});
+setTimeout(() => { if (PROXY) diCall({}).catch(() => {}); }, 4000);
 async function fetchStats() {
   const tok = await auth.currentUser.getIdToken();
   const days = range === 0 ? 1 : range === 1 ? 2 : range;
