@@ -104,6 +104,8 @@ function toOpenAI_(payload, skill) {
   ['reasoning_format', 'include_reasoning', 'reasoning_effort', 'service_tier', 'compound_custom', 'documents', 'search_settings', 'citation_options', 'disable_tool_validation'].forEach(function (k) { delete p[k]; });
   if (p.max_tokens && !p.max_completion_tokens) { p.max_completion_tokens = p.max_tokens; }
   delete p.max_tokens;
+  // 19/12: cùng đề bài hệ thống -> cùng khoá bộ nhớ đệm, để OpenAI tính phần đề bài lặp lại theo giá "cached" (rẻ 4 lần). Không đổi nội dung gửi đi.
+  try { const sys = (p.messages || [])[0]; if (sys && typeof sys.content === 'string' && sys.content.length > 3000) p.prompt_cache_key = 'nv-' + skill + '-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, sys.content)).slice(0, 12); } catch (x) {}
   return fitModel_(p);
 }
 /* Họ GPT-5 là model "suy nghĩ": không nhận temperature, phải đặt mức nghĩ thấp nhất cho nhanh + rẻ. */
@@ -135,14 +137,14 @@ function oaHealth_() {
 }
 /* Groq dự phòng: model của trang bị Groq gỡ / quá tải → thử lần lượt model khác */
 const GROQ_CHAIN = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
-function groqChat_(payload) {
+function groqChat_(payload, maxModels) {
   const tried = {}; let r = null;
-  const models = [payload.model].concat(GROQ_CHAIN);
+  const models = [payload.model].concat(GROQ_CHAIN).filter(function (m, i, a) { return m && a.indexOf(m) === i; }).slice(0, maxModels || 99);
   for (let i = 0; i < models.length; i++) {
     const m = models[i]; if (!m || tried[m]) continue; tried[m] = 1;
     const p = JSON.parse(JSON.stringify(payload)); p.model = m;
     const gl = JSON.stringify(p); PV_ = 'groq/' + m;
-    r = withKeys_(function (k) { return UrlFetchApp.fetch(GROQ + 'chat/completions', { method: 'post', contentType: 'application/json', payload: gl, headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true }); });
+    r = withKeys_(function (k) { return UrlFetchApp.fetch(GROQ + 'chat/completions', { method: 'post', contentType: 'application/json', payload: gl, headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true }); }, 'c-' + m);
     const c = r.getResponseCode();
     if (c === 200 || !(c === 404 || c === 400 && /model|decommission/i.test(r.getContentText()) || c === 429 || c >= 500)) return r;
     console.log('Groq ' + m + ' lỗi ' + c + ': ' + r.getContentText().slice(0, 200));
@@ -154,13 +156,18 @@ function oaSkip_() {   // OpenAI vừa báo hết tiền (< 10 phút) → đi th
 }
 function chat_(payload, skill) {
   let r = null;
+  // 19/12: việc PHỤ (chia cụm + dịch nghĩa, câu hỏi nối tiếp của bài thi thử) -> Groq miễn phí trước, bận/hết lượt mới dùng OpenAI.
+  // Chấm điểm + sửa lỗi KHÔNG gắn cờ này nên vẫn chạy OpenAI như cũ (kết quả chấm không đổi).
+  const cheap = !!payload.x_cheap; delete payload.x_cheap;
+  if (cheap && groqKey_()) { const g0 = groqChat_(payload, 2); if (g0 && g0.getResponseCode() === 200) return g0; }
   if (openaiKey_() && !oaSkip_()) {
     const p1 = toOpenAI_(payload, skill);
     r = oaChat_(p1);
+    if (r.getResponseCode() === 400 && /prompt_cache_key/.test(r.getContentText())) { delete p1.prompt_cache_key; r = oaChat_(p1); }
     if (r.getResponseCode() !== 200 && !busy_(r) && p1.model !== 'gpt-4.1-mini') {   // model bị khai tử / không nhận tham số → dùng gpt-4.1-mini
       console.log('OpenAI ' + p1.model + ' lỗi ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
       const p2 = JSON.parse(JSON.stringify(payload)); const keepTemp = p2.temperature;
-      const q = toOpenAI_(p2, skill); q.model = 'gpt-4.1-mini'; delete q.reasoning_effort; if (keepTemp != null) q.temperature = keepTemp;
+      const q = toOpenAI_(p2, skill); q.model = 'gpt-4.1-mini'; delete q.reasoning_effort; delete q.prompt_cache_key; if (keepTemp != null) q.temperature = keepTemp;
       r = oaChat_(q);
     }
     if (r.getResponseCode() !== 200) console.log('OpenAI lỗi ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
@@ -337,9 +344,9 @@ function doPost(e) {
     if (!paid) daily_(true);   // 01/12: chỉ đếm lần gọi của tài khoản miễn phí (trước đếm cả Học sinh / Pro -> tối User bị báo "hết lượt hôm nay" oan)
     if (!paid && charged && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); const rcC = CacheService.getScriptCache(); rcC.remove(skill === 'writing' ? 'tkw_' + user.uid : 'tk_' + user.uid); rcC.remove('tkt_' + user.uid); rcC.put('rc_' + user.uid, skill, 1800); }   // lỗi ngay bước đầu -> trả lại lượt
     const code = resp.getResponseCode(), txt = resp.getContentText();
-    let tin = 0, tout = 0;
-    if (code === 200 && req.kind !== 'stt') { try { const us = JSON.parse(txt).usage || {}; tin = Number(us.prompt_tokens || us.input_tokens || 0); tout = Number(us.completion_tokens || us.output_tokens || 0); } catch (x) {} }
-    stat_({ k: req.kind === 'stt' ? 'stt' : 'chat', sk: skill, who: who, u: user.uid, ok: code === 200, code: code, pv: PV_, tin: tin, tout: tout, ms: Date.now() - T0, tag: String(req.tag || '').slice(0, 20), turn: req.turn === 'speaking' || req.turn === 'writing' ? req.turn : '' });
+    let tin = 0, tout = 0, tc = 0;
+    if (code === 200 && req.kind !== 'stt') { try { const us = JSON.parse(txt).usage || {}; tin = Number(us.prompt_tokens || us.input_tokens || 0); tout = Number(us.completion_tokens || us.output_tokens || 0); tc = Number((us.prompt_tokens_details || us.input_tokens_details || {}).cached_tokens || 0); } catch (x) {} }
+    stat_({ k: req.kind === 'stt' ? 'stt' : 'chat', sk: skill, who: who, u: user.uid, ok: code === 200, code: code, pv: PV_, tin: tin, tout: tout, tc: tc, ms: Date.now() - T0, tag: String(req.tag || '').slice(0, 20), turn: req.turn === 'speaking' || req.turn === 'writing' ? req.turn : '' });
     return out_({ status: code, body: txt, quota: !paid && (req.charge || charged) ? (skill === 'writing' ? writingQuota_(user.uid) : dailyQuota_(user.uid)) : null });
   } catch (err) {
     try { stat_({ k: 'crash', sk: skill, who: who, u: user && user.uid, pv: PV_, err: String(err && err.message || err).slice(0, 120), ms: Date.now() - T0 }); } catch (x) {}
@@ -363,10 +370,10 @@ function stat_(ev) {
       if (ev.k === 'chat' || ev.k === 'stt' || ev.k === 'tts') { d.h[hr]++; inc(d, 'n'); }
       if (ev.k === 'chat' || ev.k === 'stt') {
         d.sk = d.sk || {}; const s = d.sk[ev.sk] = d.sk[ev.sk] || {};
-        inc(s, ev.k); inc(s, ev.ok ? 'ok' : 'err'); inc(s, 'tin', ev.tin || 0); inc(s, 'tout', ev.tout || 0); inc(s, 'ms', ev.ms || 0);
+        inc(s, ev.k); inc(s, ev.ok ? 'ok' : 'err'); inc(s, 'tin', ev.tin || 0); inc(s, 'tout', ev.tout || 0); inc(s, 'ms', ev.ms || 0); if (ev.tc) inc(s, 'tc', ev.tc);
         d.who = d.who || {}; inc(d.who, ev.who || 'free');
         d.pv = d.pv || {}; const pv = d.pv[ev.pv || '?'] = d.pv[ev.pv || '?'] || {};
-        inc(pv, 'n'); if (!ev.ok) inc(pv, 'err'); inc(pv, 'tin', ev.tin || 0); inc(pv, 'tout', ev.tout || 0);
+        inc(pv, 'n'); if (!ev.ok) inc(pv, 'err'); inc(pv, 'tin', ev.tin || 0); inc(pv, 'tout', ev.tout || 0); if (ev.tc) inc(pv, 'tc', ev.tc);
         if (!ev.ok) { d.ec = d.ec || {}; inc(d.ec, String(ev.code || '?')); }
         if (ev.tag) { d.tg = d.tg || {}; inc(d.tg, ev.sk[0] + ':' + ev.tag); }
         if (ev.turn) { d.turn = d.turn || {}; inc(d.turn, ev.turn); }
@@ -437,7 +444,9 @@ function groqKeys_() {
 function groqKey_() { return groqKeys_()[0] || ''; }
 /* Gọi Groq lần lượt qua các key: bắt đầu từ key kế tiếp (chia đều), bỏ qua key đang "nghỉ";
    gặp 429 / 413 / 5xx thì cho key đó nghỉ rồi thử key khác. Trả về phản hồi cuối cùng. */
-function withKeys_(call) {
+function withKeys_(call, tag) {
+  // 19/12: nghỉ theo TỪNG việc (tag = model): key hết lượt nghe giọng không bị khoá luôn phần chat; hết lượt/NGÀY thì nghỉ tới khi Groq cho lại (≤ 1 giờ)
+  tag = tag ? String(tag).replace(/[^\w.-]/g, '').slice(0, 40) + '_' : '';
   const keys = groqKeys_(), c = CacheService.getScriptCache();
   if (keys.length <= 1) return call(keys[0] || '');
   const start = (Number(c.get('rr') || 0) + 1) % keys.length;
@@ -445,13 +454,15 @@ function withKeys_(call) {
   let resp = null, tried = 0;
   for (let n = 0; n < keys.length; n++) {
     const i = (start + n) % keys.length;
-    if (c.get('cool_' + i) && n < keys.length - 1) continue;   // đang nghỉ (còn key khác thì bỏ qua)
+    if (c.get('cool_' + tag + i) && n < keys.length - 1) continue;   // đang nghỉ (còn key khác thì bỏ qua)
     resp = call(keys[i]); tried++;
     const code = resp.getResponseCode();
     if (code !== 429 && code !== 413 && code < 500) return resp;
     let wait = 60;
-    try { const h = resp.getHeaders(); const ra = Number(h['retry-after'] || h['Retry-After']); if (ra > 0) wait = Math.min(120, Math.ceil(ra) + 2); } catch (x) {}
-    c.put('cool_' + i, '1', Math.max(5, wait));
+    let ra = 0;
+    try { const h = resp.getHeaders(); ra = Number(h['retry-after'] || h['Retry-After']) || 0; if (ra > 0) wait = Math.min(120, Math.ceil(ra) + 2); } catch (x) {}
+    try { if (code === 429 && /per day|\(RPD\)|\(TPD\)|(requests|tokens) per day/i.test(resp.getContentText())) wait = Math.min(3600, Math.max(wait, Math.ceil(ra) || 900)); } catch (x) {}
+    c.put('cool_' + tag + i, '1', Math.max(5, wait));
   }
   return resp || call(keys[0]);
 }
@@ -538,9 +549,10 @@ function stt_(req) {
   if (groqKey_()) {
     const mg = multipart_(req.fields || [], req.file);
     PV_ = 'groq/nghe-giong';
+    const sm = ((req.fields || []).filter(function (f) { return f[0] === 'model'; })[0] || [])[1] || 'stt';
     g = withKeys_(function (k) {
       return UrlFetchApp.fetch(GROQ + 'audio/transcriptions', { method: 'post', contentType: 'multipart/form-data; boundary=' + mg.boundary, payload: mg.bytes, headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
-    });
+    }, 's-' + sm);
     if (g && g.getResponseCode() === 200) return g;
     // 18/12: ghi lại vì sao Groq không nghe được (mã lỗi + 1 dòng thông báo) để xem trên trang Lượt gọi AI
     try { const C = CacheService.getScriptCache(), code = String(g ? g.getResponseCode() : 0), k = 'gfmap_' + today_(); const m = JSON.parse(C.get(k) || '{}'); m[code] = (m[code] || 0) + 1; C.put(k, JSON.stringify(m), 21600); if (g) C.put('gfm_' + code, String(g.getContentText() || '').slice(0, 300), 21600); } catch (x) {}
@@ -548,6 +560,18 @@ function stt_(req) {
   // 17/12: Groq (miễn phí) hết lượt -> máy GPU Hugging Face (gói PRO trả tháng, không tốn thêm) trước, OpenAI (tốn tiền) để cuối cùng
   const h = hfStt_(req);
   if (h) return h;
+  // 19/12: whisper-large-v3 hết lượt Groq + GPU hết phút -> thử whisper-large-v3-turbo của Groq (hạn mức riêng, miễn phí, vẫn tốt hơn whisper-1 của OpenAI)
+  if (groqKey_() && g) {
+    const isTurbo = (req.fields || []).some(function (f) { return f[0] === 'model' && /turbo/.test(String(f[1])); });
+    if (!isTurbo) {
+      const tf = (req.fields || []).map(function (f) { return f[0] === 'model' ? ['model', 'whisper-large-v3-turbo'] : f; });
+      const mt = multipart_(tf, req.file);
+      const gt = withKeys_(function (k) {
+        return UrlFetchApp.fetch(GROQ + 'audio/transcriptions', { method: 'post', contentType: 'multipart/form-data; boundary=' + mt.boundary, payload: mt.bytes, headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
+      }, 's-whisper-large-v3-turbo');
+      if (gt && gt.getResponseCode() === 200) { PV_ = 'groq/nghe-giong'; return gt; }
+    }
+  }
   if (openaiKey_() && !(oaSkip_() && g) && !(noPaid && g)) {
     const fields = (req.fields || []).map(function (f) { return f[0] === 'model' ? ['model', oaModel_('stt')] : f; });
     const mp = multipart_(fields, req.file); PV_ = 'openai/nghe-giong';

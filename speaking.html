@@ -2792,6 +2792,8 @@ Is it better to read a physical book or an e-book?"></textarea>
       // Model "suy nghĩ" (gpt-oss) tốn token cho phần nghĩ trước khi viết: nghĩ ít lại để còn chỗ cho câu trả lời
       if (opts && opts.reasoning && /gpt-oss/i.test(model)) payload.reasoning_effort = opts.reasoning;
       if (useJson) payload.response_format = { type: 'json_object' };
+      // 19/12: việc phụ (không ảnh hưởng điểm) -> máy chủ cho chạy Groq miễn phí trước, OpenAI chỉ dự phòng
+      if (opts && opts.cheap && viaProxy) payload.x_cheap = 1;
       // Không để treo mãi: quá thời gian thì báo lỗi để chuyển sang cách chấm dự phòng
       res = await withTimeout((window.NightPlan ? NightPlan.groqFetch : fetch)('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -5382,7 +5384,8 @@ Is it better to read a physical book or an e-book?"></textarea>
         return r;
       })()).then(r => { lap('asr', tA); cache.asr = r; return r; });
       // Lần nghe thứ 2 (để so) bỏ qua khi chấm ngầm bài thi thử -> bớt 1 lần gọi AI mỗi câu
-      const asr2Call = () => gpuTranscribe(recBlob, SPCore.ENGINE.asrModel2).then(g => g || callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2, '', true));   // 15/12: GPU trước
+      // 19/12: lần nghe phụ dùng Groq turbo trước (hạn mức riêng, miễn phí) -> để dành phút GPU cho lần nghe chính, đỡ phải dùng OpenAI (tốn tiền)
+      const asr2Call = () => callGroqTranscribe(recBlob, SPCore.ENGINE.asrModel2, '', true).catch(() => null).then(r => (r && r.text) ? r : gpuTranscribe(recBlob, SPCore.ENGINE.asrModel2));
       const asr2P = cache.asr2 !== undefined ? Promise.resolve(cache.asr2) : quiet ? Promise.resolve(null) : (isFree ? asrP.then(asr2Call) : asr2Call()).then(r => { try { r = collapseLoops(r); } catch (e) {} cache.asr2 = r; return r; }).catch(e => { console.warn('Lần nhận dạng thứ 2 lỗi:', e); return null; });
       // Phát âm từng âm (máy chấm riêng): chạy song song ngay khi có lời nói, không chặn các bước khác
       const phonP = window.NightPron ? asrP.then(a => a && a.text ? window.NightPron.scoreRaw(recBlob, a.text) : null).catch(e => { console.warn('Phát âm từng âm:', e); return null; }) : Promise.resolve(null);
@@ -6758,7 +6761,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       const data = await callGroqChatJson([
         { role: 'system', content: 'You split spoken English answers into meaningful chunks for Vietnamese learners and translate each chunk. Reply with JSON only.' },
         { role: 'user', content: 'Split this IELTS Speaking answer into chunks, in the original order, covering EVERY word exactly once and WITHOUT changing, adding or removing any word (keep fillers like um/uh as their own chunk). A chunk is a natural meaning unit a teacher would circle: a collocation, phrasal verb, fixed expression, discourse marker ("to some extent", "I think"), noun phrase ("the solar system", "general scientific knowledge"), or short verb phrase ("go into much detail"). Usually 1-5 words; never more than 7. Give a short, natural Vietnamese meaning for each chunk in THIS context (for single function words like "and", "in", "the", give a very short meaning or ""). Return {"chunks":[{"en":"...","vi":"..."}]}.\n\nAnswer:\n' + tr }
-      ], { json: true, temperature: 0.2, maxTokens: 2400, reasoning: 'low' });
+      ], { json: true, temperature: 0.2, maxTokens: 2400, reasoning: 'low', cheap: true });
       const ch = Array.isArray(data && data.chunks) ? data.chunks.filter(c => c && c.en).map(c => ({ en: String(c.en), vi: String(c.vi || '') })) : [];
       if (!ch.length) return;
       rec.chunks = ch;
