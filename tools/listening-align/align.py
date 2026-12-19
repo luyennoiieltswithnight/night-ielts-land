@@ -45,7 +45,9 @@ def main(page_path):
     model = WhisperModel(os.environ.get('WMODEL', 'small.en'), device='cpu', compute_type='int8', cpu_threads=os.cpu_count() or 4)
     segs, _ = model.transcribe(audio, language='en', word_timestamps=True, beam_size=1, vad_filter=False, condition_on_previous_text=False)
     W = []
+    dump = os.environ.get('DUMP', '') and os.environ['DUMP'] in page_path
     for s in segs:
+        if dump: print('SEG %7.2f %s' % (s.start, s.text.strip()), flush=True)
         for w in (s.words or []):
             k = norm(w.word)
             if k: W.append((NUM.get(k, k), w.start))

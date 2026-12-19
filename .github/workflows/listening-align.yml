@@ -6,6 +6,10 @@ on:
         description: 'Các bộ đề, cách nhau dấu cách (vd: cam13 real9). Để trống = tất cả'
         required: false
         default: ''
+      dump:
+        description: 'In lời Whisper nghe được của đề có đường dẫn chứa chuỗi này (vd: cam15/test1) để so với transcript'
+        required: false
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -36,7 +40,9 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - run: pip install -q faster-whisper==1.1.1 requests
-      - run: python tools/listening-align/align.py listening/${{ matrix.book }}/test*.html
+      - env:
+          DUMP: ${{ github.event.inputs.dump }}
+        run: python tools/listening-align/align.py listening/${{ matrix.book }}/test*.html
       - uses: actions/upload-artifact@v4
         with:
           name: align-${{ matrix.book }}
