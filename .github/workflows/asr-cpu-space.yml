@@ -50,7 +50,7 @@ jobs:
           ffprobe -v error -show_entries format=duration -of csv=p=0 t35.webm
           U=https://nightruan31-night-asr-cpu.hf.space
           for i in $(seq 1 20); do curl -s -m 20 $U/ && break; sleep 15; done; echo
-          for m in large-v3-turbo distil-large-v3 large-v3-turbo; do
+          for m in large-v3-turbo large-v3-turbo distil-large-v3 distil-large-v3; do
             s=$(date +%s.%N)
             curl -s -m 300 -F "audio=@t35.webm" -F "model=$m" -F "wait=1" -F "token=$HF_TOKEN" -F "prompt=Umm, let me think like, hmm... Okay, here's what I'm, like, thinking." $U/asr | python3 -c "import sys,json; j=json.load(sys.stdin); print('$m', 'server_ms=', j.get('x_ms'), 'audio_s=', round(j.get('duration',0),1), 'words=', len(j.get('words',[])), '|', (j.get('text') or j.get('error') or '')[:160])"
             echo "  tổng thời gian (gồm gửi file): $(echo "$(date +%s.%N) - $s" | bc) giây"

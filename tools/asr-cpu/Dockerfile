@@ -1,5 +1,5 @@
 FROM python:3.11-slim
-ENV PYTHONUNBUFFERED=1 HF_HOME=/app/cache OMP_NUM_THREADS=2
+ENV PYTHONUNBUFFERED=1 HF_HOME=/app/cache OMP_NUM_THREADS=2 THREADS=2
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
