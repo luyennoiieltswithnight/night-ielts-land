@@ -1264,7 +1264,7 @@
     var arr = T.s[at.n], t = arr && arr[at.i]; if (t == null) return;
     var a = document.getElementById('global-audio'); if (!a) return;
     try { a.currentTime = Math.max(0, t - 0.25); var pr = a.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (er) {}
-    lastP = null; tick(true);
+    if (lastP) lastP.classList.remove('nt-now'); lastP = null; tick(true);
   });
 
   /* ---- chạy chữ theo audio ---- */
