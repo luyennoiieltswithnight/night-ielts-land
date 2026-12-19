@@ -105,7 +105,7 @@ function toOpenAI_(payload, skill) {
   if (p.max_tokens && !p.max_completion_tokens) { p.max_completion_tokens = p.max_tokens; }
   delete p.max_tokens;
   // 19/12: cùng đề bài hệ thống -> cùng khoá bộ nhớ đệm, để OpenAI tính phần đề bài lặp lại theo giá "cached" (rẻ 4 lần). Không đổi nội dung gửi đi.
-  try { const sys = (p.messages || [])[0]; if (sys && typeof sys.content === 'string' && sys.content.length > 3000) p.prompt_cache_key = 'nv-' + skill + '-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, sys.content)).slice(0, 12); } catch (x) {}
+  try { const sys = (p.messages || [])[0]; if (sys && typeof sys.content === 'string' && sys.content.length > 3000) { p.prompt_cache_key = 'nv-' + skill + '-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, sys.content)).slice(0, 12); p.prompt_cache_retention = '24h'; } } catch (x) {}
   return fitModel_(p);
 }
 /* Họ GPT-5 là model "suy nghĩ": không nhận temperature, phải đặt mức nghĩ thấp nhất cho nhanh + rẻ. */
@@ -163,11 +163,11 @@ function chat_(payload, skill) {
   if (openaiKey_() && !oaSkip_()) {
     const p1 = toOpenAI_(payload, skill);
     r = oaChat_(p1);
-    if (r.getResponseCode() === 400 && /prompt_cache_key/.test(r.getContentText())) { delete p1.prompt_cache_key; r = oaChat_(p1); }
+    if (r.getResponseCode() === 400 && /prompt_cache/.test(r.getContentText())) { delete p1.prompt_cache_key; delete p1.prompt_cache_retention; r = oaChat_(p1); }
     if (r.getResponseCode() !== 200 && !busy_(r) && p1.model !== 'gpt-4.1-mini') {   // model bị khai tử / không nhận tham số → dùng gpt-4.1-mini
       console.log('OpenAI ' + p1.model + ' lỗi ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
       const p2 = JSON.parse(JSON.stringify(payload)); const keepTemp = p2.temperature;
-      const q = toOpenAI_(p2, skill); q.model = 'gpt-4.1-mini'; delete q.reasoning_effort; delete q.prompt_cache_key; if (keepTemp != null) q.temperature = keepTemp;
+      const q = toOpenAI_(p2, skill); q.model = 'gpt-4.1-mini'; delete q.reasoning_effort; delete q.prompt_cache_key; delete q.prompt_cache_retention; if (keepTemp != null) q.temperature = keepTemp;
       r = oaChat_(q);
     }
     if (r.getResponseCode() !== 200) console.log('OpenAI lỗi ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
