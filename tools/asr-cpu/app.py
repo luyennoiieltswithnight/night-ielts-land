@@ -58,7 +58,7 @@ def _today():
 @app.on_event("startup")
 def warm():
     # nạp sẵn model chính để bài đầu tiên không bị chậm
-    threading.Thread(target=lambda: model("large-v3-turbo"), daemon=True).start()
+    threading.Thread(target=lambda: model(os.environ.get("WARM", "large-v3")), daemon=True).start()
 
 
 @app.get("/")
