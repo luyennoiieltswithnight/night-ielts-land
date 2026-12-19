@@ -137,7 +137,7 @@ def build(spec_path):
         for n2 in range(1, 41):
             if n2 not in locs: errs.append(f'Kịch bản thiếu vị trí đáp án câu {n2}')
         errs.extend(TTS_ERRS); TTS_ERRS.clear()
-    out = re.sub(r'test-theme\.js\?v=[^"\']*', 'test-theme.js?v=20261206nv', out)
+    out = re.sub(r'test-theme\.js\?v=[^"\']*', 'test-theme.js?v=20261219a', out)
     dest = os.path.join(ROOT, 'listening', 'nv', os.path.basename(spec_path).replace('.json', '.html'))
     hard = [e for e in errs if 'kiểm tra tay' not in e]
     for e in errs: print('  !', e)
