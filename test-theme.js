@@ -1128,6 +1128,7 @@
       var dn = null;
       dock.addEventListener('pointerdown', function (e) {
         if (mini || e.target.closest('button,input')) return;   // bấm nút / kéo thanh tua thì không kéo cả thanh
+        if (window.visualViewport && Math.abs((window.visualViewport.scale || 1) - 1) > 0.01) return;   // đang zoom trang: không kéo (thanh tự bám màn hình)
         var r = dock.getBoundingClientRect();
         dn = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
         e.preventDefault();   // không để trình duyệt chọn chữ / cuộn trang khi bắt đầu kéo
@@ -1152,6 +1153,33 @@
       window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
     })();
     minB.onclick = function () { setMini(!mini); };
+    /* 21/12: chụm 2 ngón zoom trang -> thanh nghe (và hộp cỡ chữ A−/A+) vẫn nằm đúng chỗ trên màn hình, đúng cỡ, giống nút bút vẽ */
+    (function () {
+      var vv = window.visualViewport; if (!vv) return;
+      var place = function () {
+        if (dock.classList.contains('nt-drag')) return;
+        var sc = vv.scale || 1, W = vv.width * sc, H = vv.height * sc, fsb = document.querySelector('.nt-fsbox');
+        [dock, fsb].forEach(function (el) {
+          if (!el) return;
+          if (Math.abs(sc - 1) < 0.01) { if (el.__zp) { ['left', 'top', 'right', 'bottom', 'transform', 'transformOrigin'].forEach(function (k) { el.style[k] = ''; }); el.__zp = 0; } return; }
+          el.__zp = 1;
+          var w = el.offsetWidth, h = el.offsetHeight, x, y;
+          if (el === dock) {
+            if (dock.classList.contains('mini')) { x = W - 12 - w; y = H - 76 - h; }
+            else if (dock.classList.contains('side-l')) { x = 10; y = (H - h) / 2; }
+            else if (dock.classList.contains('side-r')) { x = W - 10 - w; y = (H - h) / 2; }
+            else { x = (W - w) / 2; y = H - 12 - h; }
+          } else {
+            var low = !dock.classList.contains('mini') && !dock.classList.contains('side-l') && !dock.classList.contains('side-r') && W <= 1100;
+            x = W - 10 - w; y = H - (low ? 168 : 14) - h;
+          }
+          el.style.left = '0px'; el.style.top = '0px'; el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transformOrigin = '0 0';
+          el.style.transform = 'translate(' + (vv.offsetLeft + x / sc) + 'px,' + (vv.offsetTop + y / sc) + 'px) scale(' + (1 / sc) + ')';
+        });
+      };
+      vv.addEventListener('resize', place); vv.addEventListener('scroll', place); window.addEventListener('scroll', place, { passive: true });
+      new MutationObserver(function () { place(); }).observe(dock, { attributes: true, attributeFilter: ['class'] });
+    })();
     var fmt = function (t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
     var dragging = false;
     var paintT = function () {
