@@ -552,8 +552,8 @@
       var isStu = function (u) { var r = effRole(u); return r === 'student' || r === 'admin'; };
       var rank = function (u) { var r = effRole(u), raw = u.role || 'user'; return r === 'admin' ? 0 : r === 'pro' ? 1 : raw === 'pro' ? 2 : 3; };
       var list = users.filter(function (u) {
-        if ((seg === 'stu') !== isStu(u)) return false;
-        return !q || ((u.name || '') + ' ' + (u.email || '')).toLowerCase().indexOf(q) >= 0;
+        if (!q) return (seg === 'stu') === isStu(u);
+        return ((u.name || '') + ' ' + (u.email || '') + ' ' + (u.uid || '')).toLowerCase().indexOf(q) >= 0;   // 21/12: đang tìm -> tìm cả 2 nhóm (để tìm User rồi cấp Học sinh)
       }).sort(function (a, b) { return rank(a) - rank(b) || (rank(a) === 1 ? (b.proUntil || 0) - (a.proUntil || 0) : 0) || (b.createdAt || 0) - (a.createdAt || 0); });
       // 01/12: hồ sơ không ghi vai trò (tạo dở do lỗi cũ) bị tính nhầm là Học sinh -> nút chuyển hết sang User.
       // Giữ lại ai có dấu hiệu là học sinh thật (được giao link tài liệu / bài tập, hoặc được thêm vào khoá học).
@@ -562,8 +562,7 @@
       box.innerHTML = bulk + (list.length ? list.slice(0, shown).map(rowHtml).join('') +
         (list.length > shown ? '<button class="npl-btn ghost" data-more style="width:100%">Hiện thêm (' + (list.length - shown) + ' tài khoản nữa)</button>' : '')
         : (q ? (function () {
-            var other = users.filter(function (u) { return (seg === 'stu') === !isStu(u) && ((u.name || '') + ' ' + (u.email || '')).toLowerCase().indexOf(q) >= 0; }).length;
-            return '<p class="npl-note">Không có tài khoản nào khớp “<b>' + esc(q) + '</b>” trong nhóm ' + (seg === 'stu' ? 'Học sinh' : 'User') + (other ? ' (có ' + other + ' ở nhóm ' + (seg === 'stu' ? 'User' : 'Học sinh') + ')' : '') + '.</p><button class="npl-btn ghost" data-clearq>Xoá ô tìm kiếm</button>';
+            return '<p class="npl-note">Không có tài khoản nào có tên / Gmail khớp “<b>' + esc(q) + '</b>”. Người đó cần đăng nhập web ít nhất 1 lần mới có tài khoản.</p><button class="npl-btn ghost" data-clearq>Xoá ô tìm kiếm</button>';
           })() : '<p class="npl-note">' + (seg === 'stu' ? 'Chưa có học sinh nào.' : 'Chưa có User nào.') + '</p>'));
     }
     /* 14/12: KÍCH HOẠT TAY — khách chuyển khoản sai nội dung nên web không tự mở gói: tìm Gmail, chọn gói, thời hạn, bấm kích hoạt */
@@ -622,8 +621,8 @@
         var nStu = users.filter(isStu).length, nUsr = users.length - nStu;
         var nPro = users.filter(function (u) { return effRole(u) === 'pro'; }).length;   // Pro + Astra còn hạn
         body.innerHTML = '<div class="npl-seg"><button data-seg="stu"' + (seg === 'stu' ? ' class="on"' : '') + '>🎓 Học sinh <span>' + nStu + '</span></button><button data-seg="usr"' + (seg === 'usr' ? ' class="on"' : '') + '>👤 User <span>' + nUsr + '</span>' + (nPro ? '<em>⭐ ' + nPro + ' trả phí</em>' : '') + '</button></div>' +
+          '<input class="npl-inp" id="npl-q" type="search" placeholder="Tìm theo tên hoặc Gmail (tìm cả Học sinh lẫn User)…" autocomplete="off" value="' + esc(q) + '" style="margin:0 0 10px">' +
           '<div id="npl-list"></div>';
-        q = '';
         paintList();
       } else {
         var s = settings || {};
@@ -679,6 +678,7 @@
     }
     body.addEventListener('input', function (e) {
       if (e.target.id === 'npl-gq') { G.q = e.target.value; var rb = body.querySelector('#npl-gres'); if (rb) rb.innerHTML = gResults(); }
+      if (e.target.id === 'npl-q') { q = e.target.value.trim().toLowerCase(); shown = PAGE; paintList(); }
     });
     body.addEventListener('change', function (e) {
       if (e.target.id === 'npl-gdate') { G.date = e.target.value; paint(); }
