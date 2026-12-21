@@ -333,6 +333,7 @@ body.full-work .shell{max-width:none;}
 .annot-btn:hover{background:#f0f3f8;}
 
 /* ---- Modal ---- */
+.lf-who{font-size:12px;font-weight:700;color:#6B7280;margin:0 0 4px;display:flex;align-items:center;gap:6px}.lf-who:before{content:"";width:7px;height:7px;border-radius:50%;background:#C7CBD6}.lf-who.on{color:#4F46E5}.lf-who.on:before{background:#6366F1;animation:lfPulse 1s ease-in-out infinite}@keyframes lfPulse{50%{opacity:.3}}
 .wk-livebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:#EEF2FF;border-bottom:1px solid #E0E7FF;font-size:13px;color:#3730A3}
 .wk-livebar .dot{width:8px;height:8px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 3px rgba(34,197,94,.25)}
 .wk-livebar .who{font-weight:700}.wk-livebar .typing{color:#6366F1;font-style:italic}
@@ -1889,8 +1890,8 @@ body.full-work .shell>main{padding:10px}
   function liveStop() {
     if (!__live) return;
     try { __live.unsub && __live.unsub(); } catch (e) {}
-    clearInterval(__live.hb); clearInterval(__live.bt); clearTimeout(__live.sendT); clearTimeout(__live.pendT);
-    __live = null;
+    clearInterval(__live.hb); clearInterval(__live.bt); clearInterval(__live.lt); clearTimeout(__live.sendT); clearTimeout(__live.pendT);
+    __live = null; lfReset();
     document.getElementById('wkLiveBar').classList.add('hidden');
   }
   async function openLive(id, seq) {
@@ -1915,6 +1916,7 @@ body.full-work .shell>main{padding:10px}
       if (!__live || __live.id !== id || !sn.exists()) return;
       const x = sn.data(); __live.data = x;
       liveBar();
+      if (!sn.metadata.hasPendingWrites) { lfOnSnap(x); lfCoachOnSnap(x); }
       if (sn.metadata.hasPendingWrites || typeof x.html !== 'string') return;
       if ((x.rev || 0) <= __live.rev) return;           // bản cũ hơn / bản của chính mình
       __live.pending = { html: x.html, rev: x.rev || 0 };
@@ -1922,8 +1924,120 @@ body.full-work .shell>main{padding:10px}
     }, () => {});
     liveBar();
     __live.bt = setInterval(() => { if (__live && __live.id === id) liveBar(); }, 5000);
+    __live.lt = setInterval(() => { if (__live && __live.id === id) lfBadges(); }, 1500);
     if (canTeach() && d.ownerId === __uid && sessionStorage.getItem('nvLiveShare_' + id) === '1') { sessionStorage.removeItem('nvLiveShare_' + id); wrLiveOpen(); }
   }
+  /* 21/12: Phòng dạy chung — MỌI ô điền chữ cũng đồng bộ trực tiếp (ô "Ý tưởng của bạn", ô trả lời từng bước của phần AI hướng dẫn),
+     cùng trạng thái từng bước (AI đã chấm gì, bước nào xong, đang ở bước nào) và hiện "ai đang gõ" ngay trên từng ô.
+     Mỗi ô 1 chuỗi bản riêng trên máy chủ (f.<ô> = {v, rev, by, n, t}), gộp chữ giống khung viết bài nên 2 người gõ cùng lúc không mất chữ của ai. */
+  let LF = {}, __lfComp = false, __lfCoachSig = '', __lfCoachT = 0;
+  function lfReset() { Object.values(LF).forEach(st => { clearTimeout(st.sendT); clearTimeout(st.pendT); }); LF = {}; __lfCoachSig = ''; __lfCoachT = 0; }
+  function lfEl(k) { return k === 'ideas' ? document.getElementById('wkIdeas') : /^cs\d+$/.test(k) ? document.getElementById('csIn' + k.slice(2)) : null; }
+  function lfVal(k) {
+    const el = lfEl(k); if (el) return el.value;
+    if (/^cs\d+$/.test(k)) { if (!__coach) loadCoach(); const s = __coach && __coach.steps[+k.slice(2)]; return s ? (s.answer || '') : ''; }
+    return '';
+  }
+  function lfSetVal(k, v) {
+    const el = lfEl(k);
+    if (el && el.value !== v) {
+      const focus = document.activeElement === el; let a = el.selectionStart, b = el.selectionEnd; const old = el.value;
+      el.value = v;
+      if (focus) { try { const dmp = new diff_match_patch(), d = dmp.diff_main(old, v); a = dmp.diff_xIndex(d, a); b = dmp.diff_xIndex(d, b); el.setSelectionRange(a, b); } catch (e) {} }
+    }
+    if (k === 'ideas') { try { localStorage.setItem(ideasKey(), v); } catch (e) {} }
+    else if (/^cs\d+$/.test(k)) { if (!__coach) loadCoach(); const s = __coach && __coach.steps[+k.slice(2)]; if (s) { s.answer = v; try { localStorage.setItem(coachKey(), JSON.stringify(__coach)); } catch (e) {} } }
+  }
+  function lfLocal(k) {
+    if (!__live) return;
+    const st = LF[k] || (LF[k] = { base: '', rev: 0 }); st.lastLocal = Date.now();
+    if (st.sendT) return;
+    st.sendT = setTimeout(() => { st.sendT = 0; lfSend(k); }, 350);
+  }
+  async function lfSend(k) {
+    const L = __live, st = LF[k]; if (!L || !st) return;
+    if (st.sending) { st.again = true; return; }
+    if (__lfComp) { st.sendT = setTimeout(() => { st.sendT = 0; lfSend(k); }, 400); return; }
+    const local = lfVal(k); if (local === st.base) return;
+    if (!window.diff_match_patch) { try { await loadDmp(); } catch (e) {} }
+    st.sending = true; st.again = false;
+    const ref = doc(db, 'writingLive', L.id), base = st.base; let out = null, rev = 0;
+    try {
+      await runTransaction(db, async tx => {
+        const sn = await tx.get(ref); if (!sn.exists()) throw new Error('gone');
+        const cur = ((sn.data().f || {})[k]) || { v: '', rev: 0 };
+        rev = (cur.rev || 0) + 1; out = liveRebase(base, local, String(cur.v || ''));
+        tx.update(ref, { ['f.' + k]: { v: out.slice(0, 20000), rev: rev, by: __uid, n: liveMyName(), t: Date.now() } });
+      });
+    } catch (e) { out = null; console.warn('Đồng bộ ô điền lỗi:', e); }
+    st.sending = false;
+    if (__live !== L || LF[k] !== st) return;
+    if (out == null) { st.sendT = setTimeout(() => { st.sendT = 0; lfSend(k); }, 2500); return; }
+    if (rev > st.rev) { st.base = out; st.rev = rev; const now = lfVal(k); if (out !== local) lfSetVal(k, liveRebase(local, now, out)); }
+    if (st.pending) lfApply(k);
+    if (st.again || lfVal(k) !== st.base) lfLocal(k);
+  }
+  function lfApply(k) {
+    const st = LF[k]; if (!st || !st.pending) return;
+    clearTimeout(st.pendT);
+    if (st.sending || __lfComp || Date.now() - (st.lastLocal || 0) < 700 || !window.diff_match_patch) { st.pendT = setTimeout(() => lfApply(k), 300); return; }
+    const p = st.pending; st.pending = null; if (p.rev <= st.rev) return;
+    const local = lfVal(k), next = liveRebase(st.base, local, p.v);
+    st.base = p.v; st.rev = p.rev; lfSetVal(k, next);
+    if (next !== p.v) lfLocal(k);
+  }
+  function lfOnSnap(x) {
+    const f = x.f || {};
+    Object.keys(f).forEach(k => {
+      const r = f[k]; if (!r || typeof r.v !== 'string') return;
+      const st = LF[k];
+      if (!st) { LF[k] = { base: r.v, rev: r.rev || 0 }; if (lfVal(k) !== r.v) { if (window.diff_match_patch) lfSetVal(k, r.v); else loadDmp().then(() => lfSetVal(k, r.v)).catch(() => lfSetVal(k, r.v)); } return; }   // vừa vào phòng: lấy bản trên máy chủ
+      if ((r.rev || 0) > st.rev) { st.pending = { v: r.v, rev: r.rev || 0 }; lfApply(k); }
+    });
+    lfBadges();
+  }
+  // nhãn "ai đang gõ" / "ai sửa gần nhất" đặt ngay trên ô
+  function lfBadges() {
+    if (!__live) return;
+    const f = (__live.data && __live.data.f) || {}, now = Date.now();
+    ['ideas'].concat((__coach ? __coach.steps : []).map((s, i) => 'cs' + i)).forEach(k => {
+      const el = lfEl(k); if (!el) return;
+      let b = document.getElementById('lfw_' + k);
+      const r = f[k], other = r && r.by && r.by !== __uid;
+      const txt = !other ? '' : (now - (r.t || 0) < 4000 ? (r.n || 'Ai đó') + ' đang gõ…' : 'Sửa gần nhất: ' + (r.n || 'Ai đó'));
+      if (!txt) { if (b) b.remove(); return; }
+      if (!b) { b = document.createElement('div'); b.id = 'lfw_' + k; b.className = 'lf-who'; el.parentNode.insertBefore(b, el); }
+      b.classList.toggle('on', now - (r.t || 0) < 4000); b.textContent = txt;
+    });
+  }
+  // trạng thái từng bước (AI chấm, bước xong, bước đang làm) — ai bấm thì mọi người cùng thấy
+  function lfCoachShared() {
+    if (!__coach) return '';
+    return JSON.stringify({ cur: __coach.cur, steps: __coach.steps.map(s => ({ result: s.result || null, useAi: !!s.useAi, done: !!s.done, checking: !!s.checking, checkMsg: s.checking ? (s.checkMsg || '') : '' })) });
+  }
+  function lfCoachPush() {
+    if (!__live || !__coach || !__live.cstSeen) return;   // chưa nhận bản của phòng -> không đẩy (tránh máy mới vào đè tiến độ của cả phòng)
+    const sig = lfCoachShared(); if (!sig || sig === __lfCoachSig) return;
+    __lfCoachSig = sig; __lfCoachT = Date.now();
+    updateDoc(doc(db, 'writingLive', __live.id), { cst: { d: sig, by: __uid, n: liveMyName(), t: __lfCoachT } }).catch(() => {});
+  }
+  function lfCoachOnSnap(x) {
+    const first = !__live.cstSeen; __live.cstSeen = true;
+    const c = x.cst; if (!c || typeof c.d !== 'string' || c.d === __lfCoachSig) { if (first) lfCoachPush(); return; }
+    if (c.by === __uid && (c.t || 0) <= __lfCoachT) return;
+    let d; try { d = JSON.parse(c.d); } catch (e) { return; }
+    if (!__work) return; if (!__coach) loadCoach();
+    if (!d || !Array.isArray(d.steps) || d.steps.length !== __coach.steps.length) return;
+    const stale = Date.now() - (c.t || 0) > 120000;
+    d.steps.forEach((r, i) => { const s = __coach.steps[i]; s.result = r.result || null; s.useAi = !!r.useAi; s.done = !!r.done; s.checking = !!r.checking && !stale; s.checkMsg = r.checkMsg || ''; });
+    __coach.cur = typeof d.cur === 'number' ? d.cur : __coach.cur;
+    __lfCoachSig = lfCoachShared(); __lfCoachT = c.t || 0;
+    try { localStorage.setItem(coachKey(), JSON.stringify(__coach)); } catch (e) {}
+    if (!document.getElementById('wkCoach').classList.contains('hidden')) renderCoach();
+  }
+  document.addEventListener('compositionstart', e => { if (e.target && e.target.matches && e.target.matches('#wkIdeas,.cs-input')) __lfComp = true; });
+  document.addEventListener('compositionend', e => { if (e.target && e.target.matches && e.target.matches('#wkIdeas,.cs-input')) { __lfComp = false; e.target.dispatchEvent(new Event('input')); } });
+
   // Đồng bộ kiểu "rebase": máy chủ giữ 1 chuỗi bản liên tiếp (rev tăng dần, ghi bằng transaction nên không ai đè mất chữ của ai).
   // Nhận bản mới: phần mình gõ mà chưa gửi (base -> local) được áp lên bản mới. Gửi: đọc bản hiện tại trên máy chủ, áp phần của mình lên rồi ghi rev+1.
   // Gộp 3 chiều theo từng ký tự: chữ thêm của cả 2 bên đều giữ (không bao giờ mất chữ ai gõ), chữ bị xoá bởi 1 bên thì xoá.
@@ -2156,7 +2270,7 @@ body.full-work .shell>main{padding:10px}
   // ---- GỢI Ý LÀM BÀI ----
   function ideasKey() { return draftKey() + '_ideas'; }
   function currentIdeas() { return (document.getElementById('wkIdeas').value || '').trim(); }
-  window.saveIdeas = function () { try { localStorage.setItem(ideasKey(), document.getElementById('wkIdeas').value); } catch (e) {} };
+  window.saveIdeas = function () { try { localStorage.setItem(ideasKey(), document.getElementById('wkIdeas').value); } catch (e) {} lfLocal('ideas'); };
   function guideKey() { return 'nightWrGuide2_' + hashStr(__work.item.task + '|' + __targetBand + '|' + (__work.item.promptHtml || '') + '|' + currentIdeas()); }
   let __guide = null, __guideTab = 'plan';
   function showCachedGuide() {
@@ -2572,8 +2686,11 @@ body.full-work .shell>main{padding:10px}
     });
     h += '</div>';
     if (doneCount && steps.every((st, i) => c.steps[i].done)) h += coachFinish(steps);
+    const ae = document.activeElement, keep = ae && ae.id && /^csIn\d+$/.test(ae.id) ? { id: ae.id, a: ae.selectionStart, b: ae.selectionEnd, st: ae.scrollTop } : null;
     document.getElementById('wkCoach').innerHTML = h;
+    if (keep) { const t = document.getElementById(keep.id); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(keep.a, keep.b); } catch (e) {} t.scrollTop = keep.st; } }
     document.querySelectorAll('#wkCoach [data-ann-key]').forEach(annApply);
+    lfCoachPush(); lfBadges();
   }
 
   window.csUse = function (i, btn, inline) {
@@ -2639,7 +2756,7 @@ body.full-work .shell>main{padding:10px}
       '<button type="button" class="btn-primary" onclick="coachAssemble()">Ghép vào bài viết</button></div>';
   }
 
-  window.coachInput = function (i, v) { __coach.steps[i].answer = v; clearTimeout(window.__coachT); window.__coachT = setTimeout(saveCoach, 400); };
+  window.coachInput = function (i, v) { __coach.steps[i].answer = v; clearTimeout(window.__coachT); window.__coachT = setTimeout(saveCoach, 400); lfLocal('cs' + i); };
   window.coachToggle = function (i) {
     if (i === __coach.cur && !__coach.steps[i].done) return;
     __coach.open = __coach.open === i ? -1 : i; renderCoach();
