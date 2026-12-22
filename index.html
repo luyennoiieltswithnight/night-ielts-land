@@ -1663,7 +1663,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
         <h3 class="nv-h" id="nv-skills"><span class="dot"></span><span class="rl-only">Luyện đề theo kỹ năng</span><span class="rl-not">Luyện kỹ năng</span></h3>
         <style>
             /* Đề Reading / Listening: tạm thời CHỈ học sinh của giáo viên (và giáo viên) thấy. Tài khoản khác thấy Chép chính tả + Vườn từ vựng thay thế. */
-            body:not(.rl-ok) #nv-coop-promo,body:not(.rl-ok) #reading-hero-card,body:not(.rl-ok) .rl-dup,body:not(.rl-ok) .rl-only{display:none!important}
+            body:not(.rl-ok) #nv-coop-promo,body:not(.rl-ok) .rl-dup,body:not(.rl-ok) .rl-only{display:none!important}
             body.rl-ok .rl-not{display:none!important}
             /* 2 hàng: (1) Speaking · Writing · Listening · Reading  (2) Chép chính tả · Vườn từ vựng · Phát âm · Night Arcade.
                Học sinh / giáo viên: ô Reading là kho đề Reading; ô Luyện Reading thay chỗ Chép chính tả ở hàng 2. */
@@ -1728,7 +1728,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             </button>
             <button id="reading-hero-card" class="nv-skill peach">
                 <span class="ic"><i class="fa-solid fa-book-open"></i></span>
-                <h4>Reading</h4>
+                <h4><span class="rl-only">Reading</span><span class="rl-not">Đề Reading bộ VOL</span></h4>
                 <p>Đề phân loại theo từng dạng bài, giúp bạn tối ưu thời gian làm bài.</p>
                 <span class="ar"><i class="fa-solid fa-arrow-right"></i></span>
             </button>
@@ -2269,13 +2269,14 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
         }
 
         function openReadingModal(){
-            if (!document.body.classList.contains('rl-ok')) return;
+            var rlOk = document.body.classList.contains('rl-ok'); /* 22/12: bộ VOL mở cho mọi tài khoản; Orange inspired gốc chỉ Học sinh + giáo viên */
             var modal = document.getElementById('reading-modal');
             var listEl = document.getElementById('reading-modal-list');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             listEl.innerHTML = '<p class="text-gray-400 text-sm font-bold">Đang tải danh sách đề...</p>';
             loadReadingManifest(true).then(function(manifest){
+                if (!rlOk) { var R = (manifest && manifest.reading) || {}; manifest = { reading: R.real ? { real: R.real } : {} }; }
                 renderReadingList(listEl, manifest, function(testPath){ window.open(testPath, '_blank'); });
             });
         }

@@ -47,7 +47,7 @@
       /* Bộ Night Listening (listening/nv/ — đề viết lại, dùng lại audio): mở cho mọi tài khoản đã đăng nhập. */
       if (/^\/listening\/nv\//.test(location.pathname) && P.me()) { de.classList.remove('nv-rl-lock'); return; }
       /* 22/12: bộ VOL Listening (listening/realN/) không vướng bản quyền -> mở cho mọi tài khoản đã đăng nhập. */
-      if (/^\/listening\/real\d+\//.test(location.pathname) && P.me()) { de.classList.remove('nv-rl-lock'); return; }
+      if (/^\/(listening|reading)\/real\d+\//.test(location.pathname) && P.me()) { de.classList.remove('nv-rl-lock'); return; }
       show(P.me() ? 'Đề Reading và Listening hiện chỉ dành cho học sinh lớp của Night IELTS. Bạn vẫn luyện được Chép chính tả, Speaking, Writing và Vườn từ vựng.' : 'Bạn đăng nhập ở trang chủ trước nhé. Đề Reading và Listening hiện chỉ dành cho học sinh lớp của Night IELTS.');
     }).catch(function () { show('Chưa kiểm tra được tài khoản. Kiểm tra mạng rồi tải lại trang nhé.'); });
   })();
