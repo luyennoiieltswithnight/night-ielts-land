@@ -60,7 +60,8 @@ header a{text-decoration:none;color:#24242A;background:#fff;border-radius:999px;
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var best = function (id) { try { return JSON.parse(localStorage.getItem('ndoc:' + id + ':last') || 'null'); } catch (e) { return null; } };
   var ALL = [], F = 'all', ONLY = false;
-  fetch('index.json?v=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) { ALL = d; paintF(); paint(); });
+  /* 22/12: thêm bộ VOL đề gốc (không vướng bản quyền) — vol.json, mở thẳng trang đề gốc reading/realN/testM.html */
+  Promise.all([fetch('index.json?v=' + Date.now()).then(function (r) { return r.json(); }), fetch('vol.json?v=' + Date.now()).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })]).then(function (d) { ALL = d[0].concat(d[1]); paintF(); paint(); });
   function paintF() {
     var used = {}; ALL.forEach(function (x) { x.types.forEach(function (t) { if (LAB[t]) used[t] = (used[t] || 0) + 1; }); });
     var h = '<button data-f="all" class="on">Tất cả</button><button data-f="ready">Đã có bài</button>' + Object.keys(LAB).filter(function (t) { return used[t]; }).map(function (t) { return '<button data-f="' + t + '">' + LAB[t] + '</button>'; }).join('');
@@ -72,7 +73,7 @@ header a{text-decoration:none;color:#24242A;background:#fff;border-radius:999px;
     ALL.forEach(function (x) {
       if (F === 'ready' && !x.avail) return;
       if (F !== 'all' && F !== 'ready' && x.types.indexOf(F) < 0) return;
-      var bk = (x.set === 'real' ? 'Bộ Real ' : 'Bộ ') + x.book;
+      var bk = x.set === 'vol' ? 'Bộ VOL ' + x.book + ' · đề gốc' : (x.set === 'real' ? 'Bộ VOL ' + x.book + ' · Night IELTS Inspired' : 'Bộ ' + x.book);
       if (!groups[bk]) { groups[bk] = {}; order.push(bk); }
       (groups[bk][x.test] = groups[bk][x.test] || []).push(x);
     });
@@ -91,12 +92,13 @@ header a{text-decoration:none;color:#24242A;background:#fff;border-radius:999px;
   function fullCard(items) {
     if (items.length < 3 || !items.every(function (x) { return x.avail; })) return '';
     var t = tid(items[0]), f = full(t);
-    return '<a class="full" href="de/' + t + '.html?mode=exam"><span class="ti">60&#8242;</span><span class="fx"><b>Thi thử full test</b><small>3 passage · 40 câu · ra band như thi thật</small></span>' +
+    var fu = items[0].url ? esc(items[0].url) : 'de/' + t + '.html?mode=exam';
+    return '<a class="full" href="' + fu + '"><span class="ti">60&#8242;</span><span class="fx"><b>Thi thử full test</b><small>3 passage · 40 câu · ra band như thi thật</small></span>' +
       (f ? '<span class="fb">Band ' + esc(f.b) + '</span>' : '') + '</a>';
   }
   function card(x) {
     var b = best(x.id), tg = x.types.map(function (t) { return LAB[t] ? '<span>' + LAB[t] + '</span>' : ''; }).join('');
-    return '<a class="p' + (x.avail ? '' : ' soon') + '" href="de/' + tid(x) + '.html?p=' + x.part + '"><span class="no">P' + x.part + '</span><span class="in"><b>' + (x.avail ? esc(x.title) : 'Sắp có') + '</b><span class="tg">' + tg + '</span></span>' +
+    return '<a class="p' + (x.avail ? '' : ' soon') + '" href="' + (x.url ? esc(x.url) + '?part=' + x.part : 'de/' + tid(x) + '.html?p=' + x.part) + '"><span class="no">P' + x.part + '</span><span class="in"><b>' + (x.avail ? esc(x.title) : 'Sắp có') + '</b><span class="tg">' + tg + '</span></span>' +
       (b ? '<span class="sc">' + b.s + '/' + b.t + '</span>' : '') + '</a>';
   }
 })();
