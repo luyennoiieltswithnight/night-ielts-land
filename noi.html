@@ -30,6 +30,7 @@ input[type=text]{width:100%;min-height:52px;border:2px solid var(--line);border-
 .b{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;border-radius:99px;background:var(--main);color:#fff;font-weight:800;font-size:18px;padding:0 20px;text-decoration:none}
 .b.l{background:#EFEDF7;color:var(--ink)}.b.g{background:var(--ok)}.b:disabled{opacity:.5}
 .q{font-size:23px;line-height:1.35;font-weight:800;white-space:pre-line;overflow-wrap:anywhere}.q.long{font-size:18px}.no{color:var(--main);font-size:15px;margin-bottom:4px}
+.nav{display:flex;flex-wrap:wrap;gap:8px}.nav button{width:48px;height:48px;border-radius:14px;background:#EFEDF7;font-weight:800;position:relative}.nav button.ok{background:#D5F0E0;color:var(--ok)}.nav button[aria-current=true]{background:var(--main);color:#fff}
 .nt{background:#FFF3CF;white-space:pre-wrap;overflow-wrap:anywhere}.nt b{display:block;color:#7A4D00;font-size:14px}
 #rec{width:148px;height:148px;border-radius:50%;background:var(--rec);color:#fff;display:grid;place-items:center;margin:26px auto 40px;box-shadow:0 0 0 calc(8px + var(--v,0)*30px) rgba(217,72,15,.18);transition:box-shadow .08s}
 #rec svg{width:58px;height:58px}#rec.on{background:#B42318}.ct{text-align:center}
@@ -47,8 +48,9 @@ audio{width:100%;margin:6px 0 12px}.two{display:grid;grid-template-columns:1fr 1
   <section id="vCode" hidden><h1>Nhập mã lớp</h1><p class="s">Mã gồm 6 ký tự, xem trên màn hình của giáo viên.</p><form class="c" id="fCode"><input type="text" id="iCode" aria-label="Mã lớp" autocapitalize="characters" autocomplete="off" maxlength="6" placeholder="VD: HXLG43"><p></p><button class="b">Vào lớp</button></form></section>
   <section id="vMsg"><div class="c ct" id="msg">Đang vào lớp…</div></section>
   <section id="vPet" hidden><h1>Chọn mascot của bạn</h1><p class="s">Không cần đăng nhập. Giáo viên sẽ thấy tên và mascot này.</p>
-    <form class="c" id="fPet"><div class="pets" id="pets" role="radiogroup" aria-label="Mascot"></div><label for="iName">Tên của bạn</label><input type="text" id="iName" maxlength="30" autocomplete="off" placeholder="VD: Minh Anh"><p class="er" id="eName"></p><button class="b">Vào lớp</button></form></section>
+    <form class="c" id="fPet"><div class="pets" id="pets" role="radiogroup" aria-label="Mascot"></div><label for="iName">Tên của bạn</label><input type="text" id="iName" maxlength="30" autocomplete="off" placeholder="VD: Minh Anh"><p class="er" id="eName"></p><button class="b">Vào lớp</button></form><p class="ct"><a class="s" id="gv" href="speaking.html" style="display:inline-block;padding:10px">Tôi là giáo viên</a></p></section>
   <section id="vRoom" hidden>
+    <div class="c" id="home" hidden><b>Nộp bài ở nhà</b><p class="s" id="homeT"></p><div class="nav" id="nav"></div></div>
     <div class="c"><div class="no" id="qNo"></div><div class="q" id="qT"></div></div>
     <div class="c nt" id="nt" hidden><b>Ghi chú của giáo viên</b><span id="ntT"></span></div>
     <div class="c ct" id="boxRec"><button id="rec" type="button" aria-label="Bắt đầu ghi âm"></button><div id="clk">0:00</div><p class="s" id="hint">Bấm để ghi âm câu trả lời</p>
@@ -70,7 +72,7 @@ const petUrl = p => p.startsWith('night_') ? '/icons/night/' + p + '.png' : '/kh
 const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const rid = n => { const A = 'abcdefghijkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint8Array(n)); return Array.from(r, x => A[x % 32]).join(''); };
 const CODE = (new URLSearchParams(location.search).get('m') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-const MAX = 180, CHUNK = 700000;
+const HS = /[?&]hs=1/.test(location.search), MAX = 180, CHUNK = 700000;
 let me = null, room = null, qi = -1, mr = null, busy = false, cur = null, unDone = null, tick = 0, sec = 0;
 const sid = LS.get('nvNoiSid') || rid(16); LS.set('nvNoiSid', sid);
 const R = (...p) => doc(db, 'lopNoi', CODE, ...p);
@@ -88,7 +90,10 @@ $('fPet').onsubmit = e => {
   state('cho'); paint(); show('vRoom');
 };
 $('chg').onclick = () => { if (!mr) show('vPet'); };
-const state = st => { if (me && room && room.active) setDoc(R('hs', sid), { name: me.name, pet: me.pet, st, q: Math.max(0, qi), at: Date.now() }).catch(() => {}); };
+/* đang dạy: đi theo câu của giáo viên. Tan lớp (hoặc giáo viên quên bấm Kết thúc quá 4 giờ): tự chọn câu, nộp ở nhà */
+const isLive = () => !!room && room.live !== false && Date.now() - (room.at || 0) < 4 * 3600000, KEEP = 183 * 86400000;
+let wasLive = null, mine = {}; try { mine = JSON.parse(LS.get('nvNoiBai_' + CODE)) || {}; } catch (e) {}   // câu -> bài đã nộp gần nhất trên máy này, để hôm sau mở lại xem điểm
+const state = st => { if (me && room && room.active && isLive()) setDoc(R('hs', sid), { name: me.name, pet: me.pet, st, q: Math.max(0, qi), at: Date.now() }).catch(() => {}); };
 
 /* ---- phòng ---- */
 if (CODE.length !== 6) show('vCode');
@@ -98,19 +103,33 @@ else {
     clearTimeout(slow);
     if (!sn.exists()) { if (sn.metadata.fromCache) return; $('msg').innerHTML = 'Không thấy lớp <b>' + CODE + '</b>. Hỏi lại giáo viên mã lớp nhé.<p></p><a class="b l" href="noi.html">Nhập mã khác</a>'; show('vMsg'); return; }
     room = sn.data();
-    if (!room.active) { if (!mr) { $('msg').textContent = 'Buổi học trực tiếp đã kết thúc. Cảm ơn bạn!'; show('vMsg'); } return; }
+    // cùng một link: máy đang đăng nhập tài khoản giáo viên thì vào bảng chấm, máy khác là trang học sinh (&hs=1 để xem thử như học sinh)
+    if (!me && room.pkgId) { const u = '/speaking.html?packageId=' + encodeURIComponent(room.pkgId) + '&live=' + CODE; $('gv').href = u + '&gv=1'; if (!HS) { let s = null; try { s = JSON.parse(LS.get('nightSpSess')); } catch (e) {} if (s && s.role === 'admin') { $('msg').textContent = 'Đang mở bảng giáo viên…'; show('vMsg'); location.replace(u); return; } } }
+    if (!room.active) { if (!mr) { $('msg').textContent = 'Giáo viên đã khoá link này nên chưa nộp bài được.'; show('vMsg'); } return; }
     if (!me) { show('vPet'); return; }
     if (!$('vMsg').hidden) show('vRoom');
     paint();
   }, () => { $('msg').textContent = 'Chưa kết nối được. Kiểm tra mạng rồi tải lại trang.'; show('vMsg'); });
 }
 function paint() {
-  if (!room || !me) return; const qs = room.qs || [], i = Math.max(0, Math.min(qs.length - 1, room.idx | 0));
+  if (!room || !me) return; const qs = room.qs || [], live = isLive(), last = qs.length - 1, sang = live && wasLive === false; wasLive = live;
   $('nt').hidden = !String(room.note || '').trim(); $('ntT').textContent = room.note || '';
-  if (i === qi || busy) return;   // đang ghi / chưa nộp thì giữ nguyên câu, nộp xong mới chuyển
-  qi = i; $('qNo').textContent = 'Câu ' + (i + 1) + ' / ' + qs.length; $('qT').textContent = (qs[i] || {}).t || ''; $('qT').classList.toggle('long', ((qs[i] || {}).t || '').length > 110);
-  reset(); state('cho');
+  $('home').hidden = live; if (!live) { $('homeT').textContent = 'Chọn câu, ghi âm rồi nộp. Link nhận bài đến ' + new Date((room.at || 0) + KEEP).toLocaleDateString('vi-VN') + '. Có điểm thì mở lại link này là thấy.'; }
+  let i = qi; if (live) i = Math.max(0, Math.min(last, room.idx | 0)); else if (qi < 0) { i = qs.findIndex((_, k) => !mine[k]); if (i < 0) i = 0; }
+  if (!busy && i !== qi) go(i); else if (sang && !busy) state('cho');   // đang ghi / chưa nộp thì giữ nguyên câu, nộp xong mới chuyển
+  nav();
 }
+function nav() { if (!room || isLive()) return; $('nav').innerHTML = (room.qs || []).map((_, k) => '<button type="button" data-q="' + k + '" class="' + (mine[k] ? 'ok' : '') + '"' + (k === qi ? ' aria-current="true"' : '') + ' aria-label="Câu ' + (k + 1) + (mine[k] ? ', đã nộp' : '') + '">' + (k + 1) + '</button>').join(''); }
+function go(i) {
+  const qs = room.qs || [], t = (qs[i] || {}).t || ''; qi = i; $('qNo').textContent = 'Câu ' + (i + 1) + ' / ' + qs.length; $('qT').textContent = t; $('qT').classList.toggle('long', t.length > 110);
+  reset(); state('cho'); if (!isLive() && mine[i]) { $('boxRec').hidden = true; done({ id: mine[i], q: i }); }
+}
+$('nav').onclick = e => {
+  const b = e.target.closest('button'); if (!b || +b.dataset.q === qi) return;
+  if (mr) { $('hint').textContent = 'Đang ghi. Bấm dừng rồi mới đổi câu nhé.'; return; }
+  if (busy) { if ($('send').disabled || !confirm('Bản ghi câu này chưa nộp. Bỏ bản ghi và sang câu khác?')) return; busy = false; $('pl').pause(); }
+  go(+b.dataset.q); nav();
+};
 function reset() { cur = null; if (unDone) { unDone(); unDone = null; } $('boxRec').hidden = false; $('boxPre').hidden = $('boxDone').hidden = true; $('rec').innerHTML = MIC; $('rec').classList.remove('on'); $('rec').style.setProperty('--v', 0); $('rec').setAttribute('aria-label', 'Bắt đầu ghi âm'); $('clk').textContent = '0:00'; $('hint').textContent = 'Bấm để ghi âm câu trả lời'; }
 const mm = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
@@ -163,7 +182,7 @@ $('send').onclick = async () => {
   try {
     await c.ready;
     await setDoc(R('bai', c.id), { sid, name: me.name, pet: me.pet, q: c.q, sec: c.sec || 0, mime: c.mime, n: c.n, at: Date.now() });
-    busy = false; $('boxPre').hidden = true; done(c); state('nop'); if (room.idx !== qi) setTimeout(paint, 1800);
+    busy = false; mine[c.q] = c.id; LS.set('nvNoiBai_' + CODE, JSON.stringify(mine)); $('boxPre').hidden = true; done(c); state('nop'); nav(); if (isLive() ? room.idx !== qi : wasLive) setTimeout(paint, 1800);
   } catch (e) {
     console.warn(e); $('up').textContent = 'Chưa gửi được. Kiểm tra mạng rồi bấm Nộp bài lần nữa.';
     fetch($('pl').src).then(r => r.blob()).then(b => { c.id = rid(20); c.ready = upload(c, b); c.ready.catch(() => {}); });
@@ -173,16 +192,16 @@ $('send').onclick = async () => {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), fb = b => b == null ? '–' : (Math.round(b * 2) / 2).toFixed(1);
 function done(c) {
   const box = $('boxDone'); box.hidden = false;
-  const head = (b, s) => '<div class="st"><img src="' + petUrl(me.pet) + '" alt=""><div><b>' + b + '</b><span class="s">' + s + '</span></div></div>', re = '<p></p><button class="b l" type="button" data-re>Nói lại câu này</button>';
+  const head = (b, s) => '<div class="st"><img src="' + petUrl(me.pet) + '" alt=""><div><b>' + b + '</b><span class="s">' + s + '</span></div></div>', nx = !isLive() && c.q + 1 < (room.qs || []).length ? '<p></p><button class="b" type="button" data-nx>Sang câu ' + (c.q + 2) + '</button>' : '', re = nx + '<p></p><button class="b l" type="button" data-re>Nói lại câu này</button>';
   const draw = d => {
     const k = d && d.kq;
-    if (!k) { box.innerHTML = head(d && d.cham ? 'AI đang chấm bài của bạn' : 'Đã nộp!', d && d.cham ? 'Đợi một chút nhé.' : 'Giáo viên đã nhận được bản ghi của bạn.') + re; return; }
+    if (!k) { box.innerHTML = head(d && d.cham ? 'AI đang chấm bài của bạn' : 'Đã nộp!', d && d.cham ? 'Đợi một chút nhé.' : isLive() ? 'Giáo viên đã nhận được bản ghi của bạn.' : 'Giáo viên chấm xong, bạn mở lại link này là thấy điểm.') + re; return; }
     const s = k.s || {};
     box.innerHTML = head('Có điểm rồi', 'Ước tính cho câu này') + '<p></p><div class="big">' + fb(k.o) + '</div><div class="bd"><div><b>' + fb(s.f) + '</b>Trôi chảy</div><div><b>' + fb(s.l) + '</b>Từ vựng</div><div><b>' + fb(s.g) + '</b>Ngữ pháp</div><div><b>' + fb(s.p) + '</b>Phát âm</div></div>' +
       (k.t ? '<p class="s"><b>Bạn đã nói:</b> ' + esc(k.t) + '</p>' : '') + (k.e || []).map(e => '<p class="ed"><del>' + esc(e.a) + '</del> → <b>' + esc(e.b || '(bỏ)') + '</b><br><span class="s">' + esc(e.w) + '</span></p>').join('') + re;
   };
   draw(null); if (unDone) unDone(); unDone = onSnapshot(R('bai', c.id), sn => { if (sn.exists()) draw(sn.data()); }, () => {});
-  box.onclick = e => { if (e.target.closest('[data-re]')) { reset(); state('cho'); } };
+  box.onclick = e => { if (e.target.closest('[data-nx]')) { go(c.q + 1); nav(); scrollTo({ top: 0 }); } if (e.target.closest('[data-re]')) { reset(); state('cho'); } };
 }
 addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
 </script>

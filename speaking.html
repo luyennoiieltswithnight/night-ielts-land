@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script>/* 22/12: link lớp trực tiếp mở trên máy học sinh -> trang ghi âm không cần đăng nhập */
-(function(){try{var m=/[?&]live=([A-Za-z0-9]{6})(?:&|$)/.exec(location.search);if(!m)return;var s=null;try{s=JSON.parse(localStorage.getItem('nightSpSess')||'null');}catch(e){}if(!s||s.role!=='admin')location.replace('/noi.html?m='+m[1]);}catch(e){}})();</script>
+(function(){try{var m=/[?&]live=([A-Za-z0-9]{6})(?:&|$)/.exec(location.search);if(!m||/[?&]gv=1/.test(location.search))return;var s=null;try{s=JSON.parse(localStorage.getItem('nightSpSess')||'null');}catch(e){}if(!s||s.role!=='admin')location.replace('/noi.html?m='+m[1]);}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Speaking — Night IELTS</title>
 <!-- Favicon + icon "Thêm vào màn hình chính" — đồng bộ với icons/ + manifest.json ở gốc site,
@@ -751,6 +751,7 @@ html,body{background-color:#B9BCF4!important;background-image:repeating-linear-g
           <button type="button" id="spTabPkgBtn" onclick="switchSpTab('pkg')" class="ni-tab-btn active">📦 Bộ câu hỏi</button>
           <button type="button" id="spTabAssignBtn" onclick="switchSpTab('assign')" class="ni-tab-btn">📨 Giao bài &amp; Kết quả <span id="spResultsBadge" class="hidden ni-tab-count">0</span></button>
           <button type="button" id="spTabPracticeBtn" onclick="switchSpTab('practice')" class="ni-tab-btn">🎙️ Tự luyện</button>
+          <button type="button" onclick="liveRooms()" class="ni-tab-btn">Phòng nói &amp; bài nộp</button>
           <button type="button" onclick="openCalib()" class="ni-tab-btn">🎯 Điểm thật &amp; hiệu chỉnh</button>
         </div>
       </div>
@@ -7120,10 +7121,13 @@ Is it better to read a physical book or an e-book?"></textarea>
   // LỚP HỌC TRỰC TIẾP (chỉ tài khoản giáo viên/admin tạo được)
   // 22/12: giáo viên bấm "Dạy trực tiếp" -> mã + QR. Học sinh mở noi.html?m=<mã> (KHÔNG cần đăng nhập), chọn mascot,
   // ghi âm trên máy mình rồi nộp -> bản ghi hiện ngay trên bảng này. Giáo viên nghe, bấm "Chấm" thì AI mới chấm.
-  // Firestore: lopNoi/{mã} = { owner, pkgId, title, qs:[{t}], idx, note, active, at }
+  // Firestore: lopNoi/{mã} = { owner, pkgId, title, qs:[{t}], idx, note, active, live, at }
+  //   active = link còn nhận bài (giữ 6 tháng); live = đang dạy, học sinh đi theo câu của giáo viên. Tan lớp: live=false, link vẫn mở để nộp ở nhà.
   //   /hs/{máy} = { name, pet, st: cho|ghi|nop, q, at } · /am/{bài_i} = { d: Bytes, at } · /bai/{bài} = { sid, name, pet, q, sec, mime, n, at, cham?, kq? }
   // ==========================================
-  const LIVE = { code: params.get('live'), host: false, un: [], bai: [], hs: [], blob: {}, rec: {}, open: {}, st: {}, first: true, play: null, auto: false, q: Promise.resolve(), autoQ: [] };
+  const LIVE = { code: params.get('live'), host: false, un: [], bai: [], hs: [], blob: {}, rec: {}, open: {}, st: {}, first: true, play: null, auto: false, q: Promise.resolve(), autoQ: [], on: false, all: false };
+  const LIVE_KEEP = 183 * 86400000, LIVE_STALE = 4 * 3600000;   // giữ phòng 6 tháng kể từ lần mở cuối; quên bấm Kết thúc thì sau 4 giờ tự coi là đã tan lớp
+  const liveDay = t => new Date(t).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   function liveGenCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6)); return Array.from(r, x => A[x % 32]).join(''); }
   function liveLink(code) { return location.origin + '/noi.html?m=' + code; }
   const livePet = p => { p = String(p || ''); return !/^[a-z0-9_]+$/.test(p) ? '/icons/favicon-32.png' : p.startsWith('night_') ? '/icons/night/' + p + '.png' : '/khoahoc/img/ira/av/av_' + p + '.webp'; };
@@ -7155,6 +7159,10 @@ Is it better to read a physical book or an e-book?"></textarea>
 .lp-card .bd{width:52px;height:46px;border-radius:14px;background:#24242A;color:#FFD66B;display:grid;place-items:center;font-weight:900;font-size:18px;flex:none;border:0;cursor:pointer}
 .lp-card .er{color:#B42318;font-size:13px;margin:8px 0 0}.lp-card .more{margin-top:10px;font-size:14px;line-height:1.55}.lp-card .more p{margin:0 0 7px}.lp-card .more del{color:#B42318}.lp-card .more b.g{color:#177245}.lp-card .det{border:0;border-radius:999px;background:#24242A;color:#fff;font-weight:800;font-size:13px;min-height:40px;padding:0 15px;cursor:pointer}
 .lp-empty{color:#6B6B78;font-size:13.5px;text-align:center;padding:12px;margin:0}
+.lp-card .cq{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-card .top>div{overflow:hidden}
+#lvRooms{position:fixed;inset:0;z-index:2147483001;background:rgba(36,36,42,.55);display:grid;place-items:center;padding:14px}.lv-box{background:#fff;color:#24242A;border-radius:24px;width:min(560px,100%);max-height:min(760px,92vh);display:flex;flex-direction:column;overflow:hidden}
+.lv-h{display:flex;align-items:center;padding:12px 16px;background:#24242A;color:#fff}.lv-h b{flex:1;font-size:17px}#lvRooms button{font-family:inherit;border:0;border-radius:999px;min-height:42px;padding:8px 15px;font-weight:800;font-size:13.5px;cursor:pointer;background:#E7E6EF;color:#24242A}.lv-h button{background:#3D3D47!important;color:#fff!important}
+.lv-l{overflow:auto;padding:14px;-webkit-overflow-scrolling:touch}#lvRooms .lv-new{width:100%;background:#D9480F;color:#fff;font-size:15px;min-height:50px}.lv-t{margin:16px 0 8px;font-weight:800;font-size:14px}.lv-r{background:#F4F4F7;border-radius:18px;padding:13px;margin-bottom:10px}.lv-n{font-weight:800;font-size:15.5px;line-height:1.35}.lv-s,.lv-c{font-size:13px;color:#55555f}.lv-c.hot{color:#B4380A;font-weight:800}.lv-b{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}#lvRooms .lv-b .p{background:#5146B8;color:#fff}#lvRooms .lv-b .x{color:#B42318}
 @media(max-width:700px){#livePanel{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:72vh}}@media(prefers-reduced-motion:reduce){.live-dot,.lp-hs .ghi img{animation:none}}`;
     document.head.appendChild(st);
   }
@@ -7164,7 +7172,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     if (!document.getElementById('liveStartBtn')) {
       const b = document.createElement('button'); b.id = 'liveStartBtn'; b.type = 'button'; b.className = 'live-btn';
       b.innerHTML = '<span class="live-dot"></span> Dạy trực tiếp';
-      b.onclick = () => liveHostStart(LIVE.code);
+      b.onclick = () => LIVE.host ? liveHostStart(LIVE.code) : liveRooms(__pkg.id);
       const crumb = document.querySelector('.pv-crumb'); if (crumb) { crumb.style.display = 'flex'; crumb.style.alignItems = 'center'; crumb.appendChild(b); }
     }
     if (LIVE.code) authReady.then(() => liveHostStart(LIVE.code));
@@ -7172,28 +7180,63 @@ Is it better to read a physical book or an e-book?"></textarea>
   const liveRef = (...p) => doc(db, 'lopNoi', LIVE.code, ...p);
   async function liveHostStart(code) {
     if (LIVE.host) { const p = document.getElementById('livePanel'); if (p) p.classList.remove('min'); return; }
-    LIVE.host = true; const isNew = !code; LIVE.code = code || liveGenCode();
-    // mở lại phòng cũ (tải lại trang): giữ ghi chú và các bài đã nộp
-    const d = { owner: window.__currentUid, pkgId: __pkg.id, title: String(__pkg.title || '').slice(0, 200), qs: __pkg.questions.map(q => ({ t: String(q.text || '').slice(0, 1500) })), idx: __qIdx, active: true, at: Date.now() };
-    if (isNew) d.note = '';
-    try { await withTimeout(setDoc(doc(db, 'lopNoi', LIVE.code), d, { merge: true }), 12000, 'mạng chậm'); }
-    catch (e) { alert('Chưa tạo được lớp trực tiếp: ' + e.message); LIVE.host = false; if (isNew) LIVE.code = null; return; }
+    LIVE.host = true; let isNew = !code; LIVE.code = code || liveGenCode();
+    const now = Date.now(), d = { owner: window.__currentUid, pkgId: __pkg.id, title: String(__pkg.title || '').slice(0, 200), qs: __pkg.questions.map(q => ({ t: String(q.text || '').slice(0, 1500) })), at: now };
+    try {
+      // mở lại phòng cũ: giữ ghi chú, bài đã nộp và trạng thái (đang dạy / đã tan lớp)
+      const old = isNew ? null : await withTimeout(getDoc(doc(db, 'lopNoi', LIVE.code)), 12000, 'mạng chậm');
+      if (old && old.exists()) {
+        const o = old.data(); LIVE.on = o.active === true && o.live !== false && now - (o.at || 0) < LIVE_STALE; d.live = LIVE.on;
+        if (o.live === undefined && !o.active) d.active = true;   // phòng kết thúc theo kiểu cũ: mở lại link
+        LIVE.lock = o.active === false && !d.active;
+      } else { LIVE.on = d.live = true; LIVE.lock = false; Object.assign(d, { note: '', idx: __qIdx, active: true }); }
+      LIVE.all = !LIVE.on; LIVE.at = now;
+      await withTimeout(setDoc(doc(db, 'lopNoi', LIVE.code), d, { merge: true }), 12000, 'mạng chậm');
+    } catch (e) { alert('Chưa mở được phòng: ' + e.message); LIVE.host = false; if (isNew) LIVE.code = null; return; }
     try { history.replaceState(null, '', '?packageId=' + encodeURIComponent(__pkg.id) + '&live=' + LIVE.code); } catch (e) {}
     livePanel(); setTimeout(liveClean, 8000);
   }
-  // Dọn phòng cũ quá 7 ngày (kèm file ghi âm) để không đầy kho
-  async function liveClean() {
-    try {
-      const sn = await getDocs(query(collection(db, 'lopNoi'), where('owner', '==', window.__currentUid)));
-      for (const r of sn.docs.filter(r => r.id !== LIVE.code && (r.data().at || 0) < Date.now() - 7 * 86400000).slice(0, 5)) {
-        for (const sub of ['am', 'bai', 'hs']) { const l = await getDocs(collection(db, 'lopNoi', r.id, sub)); await Promise.all(l.docs.map(x => deleteDoc(x.ref))); }
-        await deleteDoc(r.ref);
-      }
-    } catch (e) { console.warn('Dọn phòng cũ:', e); }
+  async function liveDelete(id) {
+    for (const sub of ['am', 'bai', 'hs']) { const l = await getDocs(collection(db, 'lopNoi', id, sub)); await Promise.all(l.docs.map(x => deleteDoc(x.ref))); }
+    await deleteDoc(doc(db, 'lopNoi', id));
   }
+  const liveMine = async () => (await getDocs(query(collection(db, 'lopNoi'), where('owner', '==', window.__currentUid)))).docs.map(d => Object.assign({}, d.data(), { id: d.id })).sort((a, b) => (b.at || 0) - (a.at || 0));
+  // Dọn phòng không mở quá 6 tháng (kèm file ghi âm) để không đầy kho
+  async function liveClean() {
+    try { for (const r of (await liveMine()).filter(r => r.id !== LIVE.code && (r.at || 0) < Date.now() - LIVE_KEEP).slice(0, 5)) await liveDelete(r.id); }
+    catch (e) { console.warn('Dọn phòng cũ:', e); }
+  }
+  async function liveCopy(code, btn) {
+    let ok = false; const t = btn.textContent; try { await navigator.clipboard.writeText(liveLink(code)); ok = true; } catch (e) {}
+    if (!ok) prompt('Sao chép link này:', liveLink(code));
+    btn.textContent = ok ? 'Đã chép' : t; setTimeout(() => { btn.textContent = 'Sao chép link'; }, 2000);
+  }
+  /* ---- danh sách phòng: mở lại để chấm bài nộp ở nhà ---- */
+  window.liveRooms = async function (pkgId) {
+    liveCss(); let L;
+    const m = document.createElement('div'); m.id = 'lvRooms'; m.innerHTML = '<div class="lv-box" role="dialog" aria-modal="true" aria-label="Phòng nói"><div class="lv-h"><b>' + (pkgId ? 'Dạy trực tiếp' : 'Phòng nói') + '</b><button type="button" data-x>Đóng</button></div><div class="lv-l"><p class="lp-empty">Đang tải…</p></div></div>';
+    const old = document.getElementById('lvRooms'); if (old) old.remove(); document.body.appendChild(m);
+    const box = m.querySelector('.lv-l'); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) m.remove(); };
+    try { L = await withTimeout(liveMine(), 12000, 'mạng chậm'); } catch (e) { box.innerHTML = '<p class="lp-empty">Chưa tải được: ' + escapeHtml(e.message) + '</p>' + (pkgId ? '<button type="button" class="lv-new">Mở phòng mới</button>' : ''); }
+    if (L && pkgId) { L = L.filter(r => r.pkgId === pkgId); if (!L.length) { m.remove(); liveHostStart(); return; } }
+    if (L) box.innerHTML = (pkgId ? '<button type="button" class="lv-new">Mở phòng mới</button><p class="lv-t">Hoặc vào lại phòng cũ của bộ này</p>' : '') + (L.length ? L.map(r => '<div class="lv-r" data-id="' + escapeHtml(r.id) + '"><div class="lv-n">' + escapeHtml(r.title || 'Phòng nói') + '</div><div class="lv-s">Mã ' + escapeHtml(r.id) + ' · mở lần cuối ' + liveDay(r.at || 0) + '</div><div class="lv-c">Đang đếm bài…</div><div class="lv-b"><button type="button" data-a="mo" class="p">Vào phòng</button><button type="button" data-a="chep">Sao chép link</button><button type="button" data-a="khoa">' + (r.active === false ? 'Mở nhận bài' : 'Khoá link') + '</button><button type="button" data-a="xoa" class="x">Xoá</button></div></div>').join('') : '<p class="lp-empty">Chưa có phòng nào. Mở một bộ câu hỏi rồi bấm Dạy trực tiếp.</p>');
+    const nw = box.querySelector('.lv-new'); if (nw) nw.onclick = () => { m.remove(); liveHostStart(); };
+    if (!L) return;
+    box.onclick = async e => {
+      const b = e.target.closest('[data-a]'), row = e.target.closest('.lv-r'), r = row && L.find(x => x.id === row.dataset.id); if (!b || !r) return;
+      if (b.dataset.a === 'mo') { if (pkgId && !LIVE.host) { m.remove(); liveHostStart(r.id); } else location.href = 'speaking.html?packageId=' + encodeURIComponent(r.pkgId) + '&live=' + r.id; }
+      if (b.dataset.a === 'chep') liveCopy(r.id, b);
+      if (b.dataset.a === 'khoa') { b.disabled = true; try { const v = r.active === false; await updateDoc(doc(db, 'lopNoi', r.id), { active: v, live: false }); r.active = v; b.textContent = v ? 'Khoá link' : 'Mở nhận bài'; } catch (x) { alert('Chưa đổi được: ' + x.message); } b.disabled = false; }
+      if (b.dataset.a === 'xoa' && confirm('Xoá phòng ' + r.id + ' cùng mọi bản ghi âm trong đó? Không lấy lại được.')) { b.disabled = true; b.textContent = 'Đang xoá…'; try { await liveDelete(r.id); row.remove(); } catch (x) { b.disabled = false; b.textContent = 'Xoá'; alert('Chưa xoá được: ' + x.message); } }
+    };
+    for (const r of L) {   // đếm lần lượt, đóng bảng thì thôi
+      if (!m.isConnected) return; const el = box.querySelector('.lv-r[data-id="' + r.id + '"] .lv-c'); if (!el) continue;
+      try { const b = (await getDocs(collection(db, 'lopNoi', r.id, 'bai'))).docs, n = b.filter(x => !x.data().kq).length; el.textContent = !b.length ? 'Chưa có bài nộp' : b.length + ' bài nộp' + (n ? ' · ' + n + ' chưa chấm' : ' · đã chấm hết'); el.classList.toggle('hot', !!n); } catch (e) { el.textContent = ''; }
+    }
+  };
   function liveOnQuestion() {
     if (!LIVE.host || !LIVE.code || !document.getElementById('livePanel')) return;
-    if (LIVE.sent !== __qIdx) { LIVE.sent = __qIdx; updateDoc(liveRef(), { idx: __qIdx }).catch(() => {}); }
+    if (LIVE.on && LIVE.sent !== __qIdx) { LIVE.sent = __qIdx; updateDoc(liveRef(), { idx: __qIdx, at: Date.now() }).catch(() => {}); }
     const n = __pkg.questions.length;
     document.getElementById('lpQ').textContent = (__qIdx + 1) + '. ' + String(__pkg.questions[__qIdx].text).split(/you should say/i)[0];
     document.getElementById('lpCnt').textContent = 'Câu ' + (__qIdx + 1) + ' / ' + n;
@@ -7263,16 +7306,28 @@ Is it better to read a physical book or an e-book?"></textarea>
   let __liveNoteT = null;
   function livePanel() {
     const p = document.createElement('div'); p.id = 'livePanel';
-    p.innerHTML = '<div class="lp-head"><span class="live-dot" style="background:#FF5E7E"></span><b>Lớp trực tiếp</b><button type="button" id="lpMin">Thu nhỏ</button><button type="button" id="lpEnd">Kết thúc</button></div>' +
-      '<div class="lp-body"><div class="lp-join" id="lpJoin"><div class="lp-qr" id="lpQr" role="button" tabindex="0" aria-label="Phóng to mã QR"></div><div style="min-width:0"><small>Học sinh quét QR hoặc mở link, không cần đăng nhập</small><div class="lp-code">' + LIVE.code + '</div><small style="word-break:break-all">' + escapeHtml(liveLink(LIVE.code)) + '</small><button type="button" id="lpCopy">Sao chép link</button></div></div>' +
+    p.innerHTML = '<div class="lp-head"><span class="live-dot" style="background:#FF5E7E"></span><b id="lpTit"></b><button type="button" id="lpMin">Thu nhỏ</button><button type="button" id="lpGo">Dạy tiếp</button><button type="button" id="lpEnd"></button></div>' +
+      '<div class="lp-body"><div class="lp-join" id="lpJoin"><div class="lp-qr" id="lpQr" role="button" tabindex="0" aria-label="Phóng to mã QR"></div><div style="min-width:0"><small>Học sinh quét QR hoặc mở link, không cần đăng nhập</small><div class="lp-code">' + LIVE.code + '</div><small style="word-break:break-all">' + escapeHtml(liveLink(LIVE.code)) + '</small><button type="button" id="lpCopy">Sao chép link</button><small id="lpKeep" style="margin:8px 0 0"></small></div></div>' +
       '<div class="lp-hs" id="lpHs"></div><div class="lp-ctl"><button type="button" id="lpPrev">Câu trước</button><span id="lpCnt"></span><button type="button" id="lpNext">Câu sau</button></div><div class="lp-q" id="lpQ"></div>' +
-      '<div class="lp-ans"><div class="lp-bar"><h5 id="lpAnsH"></h5><label><input type="checkbox" id="lpAuto"> Tự phát bài mới</label><button type="button" class="lp-all" id="lpAll">Chấm hết</button></div><div id="lpAns"></div></div>' +
+      '<div class="lp-ans"><div class="lp-bar"><h5 id="lpAnsH"></h5><label><input type="checkbox" id="lpEvery"> Tất cả câu</label><label><input type="checkbox" id="lpAuto"> Tự phát bài mới</label><button type="button" class="lp-all" id="lpAll">Chấm hết</button></div><div id="lpAns"></div></div>' +
       '<div class="lp-note"><p>Ghi chú hiện lên màn học sinh</p><textarea id="lpNote" placeholder="Gõ ý tưởng, từ vựng, khung câu. Học sinh thấy ngay."></textarea></div></div>';
     document.body.appendChild(p); const $p = s => p.querySelector(s);
     const unlock = () => { try { const C = window.AudioContext || window.webkitAudioContext; if (!__liveAc) __liveAc = new C(); if (__liveAc.state === 'suspended') __liveAc.resume(); } catch (e) {} }; unlock(); p.addEventListener('pointerdown', unlock);
     $p('#lpMin').onclick = () => liveMin(!p.classList.contains('min'));
-    $p('#lpEnd').onclick = async () => { if (!confirm('Kết thúc lớp trực tiếp? Học sinh sẽ không nộp bài được nữa.')) return; try { await withTimeout(updateDoc(liveRef(), { active: false }), 5000); } catch (e) {} liveStop(); p.remove(); try { history.replaceState(null, '', '?packageId=' + encodeURIComponent(__pkg.id)); } catch (e) {} };
-    $p('#lpCopy').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(liveLink(LIVE.code)); ok = true; } catch (e) {} $p('#lpCopy').textContent = ok ? 'Đã chép' : 'Giữ vào link để chép'; setTimeout(() => { $p('#lpCopy').textContent = 'Sao chép link'; }, 2500); };
+    const mode = () => {
+      $p('#lpTit').textContent = LIVE.on ? 'Lớp trực tiếp' : 'Bài nộp ở nhà'; $p('.live-dot').style.display = LIVE.on ? '' : 'none'; $p('#lpGo').style.display = LIVE.on ? 'none' : ''; $p('#lpEnd').textContent = LIVE.on ? 'Kết thúc' : 'Đóng';
+      $p('#lpKeep').textContent = LIVE.lock ? 'Link đang khoá, bấm Dạy tiếp để mở lại.' : 'Link nhận bài đến ' + liveDay(LIVE.at + LIVE_KEEP) + ', kể cả sau khi tan lớp.'; $p('#lpEvery').checked = LIVE.all; $p('#lpHs').style.display = LIVE.on ? '' : 'none';
+    };
+    mode(); $p('#lpEvery').onchange = e => { LIVE.all = e.target.checked; livePaint(); };
+    $p('#lpGo').onclick = async () => { try { await withTimeout(updateDoc(liveRef(), { live: true, active: true, idx: __qIdx, at: Date.now() }), 12000, 'mạng chậm'); LIVE.on = true; LIVE.lock = LIVE.all = false; LIVE.sent = __qIdx; mode(); livePaint(); } catch (e) { alert('Chưa mở được lớp: ' + e.message); } };
+    $p('#lpEnd').onclick = async () => {
+      if (LIVE.on) {
+        if (!confirm('Kết thúc buổi dạy? Link vẫn nhận bài đến ' + liveDay(LIVE.at + LIVE_KEEP) + '. Học sinh về nhà mở lại link là nộp được.')) return;
+        try { await withTimeout(updateDoc(liveRef(), { live: false, at: Date.now() }), 8000, 'mạng chậm'); } catch (e) { alert('Chưa kết thúc được: ' + e.message + '. Thử lại nhé.'); return; }
+      }
+      liveStop(); p.remove(); try { history.replaceState(null, '', '?packageId=' + encodeURIComponent(__pkg.id)); } catch (e) {}
+    };
+    $p('#lpCopy').onclick = e => liveCopy(LIVE.code, e.currentTarget);
     $p('#lpQr').onclick = () => $p('#lpJoin').classList.toggle('big');
     $p('#lpPrev').onclick = () => { if (__qIdx > 0) { __qIdx--; renderQNav(); renderQuestion(); } };
     $p('#lpNext').onclick = () => { if (__qIdx < __pkg.questions.length - 1) { __qIdx++; renderQNav(); renderQuestion(); } };
@@ -7288,31 +7343,31 @@ Is it better to read a physical book or an e-book?"></textarea>
     const drawQr = () => { try { $p('#lpQr').textContent = ''; new window.QRCode($p('#lpQr'), { text: liveLink(LIVE.code), width: 480, height: 480, correctLevel: window.QRCode.CorrectLevel.M }); } catch (e) { $p('#lpQr').textContent = LIVE.code; } };
     if (window.QRCode) drawQr(); else { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; sc.onload = drawQr; sc.onerror = () => { $p('#lpQr').textContent = LIVE.code; }; document.head.appendChild(sc); }
     getDoc(liveRef()).then(sn => { if (sn.exists() && !$p('#lpNote').value) $p('#lpNote').value = sn.data().note || ''; }).catch(() => {});
-    LIVE.un.push(onSnapshot(query(collection(db, 'lopNoi', LIVE.code, 'bai'), orderBy('at', 'desc'), limit(200)), sn => {
+    LIVE.un.push(onSnapshot(query(collection(db, 'lopNoi', LIVE.code, 'bai'), orderBy('at', 'desc'), limit(500)), sn => {
       const old = new Set(LIVE.bai.map(a => a.id)); LIVE.bai = sn.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
       const fresh = LIVE.first ? [] : LIVE.bai.filter(a => !old.has(a.id)); LIVE.first = false;
       fresh.forEach(a => { (LIVE.st[a.id] = LIVE.st[a.id] || {}).isNew = true; liveAudio(a).catch(() => {}); if (LIVE.auto) LIVE.autoQ.push(a.id); });   // tải sẵn: bấm nghe là phát liền
       if (fresh.length) { if (!LIVE.auto) liveTing(); liveAutoNext(); }
       livePaint();
     }, e => { const b = document.getElementById('lpAns'); if (b) b.innerHTML = '<p class="lp-empty">Chưa đọc được bài nộp: ' + escapeHtml(e.message) + '</p>'; }));
-    LIVE.un.push(onSnapshot(collection(db, 'lopNoi', LIVE.code, 'hs'), sn => { LIVE.hs = sn.docs.map(d => d.data()).sort((a, b) => String(a.name).localeCompare(String(b.name), 'vi')); livePaint(); }, () => {}));
+    LIVE.un.push(onSnapshot(collection(db, 'lopNoi', LIVE.code, 'hs'), sn => { LIVE.hs = sn.docs.map(d => d.data()).filter(h => h.at > Date.now() - LIVE_STALE).sort((a, b) => String(a.name).localeCompare(String(b.name), 'vi')); livePaint(); }, () => {}));
     liveOnQuestion();
   }
-  const liveList = () => LIVE.bai.filter(a => a.q === __qIdx), liveKq = a => (LIVE.st[a.id] && LIVE.st[a.id].kq) || a.kq;
+  const liveList = () => LIVE.bai.filter(a => LIVE.all || a.q === __qIdx), liveKq = a => (LIVE.st[a.id] && LIVE.st[a.id].kq) || a.kq;
   const LV_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>', LV_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
   function livePaint() {
     const box = document.getElementById('lpAns'); if (!box) return;
     const L = liveList(), other = LIVE.bai.length - L.length;
     document.getElementById('lpHs').innerHTML = LIVE.hs.length ? LIVE.hs.map(h => { const st = h.q === __qIdx && /^(ghi|nop)$/.test(h.st) ? h.st : 'cho'; return '<div class="' + st + '"><img src="' + livePet(h.pet) + '" alt=""><span>' + escapeHtml(String(h.name || '').slice(0, 30)) + '</span><small>' + { cho: 'đang chờ', ghi: 'đang ghi', nop: 'đã nộp' }[st] + '</small></div>'; }).join('') : '<p class="lp-empty">Chưa có học sinh nào vào lớp.</p>';
-    document.getElementById('lpAnsH').textContent = 'Bài nộp câu này: ' + L.length;
+    document.getElementById('lpAnsH').textContent = (LIVE.all ? 'Tất cả bài nộp: ' : 'Bài nộp câu này: ') + L.length + (L.some(a => !liveKq(a)) ? ' · ' + L.filter(a => !liveKq(a)).length + ' chưa chấm' : '');
     document.getElementById('lpAll').style.display = L.filter(a => !liveKq(a)).length > 1 ? '' : 'none';
     box.innerHTML = (L.length ? L.map(a => {
       const s = LIVE.st[a.id] || {}, k = liveKq(a), on = LIVE.play === a.id, ks = k && k.s || {};
-      return '<div class="lp-card' + (s.isNew && !s.heard ? ' new' : '') + '" data-id="' + escapeHtml(a.id) + '"><div class="top"><img src="' + livePet(a.pet) + '" alt=""><div style="min-width:0;flex:1"><div class="nm">' + escapeHtml(String(a.name || 'Học sinh').slice(0, 30)) + '</div><div class="sc">' + Math.floor((a.sec | 0) / 60) + ':' + String((a.sec | 0) % 60).padStart(2, '0') + ' · nộp lúc ' + new Date(a.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '</div></div>' +
+      return '<div class="lp-card' + (s.isNew && !s.heard ? ' new' : '') + '" data-id="' + escapeHtml(a.id) + '"><div class="top"><img src="' + livePet(a.pet) + '" alt=""><div style="min-width:0;flex:1"><div class="nm">' + escapeHtml(String(a.name || 'Học sinh').slice(0, 30)) + '</div><div class="sc">' + Math.floor((a.sec | 0) / 60) + ':' + String((a.sec | 0) % 60).padStart(2, '0') + ' · nộp ' + (new Date(a.at).toDateString() === new Date().toDateString() ? 'lúc ' : liveDay(a.at).slice(0, 5) + ', ') + new Date(a.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '</div>' + (LIVE.all ? '<div class="sc cq">Câu ' + ((a.q | 0) + 1) + ': ' + escapeHtml(String((__pkg.questions[a.q] || {}).text || '').slice(0, 90)) + '</div>' : '') + '</div>' +
         (k ? '<button type="button" class="bd" aria-label="Mở hoặc đóng kết quả">' + liveBand(k.o) + '</button>' : '<button type="button" class="grd"' + (s.run ? ' disabled' : '') + '>' + (s.run === 'cham' ? 'Đang chấm…' : s.run ? 'Chờ lượt' : 'Chấm') + '</button>') +
         '<button type="button" class="ply" aria-label="' + (on && !livePl.paused ? 'Tạm dừng' : 'Nghe') + '">' + (on && !livePl.paused ? LV_PAUSE : LV_PLAY) + '</button></div>' + (on ? '<div class="pg"><i></i></div>' : '') + (s.err ? '<p class="er">' + escapeHtml(s.err) + '</p>' : '') +
         (k && LIVE.open[a.id] ? '<div class="more"><p>Trôi chảy <b>' + liveBand(ks.f) + '</b> · Từ vựng <b>' + liveBand(ks.l) + '</b> · Ngữ pháp <b>' + liveBand(ks.g) + '</b> · Phát âm <b>' + liveBand(ks.p) + '</b></p><p>“' + escapeHtml(k.t) + '”</p>' + (k.e || []).map(e => '<p><del>' + escapeHtml(e.a) + '</del> → <b class="g">' + escapeHtml(e.b || '(bỏ)') + '</b> ' + escapeHtml(e.w) + '</p>').join('') + (k.id ? '<button type="button" class="det">Xem chi tiết trên màn lớn</button>' : '') + '</div>' : '') + '</div>';
-    }).join('') : '<p class="lp-empty">Chưa có bài nộp cho câu này.</p>') + (other ? '<p class="lp-empty">' + other + ' bài nộp ở các câu khác.</p>' : '');
+    }).join('') : '<p class="lp-empty">' + (LIVE.all ? 'Chưa có bài nộp nào.' : 'Chưa có bài nộp cho câu này.') + '</p>') + (other ? '<p class="lp-empty">' + other + ' bài nộp ở các câu khác.</p>' : '');
     livePl.ontimeupdate();
   }
 
