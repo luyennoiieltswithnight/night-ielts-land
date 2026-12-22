@@ -6,6 +6,10 @@ on:
         description: 'Các bộ đề, cách nhau dấu cách (vd: cam13 real9). Để trống = tất cả'
         required: false
         default: ''
+      tests:
+        description: 'Chỉ dò các đề này, cách nhau dấu cách (vd: test6). Để trống = cả bộ'
+        required: false
+        default: ''
       dump:
         description: 'In lời Whisper nghe được của đề có đường dẫn chứa chuỗi này (vd: cam15/test1) để so với transcript'
         required: false
@@ -42,7 +46,10 @@ jobs:
       - run: pip install -q faster-whisper==1.1.1 requests
       - env:
           DUMP: ${{ github.event.inputs.dump }}
-        run: python tools/listening-align/align.py listening/${{ matrix.book }}/test*.html
+          TESTS: ${{ github.event.inputs.tests }}
+        run: |
+          if [ -n "$TESTS" ]; then F=""; for t in $TESTS; do F="$F listening/${{ matrix.book }}/$t.html"; done; else F=$(ls listening/${{ matrix.book }}/test*.html); fi
+          python tools/listening-align/align.py $F
       - uses: actions/upload-artifact@v4
         with:
           name: align-${{ matrix.book }}
@@ -64,4 +71,4 @@ jobs:
           git add listening/*/test*-align.json
           git diff --cached --quiet && echo "Không có gì thay đổi" && exit 0
           git commit -m "Listening: dò lại mốc thời gian transcript bằng Whisper"
-          git pull --rebase -q && git push -q
+          git pull --rebase -X theirs -q && git push -q
