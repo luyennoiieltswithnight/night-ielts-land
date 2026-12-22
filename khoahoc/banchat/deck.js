@@ -40,8 +40,26 @@
       else if (m === 'lid') { back(); bust('khoc', 0, 2); [0, 1, 2, 3, 4, 5].forEach(function (i) { var a = (t * .8 + i / 6) % 1, d = i % 2 ? 1 : -1; r(i % 3 ? '#7CC4EE' : '#F4A6A6', BX + 26 + d * (8 + a * 38), BY - 24 - Math.sin(a * 3.14) * 22 + a * 40, 3, 4); }); front(); }
       else if (m === 'stuck') { back(); bust(t % 4 < 3 ? 'buon' : 'met', Math.sin(t * 22) > 0 && t % 4 < 1 ? 1 : 0, 4); front(); r('#2B1A12', BX - 5, BY - 34, 3, 40); r('#2B1A12', BX + BW + 2, BY - 34, 3, 40); r('#2B1A12', BX - 5, BY - 36, BW + 10, 4); [0, 1, 2, 3].forEach(function (i) { r('#2B1A12', BX + 8 + i * 12, BY - 34, 2, 34); }); }
       else if (m === 'help') { var h = Math.min(1, (t % 3) / 1.6); back(); if (h < 1) { bust('lolang', 0, -h * 20); } front(); r('#E2B07A', BX + 24, 0, 5, 24 - h * 18); if (h >= 1) body(136, G - 17, 0); }
+      else if (m.slice(0, 2) === 'f_') surface(m, t, r, body, bob, run, function (mood, px, py) { x.drawImage(fc(mood), Math.round(px), Math.round(py)); });
       requestAnimationFrame(loop);
     })(t0);
+  }
+
+  /* Cảnh buổi 2: bề mặt là chiếc điện thoại khổng lồ. f_on đứng lên · f_lean tựa vào · f_hook mắc câu · f_go chạy tiếp · f_off nhảy khỏi */
+  function surface(m, t, r, body, bob, run, face) {
+    var X = 58, Y = 62, W = 84;
+    var phone = function (lit, dx) {
+      var o = X + (dx || 0); r('#2B1A12', o, Y, W, 42); r('#4B3A30', o + 1, Y + 1, W - 2, 2); r(lit ? '#8FD3EE' : '#3A2F2A', o + 6, Y + 5, W - 16, 32); r('#6D5648', o + W - 7, Y + 18, 4, 6);
+      if (lit) ['#EF5B5B', '#FFD66B', '#4E9A4B', '#FFFFFF', '#6A4BB0', '#E8762C', '#1F6FA8', '#F4A6A6'].forEach(function (c, i) { r(c, o + 12 + i % 4 * 15, Y + 9 + (i > 3 ? 14 : 0), 9, 9); });
+    };
+    if (m === 'f_on') { phone(1); body(X + 30, Y - 17, 0); }
+    else if (m === 'f_lean') {
+      var q = t % 4, gone = q > 2.2; r('#5B3A21', 40, 101, 120, 3); if (!gone) phone(1); else phone(0, 26 + Math.min(40, (q - 2.2) * 90));
+      if (!gone) face(q > 1.6 ? 'nghi' : 'chao', 40, Y - 31 + bob); else { var f = Math.min(1, (q - 2.2) / .35); face(f < 1 ? 'ngacnhien' : 'choang', 30, Y - 31 + f * f * 39); }
+    }
+    else if (m === 'f_hook') { var d = Math.round(Math.sin(t * 2) * 3); phone(1); r('#6D5648', 99, 0, 1, 18 + d); r('#8B8F99', 98, 16 + d, 3, 5); r('#8B8F99', 100, 20 + d, 6, 2); r('#8B8F99', 104, 17 + d, 2, 4); face(t % 5 < 3 ? 'yeu' : 'met', 79, 20 + d); }
+    else if (m === 'f_go') { r('#2B1A12', 30, 90, 140, 14); r('#6D5648', 32, 91, 136, 4); for (var i = 0; i < 10; i++) r('#FFD66B', 32 + ((i * 14 - t * 40) % 136 + 136) % 136, 92, 5, 2); [40, 100, 156].forEach(function (k) { r('#8B8F99', k, 97, 6, 6); }); body(88, 73, run); r('#FFFFFF', 74 - (t * 40 % 14), 78, 7, 1); r('#FFFFFF', 70 - (t * 34 % 12), 84, 5, 1); }
+    else if (m === 'f_off') { var o = t % 4; phone(o < 1.3); if (o < 1.3) body(X + 30, Y - 17, 0); else if (o < 2) { var j = (o - 1.3) / .7; body(X + 30 + j * 56, Y - 17 - Math.sin(j * 3.14) * 24 + j * 42, 3); } else body(X + 86 + (o - 2) * 40, 87, run); }
   }
 
   /* ---------- Vẽ từng loại slide ---------- */
