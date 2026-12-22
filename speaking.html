@@ -2,6 +2,8 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
+<script>/* 22/12: link lớp trực tiếp mở trên máy học sinh -> trang ghi âm không cần đăng nhập */
+(function(){try{var m=/[?&]live=([A-Za-z0-9]{6})(?:&|$)/.exec(location.search);if(!m)return;var s=null;try{s=JSON.parse(localStorage.getItem('nightSpSess')||'null');}catch(e){}if(!s||s.role!=='admin')location.replace('/noi.html?m='+m[1]);}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Speaking — Night IELTS</title>
 <!-- Favicon + icon "Thêm vào màn hình chính" — đồng bộ với icons/ + manifest.json ở gốc site,
@@ -5700,15 +5702,14 @@ Is it better to read a physical book or an e-book?"></textarea>
       const saveP = setDoc(doc(db, 'speakingAttempts', attemptId), record);
       savedOk = true;   // đã giao cho Firestore (có bộ nhớ đệm trên máy): không xoá các mảnh ghi âm nữa
       if ((await waitMax(saveP.then(() => 'ok'), 6000)) !== 'ok') saveP.catch(e => { console.warn('Lưu bài làm lỗi:', e); try { alert('Mạng yếu nên bài làm chưa lưu lên máy chủ được. Điểm vẫn hiện, nhưng có thể không thấy lại trong lịch sử.'); } catch (x) {} });
-      try { bumpDay(); } catch (e) {}
+      if (!(C && C.guest)) try { bumpDay(); } catch (e) {}
       record.id = attemptId;
-      logPracticeToProgress(record, attemptId);
+      if (!(C && C.guest)) logPracticeToProgress(record, attemptId);
       if (audioChunkCount && !audioHfKey) __audioChunks[attemptId] = chunkDocs;
       // Ghi âm lưu chậm (mạng yếu): xong lúc nào thì ghi bổ sung vào bài làm lúc đó
       if (audioSlow) audioSave.then(r => { if (audioHfKey) return updateDoc(doc(db, 'speakingAttempts', attemptId), { audioHf: audioHfKey, audioChunkCount: 1 }); if (r && r.length) return updateDoc(doc(db, 'speakingAttempts', attemptId), { audioChunkCount: r.length }); }).catch(() => {});
       (hist[q.id] = hist[q.id] || []).push(record);
-      try { liveReport(record, q); } catch (e) {}
-      if (quiet) { C.record = record; spinner.classList.add('hidden'); try { sendSpeakingDocLog(record); } catch (e) {} return; }
+      if (quiet) { C.record = record; spinner.classList.add('hidden'); if (!C.guest) try { sendSpeakingDocLog(record); } catch (e) {} return; }
       __doneQIds[q.id] = record;
       embedPost({ type: 'nv-sp-scored', overall: record.scores && record.scores.overall != null ? record.scores.overall : null, id: record.id });
 
@@ -7117,149 +7118,202 @@ Is it better to read a physical book or an e-book?"></textarea>
 
   // ==========================================
   // LỚP HỌC TRỰC TIẾP (chỉ tài khoản giáo viên/admin tạo được)
-  // Giáo viên bấm "Dạy trực tiếp" -> mã + QR. Học sinh quét vào: câu hỏi do giáo viên điều khiển, ghi chú của
-  // giáo viên hiện trên màn học sinh; học sinh nói -> AI chấm -> kết quả hiện ngay trên màn giáo viên.
-  // Firestore: liveSpeak/{code} = { owner, pkgId, title, idx, note, active, at }, liveSpeak/{code}/answers/{id}
+  // 22/12: giáo viên bấm "Dạy trực tiếp" -> mã + QR. Học sinh mở noi.html?m=<mã> (KHÔNG cần đăng nhập), chọn mascot,
+  // ghi âm trên máy mình rồi nộp -> bản ghi hiện ngay trên bảng này. Giáo viên nghe, bấm "Chấm" thì AI mới chấm.
+  // Firestore: lopNoi/{mã} = { owner, pkgId, title, qs:[{t}], idx, note, active, at }
+  //   /hs/{máy} = { name, pet, st: cho|ghi|nop, q, at } · /am/{bài_i} = { d: Bytes, at } · /bai/{bài} = { sid, name, pet, q, sec, mime, n, at, cham?, kq? }
   // ==========================================
-  const LIVE = { code: params.get('live'), host: false, joined: false, d: null, unsub: null, unsubA: null, answers: [], pendIdx: null };
-  function liveGenCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 6; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }
-  function liveLink(code) { return location.origin + location.pathname + '?packageId=' + encodeURIComponent(__pkg.id) + '&live=' + code; }
+  const LIVE = { code: params.get('live'), host: false, un: [], bai: [], hs: [], blob: {}, rec: {}, open: {}, st: {}, first: true, play: null, auto: false, q: Promise.resolve(), autoQ: [] };
+  function liveGenCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6)); return Array.from(r, x => A[x % 32]).join(''); }
+  function liveLink(code) { return location.origin + '/noi.html?m=' + code; }
+  const livePet = p => { p = String(p || ''); return !/^[a-z0-9_]+$/.test(p) ? '/icons/favicon-32.png' : p.startsWith('night_') ? '/icons/night/' + p + '.png' : '/khoahoc/img/ira/av/av_' + p + '.webp'; };
+  const liveBand = b => b == null ? '–' : (Math.round(b * 2) / 2).toFixed(1);
   function liveCss() {
     if (document.getElementById('live-css')) return;
     const st = document.createElement('style'); st.id = 'live-css';
     st.textContent = `
-.live-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:999px;padding:9px 15px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(135deg,#FF5E7E,#FF9E5E);color:#fff;box-shadow:0 10px 22px -12px rgba(255,94,126,.9);margin-left:auto}
+.live-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:999px;padding:9px 15px;font-weight:800;font-size:13px;cursor:pointer;background:#D9480F;color:#fff;margin-left:auto}
 .live-dot{width:9px;height:9px;border-radius:50%;background:#fff;animation:lvP 1.2s infinite}@keyframes lvP{50%{opacity:.3}}
-#liveBanner{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:20px;background:#24242A;color:#fff;font-weight:800;font-size:14px;margin-bottom:14px}
-#liveBanner .live-dot{background:#FF5E7E}#liveBanner small{font-weight:600;color:#C9C4FF;margin-left:auto}
-#liveNoteCard{background:#FFF8E1;border:2px solid #FFD66B;border-radius:22px;padding:14px 18px;margin-bottom:14px}
-#liveNoteCard h4{margin:0 0 6px;font-size:14px;color:#8A5A00}#liveNoteCard div{white-space:pre-wrap;font-size:16px;line-height:1.6;color:#3A2A00}
-body.sp-live #qNav,body.sp-live #qPrevBtn,body.sp-live #qNextBtn{pointer-events:none;opacity:.45}
-#livePanel{position:fixed;top:12px;right:12px;bottom:12px;width:min(440px,calc(100vw - 24px));z-index:2147483000;background:#fff;border-radius:26px;box-shadow:0 30px 70px -20px rgba(36,36,42,.6);display:flex;flex-direction:column;overflow:hidden;font-family:inherit}
-#livePanel.min{bottom:auto;height:auto}#livePanel.min .lp-body{display:none}
-.lp-head{display:flex;align-items:center;gap:8px;padding:12px 14px;background:#24242A;color:#fff}.lp-head b{flex:1;font-size:14px}.lp-head button{border:0;border-radius:999px;padding:7px 11px;font-weight:800;font-size:12px;cursor:pointer;background:rgba(255,255,255,.12);color:#fff}
-.lp-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
-.lp-join{display:flex;gap:12px;align-items:center;background:#F4F4F7;border-radius:20px;padding:12px}.lp-qr{width:132px;height:132px;flex:none;background:#fff;border-radius:12px;padding:6px;display:grid;place-items:center}.lp-qr img,.lp-qr canvas{width:120px!important;height:120px!important}
-.lp-code{font-size:28px;font-weight:900;letter-spacing:.12em;color:#24242A}.lp-join small{display:block;color:#55555f;font-size:12px;margin:2px 0 8px}
-.lp-join button,.lp-ctl button{border:0;border-radius:999px;padding:8px 12px;font-weight:800;font-size:12.5px;cursor:pointer;background:#24242A;color:#fff}
-.lp-ctl{display:flex;align-items:center;gap:8px}.lp-ctl span{flex:1;font-weight:800;font-size:13px;text-align:center}
-.lp-q{font-size:14.5px;font-weight:700;color:#24242A;background:#EDEEFD;border-radius:14px;padding:10px 12px}
-.lp-note textarea{width:100%;box-sizing:border-box;min-height:84px;border:1.5px solid #FFD66B;background:#FFFBEA;border-radius:14px;padding:10px 12px;font:15px/1.5 inherit;resize:vertical;outline:0}
-.lp-note p{margin:0 0 5px;font-size:12px;font-weight:800;color:#8A5A00}
-.lp-ans h5{margin:0 0 6px;font-size:13px;color:#55555f}.lp-card{border-radius:18px;background:#F4F4F7;padding:10px 12px;margin-bottom:8px;cursor:pointer}
-.lp-card .top{display:flex;align-items:center;gap:10px}.lp-card .bd{width:46px;height:46px;border-radius:14px;background:#24242A;color:#FFD66B;display:grid;place-items:center;font-weight:900;font-size:17px;flex:none}
-.lp-card .nm{font-weight:800;font-size:14px}.lp-card .sc{font-size:11.5px;color:#55555f}
-.lp-card .more{display:none;margin-top:8px;font-size:13.5px;line-height:1.55}.lp-card.open .more{display:block}.lp-card .more p{margin:0 0 6px}
-.lp-card .ed{color:#55555f}.lp-card .ed del{color:#C0392B}.lp-card .ed b{color:#15803D}
-.lp-empty{color:#8f90a0;font-size:13px;text-align:center;padding:12px}
-@media(max-width:700px){#livePanel{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:72vh}}`;
+#livePanel{position:fixed;top:12px;right:12px;bottom:12px;width:min(440px,calc(100vw - 24px));z-index:2147483000;background:#fff;color:#24242A;border-radius:26px;box-shadow:0 30px 70px -20px rgba(36,36,42,.6);display:flex;flex-direction:column;overflow:hidden;font-family:inherit}
+#livePanel.min{bottom:auto;height:auto;width:auto}#livePanel.min .lp-body{display:none}#livePanel button{font-family:inherit}
+.lp-head{display:flex;align-items:center;gap:8px;padding:12px 14px;background:#24242A;color:#fff}.lp-head b{flex:1;font-size:15px}.lp-head button{border:0;border-radius:999px;min-height:38px;padding:7px 13px;font-weight:800;font-size:13px;cursor:pointer;background:#3D3D47;color:#fff}
+.lp-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+.lp-join{display:flex;gap:12px;align-items:center;background:#F4F4F7;border-radius:20px;padding:12px}.lp-qr{width:132px;height:132px;flex:none;background:#fff;border-radius:12px;padding:6px;display:grid;place-items:center;cursor:zoom-in}.lp-qr img,.lp-qr canvas{width:120px!important;height:120px!important}
+.lp-join.big{flex-direction:column}.lp-join.big .lp-qr{width:min(372px,100%);height:auto;aspect-ratio:1}.lp-join.big .lp-qr img,.lp-join.big .lp-qr canvas{width:100%!important;height:auto!important}
+.lp-code{font-size:28px;font-weight:900;letter-spacing:.12em}.lp-join small{display:block;color:#55555f;font-size:12.5px;margin:2px 0 8px}
+.lp-join button,.lp-ctl button,.lp-all{border:0;border-radius:999px;min-height:42px;padding:8px 15px;font-weight:800;font-size:13.5px;cursor:pointer;background:#24242A;color:#fff}
+.lp-ctl{display:flex;align-items:center;gap:8px}.lp-ctl span{flex:1;font-weight:800;font-size:14px;text-align:center}.lp-ctl button:disabled{opacity:.35}
+.lp-q{font-size:14.5px;font-weight:700;background:#EDEEFD;border-radius:14px;padding:10px 12px}
+.lp-note textarea{width:100%;box-sizing:border-box;min-height:64px;border:1.5px solid #E5B94A;background:#FFFBEA;border-radius:14px;padding:10px 12px;font:16px/1.5 inherit;resize:vertical;outline:0}.lp-note p{margin:0 0 5px;font-size:13px;font-weight:800;color:#7A4D00}
+.lp-hs{display:flex;flex-wrap:wrap;gap:8px}.lp-hs div{width:62px;text-align:center;font-size:11.5px;font-weight:700;line-height:1.25}.lp-hs img{display:block;width:46px;height:46px;margin:0 auto 3px;object-fit:contain;border-radius:50%;background:#F4F4F7;padding:4px;box-sizing:border-box;border:3px solid #D9D9E0}
+.lp-hs .ghi img{border-color:#D9480F;animation:lvP 1.2s infinite}.lp-hs .nop img{border-color:#177245}.lp-hs span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-hs small{color:#55555f;font-size:10.5px}
+.lp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}.lp-bar h5{margin:0;font-size:14.5px;flex:1 1 auto}.lp-bar label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;min-height:40px}.lp-bar input{width:20px;height:20px}.lp-all{background:#5146B8}
+.lp-card{border-radius:18px;background:#F4F4F7;padding:11px 12px;margin-top:8px}.lp-card.new{background:#FFEFD9}
+.lp-card .top{display:flex;align-items:center;gap:10px}.lp-card .top>img{width:48px;height:48px;object-fit:contain;flex:none}.lp-card .nm{font-weight:800;font-size:15px;overflow-wrap:anywhere}.lp-card .sc{font-size:12.5px;color:#55555f}
+.lp-card .ply,.lp-card .grd{border:0;border-radius:999px;min-height:46px;font-weight:800;font-size:14px;cursor:pointer;padding:0 16px;flex:none}.lp-card .ply{width:52px;height:52px;padding:0;display:grid;place-items:center;background:#D9480F;color:#fff}.lp-card .ply svg{width:22px;height:22px}.lp-card .grd{background:#5146B8;color:#fff}.lp-card .grd:disabled{opacity:.55}
+.lp-card .pg{height:6px;background:#DDDCE6;border-radius:9px;margin-top:10px;cursor:pointer}.lp-card .pg i{display:block;height:100%;width:0;background:#D9480F;border-radius:9px}
+.lp-card .bd{width:52px;height:46px;border-radius:14px;background:#24242A;color:#FFD66B;display:grid;place-items:center;font-weight:900;font-size:18px;flex:none;border:0;cursor:pointer}
+.lp-card .er{color:#B42318;font-size:13px;margin:8px 0 0}.lp-card .more{margin-top:10px;font-size:14px;line-height:1.55}.lp-card .more p{margin:0 0 7px}.lp-card .more del{color:#B42318}.lp-card .more b.g{color:#177245}.lp-card .det{border:0;border-radius:999px;background:#24242A;color:#fff;font-weight:800;font-size:13px;min-height:40px;padding:0 15px;cursor:pointer}
+.lp-empty{color:#6B6B78;font-size:13.5px;text-align:center;padding:12px;margin:0}
+@media(max-width:700px){#livePanel{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:72vh}}@media(prefers-reduced-motion:reduce){.live-dot,.lp-hs .ghi img{animation:none}}`;
     document.head.appendChild(st);
   }
   function liveInit(uid, role) {
+    if (role !== 'admin') { if (LIVE.code) location.replace(liveLink(LIVE.code)); return; }
     liveCss();
-    if (role === 'admin') {
-      if (!document.getElementById('liveStartBtn')) {
-        const b = document.createElement('button'); b.id = 'liveStartBtn'; b.type = 'button'; b.className = 'live-btn';
-        b.innerHTML = '<span class="live-dot"></span> Dạy trực tiếp';
-        b.onclick = () => liveHostStart(LIVE.code);
-        const crumb = document.querySelector('.pv-crumb'); if (crumb) { crumb.style.display = 'flex'; crumb.style.alignItems = 'center'; crumb.appendChild(b); }
-      }
-      if (LIVE.code) liveHostStart(LIVE.code);
-      return;
+    if (!document.getElementById('liveStartBtn')) {
+      const b = document.createElement('button'); b.id = 'liveStartBtn'; b.type = 'button'; b.className = 'live-btn';
+      b.innerHTML = '<span class="live-dot"></span> Dạy trực tiếp';
+      b.onclick = () => liveHostStart(LIVE.code);
+      const crumb = document.querySelector('.pv-crumb'); if (crumb) { crumb.style.display = 'flex'; crumb.style.alignItems = 'center'; crumb.appendChild(b); }
     }
-    if (LIVE.code) liveJoin(uid);
+    if (LIVE.code) authReady.then(() => liveHostStart(LIVE.code));
   }
-  // ---------- HỌC SINH ----------
-  function liveJoin(uid) {
-    LIVE.joined = true;
-    const left = document.querySelector('.pv-left');
-    if (!document.getElementById('liveBanner')) left.insertAdjacentHTML('afterbegin', '<div id="liveBanner"><span class="live-dot"></span> Đang học trực tiếp cùng giáo viên <small>Câu hỏi do giáo viên chọn</small></div><div id="liveNoteCard" class="hidden"><h4>📌 Ghi chú của giáo viên</h4><div id="liveNoteText"></div></div>');
-    document.body.classList.add('sp-live');
-    LIVE.unsub = onSnapshot(doc(db, 'liveSpeak', LIVE.code), sn => {
-      const d = sn.exists() ? sn.data() : null; LIVE.d = d;
-      if (!d || !d.active) {
-        document.body.classList.remove('sp-live');
-        document.getElementById('liveBanner').innerHTML = '<span class="live-dot" style="background:#8f90a0;animation:none"></span> Buổi học trực tiếp đã kết thúc — bạn có thể tự luyện tiếp';
-        document.getElementById('liveNoteCard').classList.add('hidden'); return;
-      }
-      const nc = document.getElementById('liveNoteCard');
-      nc.classList.toggle('hidden', !String(d.note || '').trim());
-      document.getElementById('liveNoteText').textContent = d.note || '';
-      const i = Math.max(0, Math.min(__pkg.questions.length - 1, d.idx | 0));
-      if (i !== __qIdx) { if (practiceBusy()) LIVE.pendIdx = i; else { __qIdx = i; renderQNav(); renderQuestion(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
-    }, e => { console.warn('Lớp trực tiếp:', e); document.getElementById('liveBanner').innerHTML = 'Chưa vào được lớp trực tiếp (mã sai hoặc chưa được cấp quyền).'; });
-    setInterval(() => { if (LIVE.pendIdx != null && !practiceBusy()) { __qIdx = LIVE.pendIdx; LIVE.pendIdx = null; renderQNav(); renderQuestion(); } }, 1500);
-  }
-  function liveReport(rec, q) {
-    if (!LIVE.joined || !LIVE.code || !LIVE.d || !LIVE.d.active) return;
-    const u = auth.currentUser || {};
-    const sc = rec.scores || {};
-    addDoc(collection(db, 'liveSpeak', LIVE.code, 'answers'), {
-      uid: u.uid || window.__currentUid || '', name: (u.displayName || u.email || 'Học sinh').slice(0, 60), qIdx: __pkg.questions.findIndex(x => x.id === q.id), qText: String(q.text).slice(0, 300),
-      overall: sc.overall != null ? sc.overall : null, scores: { fluency: sc.fluency ?? null, lexical: sc.lexical ?? null, grammar: sc.grammar ?? null, pronunciation: sc.pronunciation ?? null },
-      transcript: String(rec.transcript || '').slice(0, 2500), corrected: rec.corrected ? String(rec.corrected).slice(0, 2500) : null,
-      edits: (rec.edits || []).slice(0, 15).map(e => ({ find: e.find, replace: e.replace, why: String(e.why || '').slice(0, 160) })), attemptId: rec.id || null, at: Date.now()
-    }).catch(e => console.warn('Không gửi được kết quả lên lớp:', e));
-  }
-  // ---------- GIÁO VIÊN ----------
-  let __liveNoteT = null;
+  const liveRef = (...p) => doc(db, 'lopNoi', LIVE.code, ...p);
   async function liveHostStart(code) {
-    LIVE.host = true;
-    if (!code) {
-      code = liveGenCode();
-      try { await setDoc(doc(db, 'liveSpeak', code), { owner: window.__currentUid, pkgId: __pkg.id, title: __pkg.title || '', idx: __qIdx, note: '', active: true, at: Date.now() }); }
-      catch (e) { alert('Chưa tạo được lớp trực tiếp: ' + e.message + '\n(Cần thêm quyền "liveSpeak" trong Firestore Rules.)'); LIVE.host = false; return; }
-      LIVE.code = code;
-      try { history.replaceState(null, '', '?packageId=' + encodeURIComponent(__pkg.id) + '&live=' + code); } catch (e) {}
-    } else {
-      LIVE.code = code;
-      try { await updateDoc(doc(db, 'liveSpeak', code), { active: true, idx: __qIdx }); } catch (e) {}
-    }
-    livePanel();
+    if (LIVE.host) { const p = document.getElementById('livePanel'); if (p) p.classList.remove('min'); return; }
+    LIVE.host = true; const isNew = !code; LIVE.code = code || liveGenCode();
+    // mở lại phòng cũ (tải lại trang): giữ ghi chú và các bài đã nộp
+    const d = { owner: window.__currentUid, pkgId: __pkg.id, title: String(__pkg.title || '').slice(0, 200), qs: __pkg.questions.map(q => ({ t: String(q.text || '').slice(0, 1500) })), idx: __qIdx, active: true, at: Date.now() };
+    if (isNew) d.note = '';
+    try { await withTimeout(setDoc(doc(db, 'lopNoi', LIVE.code), d, { merge: true }), 12000, 'mạng chậm'); }
+    catch (e) { alert('Chưa tạo được lớp trực tiếp: ' + e.message); LIVE.host = false; if (isNew) LIVE.code = null; return; }
+    try { history.replaceState(null, '', '?packageId=' + encodeURIComponent(__pkg.id) + '&live=' + LIVE.code); } catch (e) {}
+    livePanel(); setTimeout(liveClean, 8000);
+  }
+  // Dọn phòng cũ quá 7 ngày (kèm file ghi âm) để không đầy kho
+  async function liveClean() {
+    try {
+      const sn = await getDocs(query(collection(db, 'lopNoi'), where('owner', '==', window.__currentUid)));
+      for (const r of sn.docs.filter(r => r.id !== LIVE.code && (r.data().at || 0) < Date.now() - 7 * 86400000).slice(0, 5)) {
+        for (const sub of ['am', 'bai', 'hs']) { const l = await getDocs(collection(db, 'lopNoi', r.id, sub)); await Promise.all(l.docs.map(x => deleteDoc(x.ref))); }
+        await deleteDoc(r.ref);
+      }
+    } catch (e) { console.warn('Dọn phòng cũ:', e); }
   }
   function liveOnQuestion() {
-    if (!LIVE.host || !LIVE.code) return;
-    updateDoc(doc(db, 'liveSpeak', LIVE.code), { idx: __qIdx }).catch(() => {});
-    livePaintAnswers();
-    const qs = document.getElementById('lpQ'); if (qs) { qs.textContent = (__qIdx + 1) + '. ' + String(__pkg.questions[__qIdx].text).split(/you should say/i)[0]; document.getElementById('lpCnt').textContent = 'Câu ' + (__qIdx + 1) + ' / ' + __pkg.questions.length; }
+    if (!LIVE.host || !LIVE.code || !document.getElementById('livePanel')) return;
+    if (LIVE.sent !== __qIdx) { LIVE.sent = __qIdx; updateDoc(liveRef(), { idx: __qIdx }).catch(() => {}); }
+    const n = __pkg.questions.length;
+    document.getElementById('lpQ').textContent = (__qIdx + 1) + '. ' + String(__pkg.questions[__qIdx].text).split(/you should say/i)[0];
+    document.getElementById('lpCnt').textContent = 'Câu ' + (__qIdx + 1) + ' / ' + n;
+    document.getElementById('lpPrev').disabled = !__qIdx; document.getElementById('lpNext').disabled = __qIdx >= n - 1;
+    livePaint();
   }
+  /* ---- âm thanh ---- */
+  function liveAudio(a) {
+    return LIVE.blob[a.id] || (LIVE.blob[a.id] = (async () => {
+      const L = await Promise.all(Array.from({ length: Math.min(20, a.n | 0) }, async (_, i) => {
+        for (let k = 0; k < 4; k++) { const s = await getDoc(liveRef('am', a.id + '_' + i)); if (s.exists()) return s.data().d.toUint8Array(); await new Promise(r => setTimeout(r, 500)); }
+        throw new Error('thiếu dữ liệu ghi âm');
+      }));
+      const b = new Blob(L, { type: /^audio\/[\w.+-]+$/.test(a.mime) ? a.mime : 'audio/mpeg' }); return { blob: b, url: URL.createObjectURL(b) };
+    })().catch(e => { delete LIVE.blob[a.id]; throw e; }));
+  }
+  const livePl = new Audio(); livePl.preload = 'auto';
+  livePl.ontimeupdate = () => { const a = LIVE.bai.find(x => x.id === LIVE.play), el = a && document.querySelector('.lp-card[data-id="' + a.id + '"] .pg i'); if (el) el.style.width = Math.min(100, livePl.currentTime / (isFinite(livePl.duration) && livePl.duration || a.sec || 1) * 100) + '%'; };
+  livePl.onended = () => { LIVE.play = null; livePaint(); liveAutoNext(); };
+  async function livePlay(id) {
+    const a = LIVE.bai.find(x => x.id === id); if (!a) return;
+    if (LIVE.play === id) { if (livePl.paused) livePl.play().catch(() => {}); else livePl.pause(); livePaint(); return; }
+    LIVE.play = id; LIVE.st[id] = Object.assign(LIVE.st[id] || {}, { heard: true, err: '' }); livePaint();
+    try { const f = await liveAudio(a); if (LIVE.play !== id) return; livePl.src = f.url; await livePl.play(); }
+    catch (e) { if (LIVE.play === id) LIVE.play = null; if (e.name !== 'AbortError') LIVE.st[id].err = e.name === 'NotAllowedError' ? 'Bấm nút nghe để phát.' : 'Chưa phát được: ' + e.message; }
+    livePaint();
+  }
+  function liveAutoNext() { if (!LIVE.auto || LIVE.play) return; const id = LIVE.autoQ.shift(); if (id) livePlay(id); }
+  let __liveAc = null;
+  function liveTing() { try { if (!__liveAc) return; const t = __liveAc.currentTime; [[880, 0], [1320, .11]].forEach(p => { const o = __liveAc.createOscillator(), g = __liveAc.createGain(); o.frequency.value = p[0]; g.gain.setValueAtTime(.12, t + p[1]); g.gain.exponentialRampToValueAtTime(.001, t + p[1] + .25); o.connect(g).connect(__liveAc.destination); o.start(t + p[1]); o.stop(t + p[1] + .26); }); } catch (e) {} }
+  /* ---- AI chấm: chỉ khi giáo viên bấm, lần lượt từng bài ---- */
+  function liveScore(id) {
+    const a = LIVE.bai.find(x => x.id === id), s = LIVE.st[id] = LIVE.st[id] || {}; if (!a || s.run) return;
+    s.run = 'cho'; s.err = ''; livePaint(); const code = LIVE.code;
+    LIVE.q = LIVE.q.then(async () => {
+      if (LIVE.code !== code) return;
+      s.run = 'cham'; livePaint(); const ref = doc(db, 'lopNoi', code, 'bai', id); updateDoc(ref, { cham: true }).catch(() => {});
+      let ctx = null;
+      try {
+        const f = await liveAudio(a);
+        for (let k = 0; k < 2; k++) {
+          ctx = { pkg: __pkg, qIdx: a.q, blob: f.blob, history: {}, quiet: true, guest: a.name };
+          await window.scoreRecording(ctx);
+          if (ctx.record || !/bận|quá lâu|quá tải|mạng|timeout/i.test(ctx.error || '')) break;
+          if (!k) await new Promise(r => setTimeout(r, 12000));
+        }
+        const r = ctx.record; if (!r) throw new Error(ctx.error || 'AI chưa chấm được');
+        LIVE.rec[id] = r; const sc = r.scores || {}, v = x => x == null ? null : x, disp = SPCore.displayBand(r);
+        s.kq = { id: r.id || '', o: v(disp && disp.band), s: { f: v(sc.fluency), l: v(sc.lexical), g: v(sc.grammar), p: v(sc.pronunciation) }, t: String(r.transcript || '').slice(0, 2500), c: r.corrected ? String(r.corrected).slice(0, 2500) : '',
+          e: (r.edits || []).filter(e => e.status !== 'uncertain').slice(0, 12).map(e => ({ a: String(e.find || '').slice(0, 200), b: String(e.replace || '').slice(0, 200), w: String(e.why || '').slice(0, 200) })) };
+        LIVE.open[id] = true;
+        await updateDoc(ref, { kq: s.kq, cham: false });
+      } catch (e) { if (!s.kq) { s.err = 'Chưa chấm được: ' + e.message; updateDoc(ref, { cham: false }).catch(() => {}); } }
+      s.run = ''; livePaint();
+    });
+  }
+  async function liveDetail(id) {
+    const a = LIVE.bai.find(x => x.id === id), k = (LIVE.st[id] && LIVE.st[id].kq) || (a && a.kq); if (!k) return;
+    let r = LIVE.rec[id];
+    if (!r && k.id) { try { const sn = await getDoc(doc(db, 'speakingAttempts', k.id)); if (sn.exists()) r = LIVE.rec[id] = Object.assign({}, sn.data(), { id: k.id }); } catch (e) {} }
+    if (!r) { alert('Chưa mở được bản chấm chi tiết.'); return; }
+    if (__qIdx !== a.q) { __qIdx = a.q; renderQNav(); renderQuestion(); }
+    livePl.pause(); liveMin(true); showResult(r); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function liveMin(on) { const p = document.getElementById('livePanel'); if (!p) return; p.classList.toggle('min', on); document.getElementById('lpMin').textContent = on ? 'Mở bảng' : 'Thu nhỏ'; }
+  function liveStop() { LIVE.un.forEach(f => f()); LIVE.un = []; livePl.pause(); LIVE.play = null; Object.values(LIVE.blob).forEach(p => p.then(f => URL.revokeObjectURL(f.url)).catch(() => {})); Object.assign(LIVE, { host: false, code: null, bai: [], hs: [], blob: {}, rec: {}, open: {}, st: {}, first: true, autoQ: [], sent: undefined }); }
+  let __liveNoteT = null;
   function livePanel() {
-    let p = document.getElementById('livePanel');
-    if (!p) {
-      p = document.createElement('div'); p.id = 'livePanel';
-      p.innerHTML = '<div class="lp-head"><span class="live-dot" style="background:#FF5E7E"></span><b>Lớp trực tiếp</b><button type="button" id="lpMin">Thu nhỏ</button><button type="button" id="lpEnd">Kết thúc</button></div>' +
-        '<div class="lp-body"><div class="lp-join"><div class="lp-qr" id="lpQr"></div><div style="min-width:0"><small>Học sinh quét QR hoặc mở link</small><div class="lp-code">' + LIVE.code + '</div><small style="word-break:break-all">' + escapeHtml(liveLink(LIVE.code)) + '</small><button type="button" id="lpCopy">Sao chép link</button></div></div>' +
-        '<div class="lp-ctl"><button type="button" id="lpPrev">◀ Câu trước</button><span id="lpCnt"></span><button type="button" id="lpNext">Câu sau ▶</button></div><div class="lp-q" id="lpQ"></div>' +
-        '<div class="lp-note"><p>📌 Ghi chú hiện lên màn học sinh</p><textarea id="lpNote" placeholder="Gõ ý tưởng, từ vựng, khung câu… học sinh thấy ngay"></textarea></div>' +
-        '<div class="lp-ans"><h5 id="lpAnsH">Câu trả lời của học sinh</h5><div id="lpAns"></div></div></div>';
-      document.body.appendChild(p);
-      p.querySelector('#lpMin').onclick = () => { p.classList.toggle('min'); p.querySelector('#lpMin').textContent = p.classList.contains('min') ? 'Mở' : 'Thu nhỏ'; };
-      p.querySelector('#lpEnd').onclick = async () => { if (!confirm('Kết thúc buổi học trực tiếp? Học sinh sẽ không nhận câu hỏi mới nữa.')) return; try { await updateDoc(doc(db, 'liveSpeak', LIVE.code), { active: false }); } catch (e) {} if (LIVE.unsubA) LIVE.unsubA(); p.remove(); LIVE.host = false; LIVE.code = null; try { history.replaceState(null, '', '?packageId=' + encodeURIComponent(__pkg.id)); } catch (e) {} };
-      p.querySelector('#lpCopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(liveLink(LIVE.code)); p.querySelector('#lpCopy').textContent = 'Đã chép ✓'; };
-      p.querySelector('#lpPrev').onclick = () => { if (__qIdx > 0) { __qIdx--; renderQNav(); renderQuestion(); } };
-      p.querySelector('#lpNext').onclick = () => { if (__qIdx < __pkg.questions.length - 1) { __qIdx++; renderQNav(); renderQuestion(); } };
-      p.querySelector('#lpNote').oninput = e => { clearTimeout(__liveNoteT); const v = e.target.value.slice(0, 2000); __liveNoteT = setTimeout(() => updateDoc(doc(db, 'liveSpeak', LIVE.code), { note: v }).catch(() => {}), 500); };
-      p.querySelector('#lpAns').onclick = e => { const c = e.target.closest('.lp-card'); if (c) c.classList.toggle('open'); };
-      const qr = p.querySelector('#lpQr');
-      const drawQr = () => { try { new window.QRCode(qr, { text: liveLink(LIVE.code), width: 120, height: 120, correctLevel: window.QRCode.CorrectLevel.M }); } catch (e) { qr.textContent = LIVE.code; } };
-      if (window.QRCode) drawQr(); else { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; sc.onload = drawQr; sc.onerror = () => { qr.textContent = LIVE.code; }; document.head.appendChild(sc); }
-      getDoc(doc(db, 'liveSpeak', LIVE.code)).then(sn => { if (sn.exists()) p.querySelector('#lpNote').value = sn.data().note || ''; }).catch(() => {});
-      if (LIVE.unsubA) LIVE.unsubA();
-      LIVE.unsubA = onSnapshot(query(collection(db, 'liveSpeak', LIVE.code, 'answers'), orderBy('at', 'desc'), limit(200)), sn => {
-        LIVE.answers = []; sn.forEach(d => LIVE.answers.push(Object.assign({ id: d.id }, d.data()))); livePaintAnswers();
-      }, e => { document.getElementById('lpAns').innerHTML = '<p class="lp-empty">Chưa đọc được câu trả lời: ' + escapeHtml(e.message) + '</p>'; });
-    }
+    const p = document.createElement('div'); p.id = 'livePanel';
+    p.innerHTML = '<div class="lp-head"><span class="live-dot" style="background:#FF5E7E"></span><b>Lớp trực tiếp</b><button type="button" id="lpMin">Thu nhỏ</button><button type="button" id="lpEnd">Kết thúc</button></div>' +
+      '<div class="lp-body"><div class="lp-join" id="lpJoin"><div class="lp-qr" id="lpQr" role="button" tabindex="0" aria-label="Phóng to mã QR"></div><div style="min-width:0"><small>Học sinh quét QR hoặc mở link, không cần đăng nhập</small><div class="lp-code">' + LIVE.code + '</div><small style="word-break:break-all">' + escapeHtml(liveLink(LIVE.code)) + '</small><button type="button" id="lpCopy">Sao chép link</button></div></div>' +
+      '<div class="lp-hs" id="lpHs"></div><div class="lp-ctl"><button type="button" id="lpPrev">Câu trước</button><span id="lpCnt"></span><button type="button" id="lpNext">Câu sau</button></div><div class="lp-q" id="lpQ"></div>' +
+      '<div class="lp-ans"><div class="lp-bar"><h5 id="lpAnsH"></h5><label><input type="checkbox" id="lpAuto"> Tự phát bài mới</label><button type="button" class="lp-all" id="lpAll">Chấm hết</button></div><div id="lpAns"></div></div>' +
+      '<div class="lp-note"><p>Ghi chú hiện lên màn học sinh</p><textarea id="lpNote" placeholder="Gõ ý tưởng, từ vựng, khung câu. Học sinh thấy ngay."></textarea></div></div>';
+    document.body.appendChild(p); const $p = s => p.querySelector(s);
+    const unlock = () => { try { const C = window.AudioContext || window.webkitAudioContext; if (!__liveAc) __liveAc = new C(); if (__liveAc.state === 'suspended') __liveAc.resume(); } catch (e) {} }; unlock(); p.addEventListener('pointerdown', unlock);
+    $p('#lpMin').onclick = () => liveMin(!p.classList.contains('min'));
+    $p('#lpEnd').onclick = async () => { if (!confirm('Kết thúc lớp trực tiếp? Học sinh sẽ không nộp bài được nữa.')) return; try { await withTimeout(updateDoc(liveRef(), { active: false }), 5000); } catch (e) {} liveStop(); p.remove(); try { history.replaceState(null, '', '?packageId=' + encodeURIComponent(__pkg.id)); } catch (e) {} };
+    $p('#lpCopy').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(liveLink(LIVE.code)); ok = true; } catch (e) {} $p('#lpCopy').textContent = ok ? 'Đã chép' : 'Giữ vào link để chép'; setTimeout(() => { $p('#lpCopy').textContent = 'Sao chép link'; }, 2500); };
+    $p('#lpQr').onclick = () => $p('#lpJoin').classList.toggle('big');
+    $p('#lpPrev').onclick = () => { if (__qIdx > 0) { __qIdx--; renderQNav(); renderQuestion(); } };
+    $p('#lpNext').onclick = () => { if (__qIdx < __pkg.questions.length - 1) { __qIdx++; renderQNav(); renderQuestion(); } };
+    $p('#lpNote').oninput = e => { clearTimeout(__liveNoteT); const v = e.target.value.slice(0, 2000), ref = liveRef(); __liveNoteT = setTimeout(() => updateDoc(ref, { note: v }).catch(() => {}), 400); };
+    $p('#lpAuto').onchange = e => { LIVE.auto = e.target.checked; LIVE.autoQ = []; if (LIVE.auto && !LIVE.play) { livePl.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; livePl.play().catch(() => {}); } };   // iPad: mở khoá phát tự động ngay trong lúc bấm
+    $p('#lpAll').onclick = () => liveList().forEach(a => { if (!liveKq(a)) liveScore(a.id); });
+    $p('#lpAns').onclick = e => {
+      const c = e.target.closest('.lp-card'), id = c && c.dataset.id; if (!id) return;
+      if (e.target.closest('.ply')) livePlay(id); else if (e.target.closest('.grd')) liveScore(id); else if (e.target.closest('.det')) liveDetail(id);
+      else if (e.target.closest('.bd')) { LIVE.open[id] = !LIVE.open[id]; livePaint(); }
+      else if (e.target.closest('.pg') && LIVE.play === id) { const r = e.target.closest('.pg').getBoundingClientRect(), a = LIVE.bai.find(x => x.id === id); livePl.currentTime = (e.clientX - r.left) / r.width * (isFinite(livePl.duration) ? livePl.duration : a.sec || 0); }
+    };
+    const drawQr = () => { try { $p('#lpQr').textContent = ''; new window.QRCode($p('#lpQr'), { text: liveLink(LIVE.code), width: 480, height: 480, correctLevel: window.QRCode.CorrectLevel.M }); } catch (e) { $p('#lpQr').textContent = LIVE.code; } };
+    if (window.QRCode) drawQr(); else { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; sc.onload = drawQr; sc.onerror = () => { $p('#lpQr').textContent = LIVE.code; }; document.head.appendChild(sc); }
+    getDoc(liveRef()).then(sn => { if (sn.exists() && !$p('#lpNote').value) $p('#lpNote').value = sn.data().note || ''; }).catch(() => {});
+    LIVE.un.push(onSnapshot(query(collection(db, 'lopNoi', LIVE.code, 'bai'), orderBy('at', 'desc'), limit(200)), sn => {
+      const old = new Set(LIVE.bai.map(a => a.id)); LIVE.bai = sn.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
+      const fresh = LIVE.first ? [] : LIVE.bai.filter(a => !old.has(a.id)); LIVE.first = false;
+      fresh.forEach(a => { (LIVE.st[a.id] = LIVE.st[a.id] || {}).isNew = true; liveAudio(a).catch(() => {}); if (LIVE.auto) LIVE.autoQ.push(a.id); });   // tải sẵn: bấm nghe là phát liền
+      if (fresh.length) { if (!LIVE.auto) liveTing(); liveAutoNext(); }
+      livePaint();
+    }, e => { const b = document.getElementById('lpAns'); if (b) b.innerHTML = '<p class="lp-empty">Chưa đọc được bài nộp: ' + escapeHtml(e.message) + '</p>'; }));
+    LIVE.un.push(onSnapshot(collection(db, 'lopNoi', LIVE.code, 'hs'), sn => { LIVE.hs = sn.docs.map(d => d.data()).sort((a, b) => String(a.name).localeCompare(String(b.name), 'vi')); livePaint(); }, () => {}));
     liveOnQuestion();
   }
-  function livePaintAnswers() {
+  const liveList = () => LIVE.bai.filter(a => a.q === __qIdx), liveKq = a => (LIVE.st[a.id] && LIVE.st[a.id].kq) || a.kq;
+  const LV_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>', LV_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+  function livePaint() {
     const box = document.getElementById('lpAns'); if (!box) return;
-    const fb = b => b == null ? '–' : (Math.round(b * 2) / 2).toFixed(1);
-    const L = LIVE.answers.filter(a => a.qIdx === __qIdx);
-    document.getElementById('lpAnsH').textContent = 'Câu trả lời cho câu này (' + L.length + ') · bấm để xem chi tiết';
-    box.innerHTML = L.length ? L.map(a => '<div class="lp-card"><div class="top"><div class="bd">' + fb(a.overall) + '</div><div style="min-width:0"><div class="nm">' + escapeHtml(a.name || 'Học sinh') + '</div><div class="sc">Trôi chảy ' + fb(a.scores && a.scores.fluency) + ' · Từ vựng ' + fb(a.scores && a.scores.lexical) + ' · Ngữ pháp ' + fb(a.scores && a.scores.grammar) + ' · Phát âm ' + fb(a.scores && a.scores.pronunciation) + ' · ' + new Date(a.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '</div></div></div>' +
-      '<div class="more"><p><b>Học sinh nói:</b> “' + escapeHtml(a.transcript || '') + '”</p>' + (a.corrected ? '<p><b style="color:#15803D">Bài đã sửa:</b> ' + escapeHtml(a.corrected) + '</p>' : '') +
-      (a.edits && a.edits.length ? '<div class="ed">' + a.edits.map(e => '<p><del>' + escapeHtml(e.find) + '</del> → <b>' + escapeHtml(e.replace || '(bỏ)') + '</b> <small>' + escapeHtml(e.why || '') + '</small></p>').join('') + '</div>' : '') + '</div></div>').join('')
-      : '<p class="lp-empty">Chưa có học sinh nào trả lời câu này.</p>';
+    const L = liveList(), other = LIVE.bai.length - L.length;
+    document.getElementById('lpHs').innerHTML = LIVE.hs.length ? LIVE.hs.map(h => { const st = h.q === __qIdx && /^(ghi|nop)$/.test(h.st) ? h.st : 'cho'; return '<div class="' + st + '"><img src="' + livePet(h.pet) + '" alt=""><span>' + escapeHtml(String(h.name || '').slice(0, 30)) + '</span><small>' + { cho: 'đang chờ', ghi: 'đang ghi', nop: 'đã nộp' }[st] + '</small></div>'; }).join('') : '<p class="lp-empty">Chưa có học sinh nào vào lớp.</p>';
+    document.getElementById('lpAnsH').textContent = 'Bài nộp câu này: ' + L.length;
+    document.getElementById('lpAll').style.display = L.filter(a => !liveKq(a)).length > 1 ? '' : 'none';
+    box.innerHTML = (L.length ? L.map(a => {
+      const s = LIVE.st[a.id] || {}, k = liveKq(a), on = LIVE.play === a.id, ks = k && k.s || {};
+      return '<div class="lp-card' + (s.isNew && !s.heard ? ' new' : '') + '" data-id="' + escapeHtml(a.id) + '"><div class="top"><img src="' + livePet(a.pet) + '" alt=""><div style="min-width:0;flex:1"><div class="nm">' + escapeHtml(String(a.name || 'Học sinh').slice(0, 30)) + '</div><div class="sc">' + Math.floor((a.sec | 0) / 60) + ':' + String((a.sec | 0) % 60).padStart(2, '0') + ' · nộp lúc ' + new Date(a.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '</div></div>' +
+        (k ? '<button type="button" class="bd" aria-label="Mở hoặc đóng kết quả">' + liveBand(k.o) + '</button>' : '<button type="button" class="grd"' + (s.run ? ' disabled' : '') + '>' + (s.run === 'cham' ? 'Đang chấm…' : s.run ? 'Chờ lượt' : 'Chấm') + '</button>') +
+        '<button type="button" class="ply" aria-label="' + (on && !livePl.paused ? 'Tạm dừng' : 'Nghe') + '">' + (on && !livePl.paused ? LV_PAUSE : LV_PLAY) + '</button></div>' + (on ? '<div class="pg"><i></i></div>' : '') + (s.err ? '<p class="er">' + escapeHtml(s.err) + '</p>' : '') +
+        (k && LIVE.open[a.id] ? '<div class="more"><p>Trôi chảy <b>' + liveBand(ks.f) + '</b> · Từ vựng <b>' + liveBand(ks.l) + '</b> · Ngữ pháp <b>' + liveBand(ks.g) + '</b> · Phát âm <b>' + liveBand(ks.p) + '</b></p><p>“' + escapeHtml(k.t) + '”</p>' + (k.e || []).map(e => '<p><del>' + escapeHtml(e.a) + '</del> → <b class="g">' + escapeHtml(e.b || '(bỏ)') + '</b> ' + escapeHtml(e.w) + '</p>').join('') + (k.id ? '<button type="button" class="det">Xem chi tiết trên màn lớn</button>' : '') + '</div>' : '') + '</div>';
+    }).join('') : '<p class="lp-empty">Chưa có bài nộp cho câu này.</p>') + (other ? '<p class="lp-empty">' + other + ' bài nộp ở các câu khác.</p>' : '');
+    livePl.ontimeupdate();
   }
 
   // ==========================================

@@ -127,6 +127,36 @@ service cloud.firestore {
       }
     }
 
+    // Speaking — lớp trực tiếp không cần đăng nhập (22/12, trang noi.html): chỉ admin mở / điều khiển phòng.
+    // Người có mã phòng: đọc đúng phòng đó, ghi tên + mascot, gửi bản ghi khi phòng đang mở, xem điểm bài của mình.
+    // Không ai ngoài admin liệt kê được phòng, danh sách học sinh hay nghe bản ghi.
+    match /lopNoi/{code} {
+      function lopMo() { return get(/databases/$(database)/documents/lopNoi/$(code)).data.active == true; }
+      allow get: if true;
+      allow list, create, update, delete: if isAdmin();
+      match /hs/{id} {
+        allow read, delete: if isAdmin();
+        allow create, update: if request.resource.data.keys().hasOnly(['name', 'pet', 'st', 'q', 'at'])
+                      && request.resource.data.name is string && request.resource.data.name.size() <= 40
+                      && request.resource.data.pet is string && request.resource.data.pet.size() <= 60
+                      && request.resource.data.st in ['cho', 'ghi', 'nop'] && lopMo();
+      }
+      match /am/{id} {
+        allow read, update, delete: if isAdmin();
+        allow create: if request.resource.data.keys().hasOnly(['d', 'at'])
+                      && request.resource.data.d is bytes && request.resource.data.d.size() <= 700000 && lopMo();
+      }
+      match /bai/{id} {
+        allow get: if true;
+        allow list, update, delete: if isAdmin();
+        allow create: if request.resource.data.keys().hasOnly(['sid', 'name', 'pet', 'q', 'sec', 'mime', 'n', 'at'])
+                      && request.resource.data.name is string && request.resource.data.name.size() <= 40
+                      && request.resource.data.pet is string && request.resource.data.pet.size() <= 60
+                      && request.resource.data.mime is string && request.resource.data.mime.size() <= 60
+                      && request.resource.data.n is int && request.resource.data.n > 0 && request.resource.data.n <= 20 && lopMo();
+      }
+    }
+
     // Writing — đề thi thật 2026: giáo viên sửa câu đề / thay hình; ai cũng đọc, chỉ admin ghi
     match /writingRealEdits/{id} {
       allow read: if true;
@@ -164,7 +194,7 @@ service cloud.firestore {
 
     // Các phần khác của web: mở như trước
     match /{col}/{rest=**} {
-      allow read, write: if !(col in ['users', 'proRequests', 'publicSettings', 'readingEdits', 'payOrders', 'payments', 'typeCourses', 'typeMine', 'typeProgress', 'testAttempts', 'srs', 'gardens', 'wall', 'liveSpeak', 'writingRealEdits', 'tClasses', 'tReminds', 'tuitionProfiles', 'tuitionSessions', 'tuitionSettings']);
+      allow read, write: if !(col in ['users', 'proRequests', 'publicSettings', 'readingEdits', 'payOrders', 'payments', 'typeCourses', 'typeMine', 'typeProgress', 'testAttempts', 'srs', 'gardens', 'wall', 'liveSpeak', 'lopNoi', 'writingRealEdits', 'tClasses', 'tReminds', 'tuitionProfiles', 'tuitionSessions', 'tuitionSettings']);
     }
   }
 }
