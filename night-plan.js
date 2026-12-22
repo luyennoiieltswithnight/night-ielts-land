@@ -909,7 +909,7 @@
      Mỗi lần mua tạo 1 đơn payOrders/<MÃ>  { uid, kind:'course'|'plan', course, plan, months, amount, status:'pending' }.
      Học sinh chuyển khoản với nội dung = MÃ → máy chủ đọc biến động số dư, đủ tiền thì tự mở khoá / gia hạn gói. */
   var COURSE_PRICE = 39000;
-  var COURSE_LABEL = { giaotiep: 'Giao tiếp Thực chiến', speaking6: 'IELTS Speaking 6.0', writing: 'IELTS Writing 6.0 → 8.0', chuyende: '25 Chuyên đề Tiếng Anh THPT', tiengtrung: 'Tiếng Trung Quyển 1' };
+  var COURSE_LABEL = { giaotiep: 'Giao tiếp Thực chiến', speaking6: 'IELTS Speaking 6.0', writing: 'IELTS Writing 6.0 → 8.0', chuyende: '25 Chuyên đề Tiếng Anh THPT', tiengtrung: 'Tiếng Trung Quyển 1', banchat: 'Hiểu bản chất, nói tự nhiên' };
   function coursePrice() { var v = settings && Number(settings.coursePrice); return v > 0 ? v : COURSE_PRICE; }
   function courseUntil(u, key) { var b = u && u.buys; return b && Number(b[key]) > Date.now() ? Number(b[key]) : 0; }
   function newCode() { var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = 'NI'; for (var i = 0; i < 8; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }

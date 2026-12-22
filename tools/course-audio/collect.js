@@ -5,7 +5,7 @@
    Chạy: node tools/course-audio/collect.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
-const DIRS = ['giaotiep', 'speaking6', 'writing', 'chuyende'];
+const DIRS = ['giaotiep', 'speaking6', 'writing', 'chuyende', 'banchat'];
 const KEYS = new Set(['example', 'q', 'text', 'sample', 'line', 'word', 'phrase', 'en', 'w', 'words', 'sp', 'job', 'say', 'more', 'pattern', 'a', 'b', 'answer', 'model', 'sentence', 'ex']);
 const VI = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 const { norm, clean } = require('./key.js');
@@ -27,13 +27,26 @@ const CULTURE_SAY = (() => {
   const e = fs.readFileSync(path.join(ROOT, 'khoahoc', 'night-engine.js'), 'utf8'), b = e.slice(e.indexOf('const EN_CULTURE'), e.indexOf('function CultureCorner'));
   return [...b.matchAll(/say: "([^"]+)"/g)].map((m) => m[1].replace(/…/g, ''));
 })();
+/* Khoá "Hiểu bản chất": slide NightDeck, chữ có đánh dấu [[cụm|vị trí]] và data-say trong html */
+function deck(c) {
+  const un = (t) => t.replace(/\[\[(.+?)\|\w+\]\]/g, '$1');
+  const go = (v, k) => {
+    if (typeof v === 'string') {
+      for (const m of v.matchAll(/\[\[(.+?)\|\w+\]\]/g)) add(m[1]);
+      for (const m of v.matchAll(/data-say="([^"]+)"/g)) add(m[1].replace(/&#39;/g, "'"));
+      if (['phrase', 'ex', 'en', 'say', 'a', 'text', 'steps', 'qs', 'sample'].includes(k)) add(un(v));
+    } else if (Array.isArray(v)) v.forEach((x) => go(x, k));
+    else if (v && typeof v === 'object') for (const kk in v) go(v[kk], kk);
+  };
+  go(c, '');
+}
 let n = 0, bad = [];
 for (const d of DIRS) {
   for (const f of fs.readdirSync(path.join(ROOT, 'khoahoc', d)).filter((x) => /\.html$/.test(x)).sort()) {
     const src = fs.readFileSync(path.join(ROOT, 'khoahoc', d, f), 'utf8');
     const blocks = [...src.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     let got = 0;
-    const ctx = { NightLesson: { render: (c) => { got++; walk(c, ''); } }, console: { log() {}, warn() {}, error() {} } };
+    const ctx = { NightLesson: { render: (c) => { got++; walk(c, ''); } }, NightDeck: { render: (c) => { got++; deck(c); } }, console: { log() {}, warn() {}, error() {} } };
     ctx.window = ctx; ctx.document = { getElementById: () => null, querySelector: () => null, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), head: { appendChild() {} }, body: { appendChild() {} } };
     ctx.localStorage = { getItem: () => null, setItem() {} }; ctx.location = { search: '', pathname: '/' }; ctx.addEventListener = () => {}; ctx.setTimeout = () => 0;
     vm.createContext(ctx);
