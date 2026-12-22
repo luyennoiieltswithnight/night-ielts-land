@@ -1019,7 +1019,7 @@ body.full-work .shell>main{padding:10px}
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
   import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-  import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocFromCache, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, getDocs, getDocsFromCache, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+  import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocFromCache, getDocFromServer, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, getDocs, getDocsFromCache, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
   const app = initializeApp({
     apiKey: "AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8",
@@ -1894,13 +1894,32 @@ body.full-work .shell>main{padding:10px}
     __live = null; lfReset();
     document.getElementById('wkLiveBar').classList.add('hidden');
   }
+  // 22/12: phòng giữ 6 tháng kể từ lần sửa cuối (LIVE_KEEP_MS); mở link không thấy phòng -> giáo viên thấy luôn danh sách phòng của mình để mở lại
+  const LIVE_KEEP_MS = 180 * 24 * 3600 * 1000;
+  async function liveNotFound(id) {
+    let extra = '';
+    if (canTeach()) {
+      try {
+        const sn = await getDocs(query(collection(db, 'writingLive'), where('ownerId', '==', __uid)));
+        const rows = sn.docs.map(x => Object.assign({ id: x.id }, x.data())).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12);
+        if (rows.length) extra = '<div id="liveNfRooms" style="text-align:left;margin-top:14px"><p class="muted" style="font-size:13px;margin:0 0 6px">Các phòng dạy chung của bạn (giữ 6 tháng kể từ lần sửa cuối):</p>' + rows.map(r =>
+          '<a href="writing.html?live=' + r.id + '" style="display:block;padding:8px 10px;border:1px solid #E5E7EB;border-radius:10px;margin:0 0 6px;text-decoration:none;color:inherit"><b>' + escapeHtml((r.item && r.item.title) || 'Bài viết') + '</b><br><span class="muted" style="font-size:12px">sửa lần cuối ' + new Date(r.updatedAt || r.createdAt || 0).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' · ' + countWords(r.text || '') + ' từ</span></a>').join('') + '</div>';
+      } catch (e) {}
+    }
+    showError('Không tìm thấy phòng dạy chung này (mã ' + escapeHtml(String(id).slice(0, 24)) + '). Link có thể bị chép thiếu — mở lại đúng link giáo viên gửi nhé.');
+    const old = document.getElementById('liveNfRooms'); if (old) old.remove();
+    if (extra) { const eb = document.getElementById('errorBox'); if (eb) eb.insertAdjacentHTML('beforeend', extra); }
+  }
   async function openLive(id, seq) {
     showOnly('loadingBox');
     await authReady;
     let snap;
     try { snap = await getDoc(doc(db, 'writingLive', id)); } catch (e) { if (seq === __routeSeq) showError('Lỗi kết nối. Kiểm tra mạng rồi tải lại trang.'); return; }
     if (seq !== __routeSeq) return;
-    if (!snap.exists()) { showError('Phòng dạy chung này không còn nữa. Xin giáo viên link mới nhé.'); return; }
+    // 22/12: chưa thấy -> hỏi thẳng máy chủ thêm 1 lần (bộ nhớ đệm của máy có thể cũ / mạng chập chờn lúc mở)
+    if (!snap.exists()) { try { await new Promise(r => setTimeout(r, 1200)); snap = await getDocFromServer(doc(db, 'writingLive', id)); } catch (e) {} }
+    if (seq !== __routeSeq) return;
+    if (!snap.exists()) { await liveNotFound(id); return; }
     const d = snap.data();
     liveStop();
     loadDmp().catch(() => {});
@@ -2177,6 +2196,8 @@ body.full-work .shell>main{padding:10px}
     if (canTeach()) {
       try {
         const sn = await getDocs(query(collection(db, 'writingLive'), where('ownerId', '==', __uid)));
+        // 22/12: phòng không ai sửa quá 6 tháng -> xoá (giữ đúng 6 tháng như bài Writing)
+        sn.docs.forEach(x => { const r = x.data(), t = r.updatedAt || r.createdAt || 0; if (t && Date.now() - t > LIVE_KEEP_MS && x.id !== id) deleteDoc(doc(db, 'writingLive', x.id)).catch(() => {}); });
         const key = d.promptKey || hashStr((d.item && d.item.promptHtml) || '');
         const rows = sn.docs.map(x => Object.assign({ id: x.id }, x.data())).filter(r => r.promptKey === key).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 15);
         box.querySelector('#liveRooms').innerHTML = rows.length > 1 ? '<p class="muted" style="margin:0 0 4px;font-size:12.5px">Các phòng của đề này (mở lại để dạy tiếp hoặc gửi link cho học sinh khác):</p>' + rows.map(r =>
