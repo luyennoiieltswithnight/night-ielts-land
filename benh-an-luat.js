@@ -69,7 +69,7 @@
     function xet(id, h, L, them) {
       var G = L.filter(function (r) { return r.i >= tuGan; }), cauKhac = {}, dinh = {}, cuoi = L[L.length - 1].i, ch = chua[id] || null, tien = {}, tuDung = them.dung;
       L.forEach(function (r) { cauKhac[r.q] = 1; }); G.forEach(function (r) { dinh[r.i] = 1; });
-      var chang = Math.round(Math.max(60, 1.2 * tong / Math.max(1, G.length)) / 10) * 10, sach = 0;
+      var chang = Math.round(Math.min(400, Math.max(60, 1.2 * tong / Math.max(1, G.length))) / 10) * 10, sach = 0;
       for (var i = cuoi + 1; i < bai.length; i++) { var b = bai[i]; if (h === 'chinhta' && b.k !== 'viet') continue; sach += b.n; if (!tuDung || (' ' + b.chu + ' ').indexOf(' ' + tuDung + ' ') >= 0) tien[b.q] = 1; }
       var t = Math.min(3, Object.keys(tien).length), tai = false; if (!tuDung) t = Math.min(t, Math.floor(sach / chang));
       if (ch && t < 3) { var tr = {}; bai.forEach(function (b, k) { if (b.at <= ch.at || tai) return; if (L.some(function (r) { return r.i === k; })) { if (Object.keys(tr).length >= 3) tai = true; tr = {}; } else if (b.n >= 40) tr[b.q] = 1; }); }
