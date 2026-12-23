@@ -345,5 +345,57 @@ service cloud.firestore {
     match /farmStates/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
+
+    // ===== 24/12: Kho chuyện · Bệnh án lỗi · Nghe chính mình · Đêm thi Chủ nhật =====
+    // Kho chuyện: chuyện thật của ai chỉ người đó thấy (admin cũng không đọc được)
+    match /stories/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.raw is string && request.resource.data.raw.size() <= 12000;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Bệnh án lỗi: mã = mã tài khoản; admin và giáo viên của học sinh xem được
+    match /errCase/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || isTeacherOf(uid));
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Nghe chính mình: phiếu giữ giọng, chỉ chính chủ
+    match /myVoice/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Đêm thi Chủ nhật: admin tạo đêm thi. Đề chỉ mở đúng giờ; mỗi người nộp 1 lần trong giờ thi, không sửa được
+    match /exams/{id} {
+      function ky() { return get(/databases/$(database)/documents/exams/$(id)).data; }
+      function trongGio() { return request.time.toMillis() >= ky().at && request.time.toMillis() <= ky().den + 300000; }
+      allow read: if signedIn();
+      allow write: if isAdmin();
+      match /de/{x} {
+        allow read: if signedIn() && (request.time.toMillis() >= ky().at || isAdmin());
+        allow write: if isAdmin();
+      }
+      match /cho/{uid} {
+        allow read, delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create, update: if signedIn() && request.auth.uid == uid
+                      && request.resource.data.keys().hasOnly(['uid', 'ten', 'pet', 'at']) && request.resource.data.ten.size() <= 40;
+      }
+      // điểm: ai đăng nhập cũng xem bảng xếp hạng
+      match /kq/{uid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && ((request.auth.uid == uid && request.resource.data.uid == uid && trongGio()
+                      && request.resource.data.keys().hasOnly(['uid', 'ten', 'pet', 'l', 'r', 'tong', 'giay', 'at'])
+                      && request.resource.data.ten is string && request.resource.data.ten.size() <= 40
+                      && request.resource.data.tong is number && request.resource.data.tong >= 0 && request.resource.data.tong <= 100) || isAdmin());
+        allow update, delete: if isAdmin();
+      }
+      // đáp án đã chọn: chỉ người làm và admin thấy
+      match /bai/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create, update: if signedIn() && ((request.auth.uid == uid && trongGio()) || isAdmin());
+        allow delete: if isAdmin();
+      }
+    }
   }
 }
