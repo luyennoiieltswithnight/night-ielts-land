@@ -240,6 +240,23 @@ function refundWriting_(uid) {
   const P = PropertiesService.getScriptProperties(), key = 'w_' + uid, n = Number(P.getProperty(key) || 0);
   if (n > 0) P.setProperty(key, String(n - 1));
 }
+/* 24/12: LƯỢT THỬ TÍNH NĂNG MỚI. Tài khoản miễn phí: mỗi tính năng được số lần gọi AI trọn đời dưới đây (đủ làm trọn 1 lần), nhớ ở
+   Script Properties ft_<uid>. Tài khoản trả phí: không trừ, chỉ chặn trên FEAT_DAY lần / ngày / tính năng. */
+const FEAT_FREE = { kc: 16, ba: 12 }, FEAT_DAY = 160;
+function featTake_(uid, feat, paid) {
+  if (paid) {
+    const C = CacheService.getScriptCache(), k = 'ftd_' + feat + '_' + today_() + '_' + uid, n = Number(C.get(k) || 0);
+    if (n >= FEAT_DAY) return false;
+    C.put(k, String(n + 1), 21600); return true;
+  }
+  const lock = LockService.getScriptLock(); lock.waitLock(8000);
+  try {
+    const P = PropertiesService.getScriptProperties(), key = 'ft_' + uid; let d = {};
+    try { d = JSON.parse(P.getProperty(key) || '{}'); } catch (e) { d = {}; }
+    if ((d[feat] || 0) >= FEAT_FREE[feat]) return false;
+    d[feat] = (d[feat] || 0) + 1; P.setProperty(key, JSON.stringify(d)); return true;
+  } finally { lock.releaseLock(); }
+}
 function today_() { return Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd'); }
 function dailyQuota_(uid) {
   const n = Number(PropertiesService.getScriptProperties().getProperty('f_' + today_() + '_' + uid) || 0);
@@ -284,12 +301,16 @@ function doPost(e) {
     if (req.kind === 'groqkey') return out_(groqKeyAdd_(user, req));
     if (req.kind === 'dikey') return out_(diKeySet_(user, req));   // 19/12: admin thêm key Groq từ trang Lượt gọi AI (giao diện Apps Script khoá khi > 50 thuộc tính)
     if (req.kind === 'tts') { const tr = tts_(user, req); stat_({ k: 'tts', u: user.uid, ok: !!tr.audio, cached: !!tr.cached, ch: String(req.text || '').length, ms: Date.now() - T0 }); return out_(tr); }   // 09/12: giọng đọc Google Chirp 3 HD (không tính lượt AI)
+    if (/^gm(cau|tao|doc|xoa)$/.test(String(req.kind || ''))) return out_(gm_(user, req));   // 24/12: Nghe chính mình
     if (!openaiKey_() && !groqKey_()) return out_({ error: 'AI đang bảo trì, bạn chờ một lát hoặc nhắn Night IELTS nhé.' });
     skill = req.skill === 'writing' ? 'writing' : 'speaking';
     // 15/12: gửi bài chấm Writing nhưng khai là Speaking (để dùng lượt / gói Speaking) -> vẫn tính là Writing
     if (skill === 'speaking' && req.kind !== 'stt' && /IELTS Writing/i.test(String(req.body || '').slice(0, 60000))) skill = 'writing';
     const paid = isPaid_(user.uid, req.idToken, skill); who = paid ? 'paid' : 'free';   // Pro / Astra còn hạn (14/12: gói lẻ Speaking / Writing chỉ cho đúng kỹ năng đó), chưa được cấp key riêng → dùng key của thầy, không giới hạn lượt
-    if (!paid) {
+    // 24/12: tính năng mới (Kho chuyện, Bệnh án lỗi) có lượt thử riêng, không đụng tới lượt chấm Speaking / Writing
+    const feat = FEAT_FREE[req.feat] ? String(req.feat) : '';
+    if (feat && !featTake_(user.uid, feat, paid)) { stat_({ k: 'ref', why: 'quota', sk: skill, u: user.uid }); return out_({ error: paid ? 'Hôm nay bạn dùng tính năng này nhiều quá rồi. Mai quay lại tiếp nhé.' : 'PRO_ONLY' }); }
+    if (!paid && !feat) {
       const wr = skill === 'writing', quota = function () { return wr ? writingQuota_(user.uid) : dailyQuota_(user.uid); };
       // 15/12: lần gọi mở đầu 1 lượt chấm Speaking (turn) mà không có cờ trừ lượt (trang cũ / máy còn key riêng cũ) -> vẫn trừ lượt,
       // trước đây đi nhờ "vé" của lượt trước nên tài khoản miễn phí chấm được nhiều bài hơn 2 lượt/ngày.
@@ -309,8 +330,8 @@ function doPost(e) {
     // 15/12: học sinh lớp giáo viên: đếm lần chấm theo cờ trừ lượt HOẶC lần mở đầu lượt chấm (turn), 2 lần gọi của cùng 1 lần chấm
     // trong 45 giây chỉ tính 1; dùng hết lượt của lớp thì chặn mọi lần gọi AI của kỹ năng đó (trừ các bước còn lại của lần chấm cuối, 20 phút).
     const vtC = CacheService.getScriptCache(), vt0 = paid ? vtC.get('vt_' + user.uid) : null, vlk = 'vtl_' + skill + '_' + user.uid, vlast = Number(vtC.get(vlk) || 0);
-    if (vt0) {
-      who = 'class';
+    if (vt0) who = 'class';
+    if (vt0 && !feat) {
       const count = !!(req.charge || req.turn) && Date.now() - vlast > 45000;
       const ck = 'vtn_' + skill + '_' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd') + '_' + user.uid;
       const astra = vt0 === 'astra', used = parseInt(vtC.get(ck) || '0', 10), lim = skill === 'writing' ? (astra ? 7 : 4) : (astra ? 20 : 15);
@@ -320,7 +341,7 @@ function doPost(e) {
     // 18/12: gói lẻ Speaking (39k): tối đa SPK_PLAN_DAY lần chấm / ngày, quá thì phải nâng cấp Pro. Đếm theo lần mở đầu
     // mỗi lượt chấm (cờ trừ lượt / turn, 2 lần gọi trong 45 giây = 1). Lượt chấm cuối cùng được chạy nốt các bước (20 phút).
     // Bộ đếm lưu ở Script Properties tên f_YYYYMMDD_sp_<uid> (tiền tố f_ -> tự dọn ngày cũ như bộ đếm miễn phí).
-    else if (paid && skill === 'speaking' && vtC.get('paid_' + user.uid) === 'S') {
+    else if (paid && !feat && skill === 'speaking' && vtC.get('paid_' + user.uid) === 'S') {
       const lk = 'spl_' + user.uid, last = Number(vtC.get(lk) || 0);
       const count = !!(req.charge || req.turn) && Date.now() - last > 45000;
       const P = PropertiesService.getScriptProperties(), pk = 'f_' + today_() + '_sp_' + user.uid, used = Number(P.getProperty(pk) || 0);
@@ -352,7 +373,7 @@ function doPost(e) {
     const code = resp.getResponseCode(), txt = resp.getContentText();
     let tin = 0, tout = 0, tc = 0;
     if (code === 200 && req.kind !== 'stt') { try { const us = JSON.parse(txt).usage || {}; tin = Number(us.prompt_tokens || us.input_tokens || 0); tout = Number(us.completion_tokens || us.output_tokens || 0); tc = Number((us.prompt_tokens_details || us.input_tokens_details || {}).cached_tokens || 0); } catch (x) {} }
-    stat_({ k: req.kind === 'stt' ? 'stt' : 'chat', sk: skill, who: who, u: user.uid, ok: code === 200, code: code, pv: PV_, tin: tin, tout: tout, tc: tc, ms: Date.now() - T0, tag: String(req.tag || '').slice(0, 20), turn: req.turn === 'speaking' || req.turn === 'writing' ? req.turn : '' });
+    stat_({ k: req.kind === 'stt' ? 'stt' : 'chat', sk: skill, who: who, u: user.uid, ok: code === 200, code: code, pv: PV_, tin: tin, tout: tout, tc: tc, ms: Date.now() - T0, tag: String(req.tag || (feat && 'moi-' + feat) || '').slice(0, 20), turn: req.turn === 'speaking' || req.turn === 'writing' ? req.turn : '' });
     return out_({ status: code, body: txt, quota: !paid && (req.charge || charged) ? (skill === 'writing' ? writingQuota_(user.uid) : dailyQuota_(user.uid)) : null });
   } catch (err) {
     try { stat_({ k: 'crash', sk: skill, who: who, u: user && user.uid, pv: PV_, err: String(err && err.message || err).slice(0, 120), ms: Date.now() - T0 }); } catch (x) {}
@@ -713,6 +734,103 @@ function tts_(user, req) {
     if (i <= 20) cache.putAll(put, 21600);
   } catch (e) {}
   return { audio: audio };
+}
+
+
+/* ===================== NGHE CHÍNH MÌNH (24/12) =====================
+   Học viên nghe câu đã sửa của mình bằng chính giọng mình (DeepInfra · chatterbox, khoảng 1 USD / 1 triệu ký tự).
+   gmcau : trả câu đồng ý có 4 từ ngẫu nhiên + phiếu ký 15 phút (để chắc là người thật đang đọc, không phải file có sẵn)
+   gmtao : nghe lại bản ghi, đúng câu mới tạo giọng; trả phiếu giọng ký tên, chỉ dùng được cho đúng tài khoản này
+   gmdoc : đọc 1 đoạn tiếng Anh bằng giọng đó · gmxoa : xoá hẳn giọng khỏi DeepInfra
+   Ai dùng được: admin luôn được; người khác khi admin bật công tắc publicSettings/main.moi.giongminh và là Astra / Học sinh. */
+const GM_DAY = 25, GM_CHARS = 900;
+const GM_TU = 'river yellow ticket garden winter pocket window dragon kitchen silver monkey bridge orange letter planet summer market camera forest button doctor island mirror purple rocket basket candle hammer jacket lemon'.split(' ');
+function gm_(user, req) {
+  if (!gmDuoc_(user, req)) return { error: 'PRO_ONLY' };
+  if (!diKey_()) return { error: 'Tính năng này đang bảo trì, bạn quay lại sau nhé.' };
+  const C = CacheService.getScriptCache();
+  if (req.kind === 'gmcau') {
+    const t = []; while (t.length < 4) { const w = GM_TU[Math.floor(Math.random() * GM_TU.length)]; if (t.indexOf(w) < 0) t.push(w); }
+    const cau = 'I agree that Night IELTS can use my voice to read my own corrected answers, and only I will hear it. I can delete it at any time. My four words today are ' + t[0] + ', ' + t[1] + ', ' + t[2] + ' and ' + t[3] + '. I am learning English because I want to speak with confidence.';
+    return { cau: cau, tu: t, phieu: gmKy_({ l: 'cau', u: user.uid, c: cau, t: t, h: Date.now() + 900000 }) };
+  }
+  if (req.kind === 'gmtao') return gmTao_(user, req, C);
+  const v = gmMo_(req.giong, user.uid);
+  if (!v || v.l !== 'giong') return { error: 'GIONG_HET' };
+  if (req.kind === 'gmxoa') { const r = gmGoi_('delete', 'v1/voices/' + encodeURIComponent(v.v)); return { ok: r.getResponseCode() < 300 || r.getResponseCode() === 404 }; }
+  const text = String(req.text || '').replace(/[^\x20-\x7E\u2018\u2019\u201C\u201D\u2013\u2014]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, GM_CHARS);
+  if (text.length < 3) return { error: 'Chưa có câu để đọc.' };
+  const nk = 'gmn_' + today_() + '_' + user.uid, n = Number(C.get(nk) || 0);
+  if (n >= GM_DAY) return { error: 'Hôm nay bạn đã nghe đủ ' + GM_DAY + ' đoạn. Mai quay lại nhé.' };
+  const r = gmGoi_('post', 'v1/inference/ResembleAI/chatterbox-multilingual', { text: text, voice_id: v.v, language: 'en', response_format: 'mp3', exaggeration: Math.min(.8, Math.max(.2, Number(req.cam) || .45)), cfg: Math.min(.8, Math.max(.2, Number(req.nhip) || .5)), temperature: .7 });
+  if (r.getResponseCode() !== 200) { C.put('gm_err', r.getResponseCode() + ' ' + r.getContentText().slice(0, 300), 21600); return { error: r.getResponseCode() === 404 ? 'GIONG_HET' : 'Máy đọc đang bận, bạn thử lại sau 1 phút nhé.', detail: isAdmin_(user.uid, req.idToken) ? r.getContentText().slice(0, 300) : '' }; }
+  C.put(nk, String(n + 1), 21600);
+  stat_({ k: 'tts', u: user.uid, ok: true, ch: text.length });
+  const j = JSON.parse(r.getContentText());
+  return { audio: String(j.audio || '').replace(/^data:[^,]*,/, ''), chu: text };
+}
+function gmTao_(user, req, C) {
+  const p = gmMo_(req.phieu, user.uid);
+  if (!p || p.l !== 'cau' || p.h < Date.now()) return { error: 'Câu đọc đã hết hạn. Bạn bấm lấy câu mới rồi ghi âm lại nhé.' };
+  if (!req.file || !req.file.b64 || req.file.b64.length > 8000000) return { error: 'Bản ghi âm chưa dùng được. Bạn ghi lại nhé.' };
+  const nk = 'gmt_' + today_() + '_' + user.uid, n = Number(C.get(nk) || 0);
+  if (n >= 8) return { error: 'Hôm nay bạn đã ghi giọng 8 lần rồi. Mai thử lại nhé.' };
+  C.put(nk, String(n + 1), 21600);
+  const g = stt_({ idToken: req.idToken, fields: [['model', 'whisper-large-v3'], ['language', 'en'], ['temperature', '0'], ['response_format', 'verbose_json']], file: req.file });
+  if (!g || g.getResponseCode() !== 200) return { error: 'Máy nghe đang bận, bạn thử lại sau 1 phút nhé.' };
+  const chu = String(JSON.parse(g.getContentText()).text || ''), tach = function (s) { return String(s).toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(Boolean); };
+  const co = {}; tach(chu).forEach(function (w) { co[w] = 1; });
+  const can = tach(p.c), dung = can.filter(function (w) { return co[w]; }).length / can.length, tu = p.t.filter(function (w) { return co[w]; }).length;
+  if (dung < .6 || tu < 3) return { error: 'NGHE_KHAC', nghe: chu.slice(0, 400), dung: Math.round(dung * 100), tu: tu };
+  const cu = gmMo_(req.giong, user.uid); if (cu && cu.v) { try { gmGoi_('delete', 'v1/voices/' + encodeURIComponent(cu.v)); } catch (e) {} }   // mỗi người giữ 1 giọng
+  const duoi = /wav/.test(req.file.type) ? 'wav' : /mp4|m4a|aac/.test(req.file.type) ? 'm4a' : /mpeg|mp3/.test(req.file.type) ? 'mp3' : 'webm';
+  const blob = function () { return Utilities.newBlob(Utilities.base64Decode(req.file.b64), String(req.file.type || 'audio/wav').split(';')[0], 'giong.' + duoi); };
+  const ten = 'ni-' + user.uid.slice(0, 8) + '-' + Date.now().toString(36);
+  let r = gmGoi_('post', 'v1/voices/add', { name: ten, description: 'Night IELTS, giong cua chinh hoc vien, da dong y', files: blob() }, true);
+  if (r.getResponseCode() >= 400) { C.put('gm_err1', r.getResponseCode() + ' ' + r.getContentText().slice(0, 300), 21600); r = gmGoi_('post', 'v1/voices/add', { name: ten, description: 'Night IELTS, giong cua chinh hoc vien, da dong y', audio: blob() }, true); }
+  let j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) {}
+  if (r.getResponseCode() >= 300 || !j.voice_id) { C.put('gm_err', r.getResponseCode() + ' ' + r.getContentText().slice(0, 300), 21600); return { error: 'Chưa tạo được giọng, bạn thử lại sau 1 phút nhé.', detail: isAdmin_(user.uid, req.idToken) ? (C.get('gm_err1') || '') + ' | ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300) : '' }; }
+  return { giong: gmKy_({ l: 'giong', u: user.uid, v: j.voice_id, h: Date.now() }), dung: Math.round(dung * 100) };
+}
+function gmGoi_(cach, duong, than, form) {
+  const o = { method: cach, headers: { Authorization: 'Bearer ' + diKey_() }, muteHttpExceptions: true };
+  if (than && form) o.payload = than; else if (than) { o.contentType = 'application/json'; o.payload = JSON.stringify(than); }
+  return UrlFetchApp.fetch('https://api.deepinfra.com/' + duong, o);
+}
+function gmBi_() { const P = PropertiesService.getScriptProperties(); let s = P.getProperty('GM_SECRET'); if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); P.setProperty('GM_SECRET', s); } return s; }
+function gmKy_(o) { const b = Utilities.base64EncodeWebSafe(JSON.stringify(o), Utilities.Charset.UTF_8); return b + '.' + Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(b, gmBi_())); }
+function gmMo_(t, uid) {
+  const p = String(t || '').split('.'); if (p.length !== 2) return null;
+  if (Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(p[0], gmBi_())) !== p[1]) return null;
+  try { const o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString('UTF-8')); return o.u === uid ? o : null; } catch (e) { return null; }
+}
+function gmDuoc_(user, req) {
+  if (isAdmin_(user.uid, req.idToken)) return true;
+  if (!moiMo_('giongminh')) return false;
+  const c = CacheService.getScriptCache(), k = 'du_' + user.uid, hit = c.get(k); if (hit) return hit === '1';
+  let ok = false;
+  try {
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + user.uid + '?mask.fieldPaths=role&mask.fieldPaths=tier&mask.fieldPaths=proUntil&mask.fieldPaths=viaT', { headers: { Authorization: 'Bearer ' + req.idToken }, muteHttpExceptions: true });
+    const f = JSON.parse(r.getContentText()).fields || {}, so = function (x) { return Number(x && (x.integerValue || x.doubleValue) || 0); }, role = f.role && f.role.stringValue, tier = f.tier && f.tier.stringValue;
+    const vt = f.viaT && f.viaT.mapValue && f.viaT.mapValue.fields || {};
+    ok = role === 'student' || (tier === 'astra' && so(f.proUntil) > Date.now()) || (so(vt.until) > Date.now() && vt.tier && vt.tier.stringValue === 'astra');
+  } catch (e) {}
+  c.put(k, ok ? '1' : '0', ok ? 600 : 30);
+  return ok;
+}
+/* Công tắc tính năng mới: publicSettings/main.moi (admin bật tắt ngay trên web), máy chủ nhớ 3 phút. */
+function moiMo_(ten) {
+  const C = CacheService.getScriptCache(); let m = null; try { m = JSON.parse(C.get('moi_cfg') || 'null'); } catch (e) {}
+  if (!m) {
+    m = {};
+    try {
+      const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/publicSettings/main?mask.fieldPaths=moi', { muteHttpExceptions: true });
+      const f = JSON.parse(r.getContentText()).fields || {}, x = f.moi && f.moi.mapValue && f.moi.mapValue.fields || {};
+      Object.keys(x).forEach(function (k) { m[k] = x[k].booleanValue === true; });
+    } catch (e) {}
+    C.put('moi_cfg', JSON.stringify(m), 180);
+  }
+  return !!m[ten];
 }
 
 
