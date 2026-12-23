@@ -44,6 +44,33 @@
     return out;
   }
   function paraText(el) { var c = el.cloneNode(true); $$('.heading-gap,.rs-badge', c).forEach(function (g) { g.remove(); }); return c.textContent; }
+  /* 23/12: nhãn đoạn. Bài có chữ A, B, C… đầu đoạn -> ĐA, ĐB…; không có -> Đ1, Đ2…
+     Chỉ nhận chữ khi chạy ĐÚNG THỨ TỰ A→B→C (câu mở đầu bằng mạo từ "A new study…" hay "I think…" không bị nhầm).
+     Đoạn không có chữ nằm sau đoạn C -> ĐC2, ĐC3…; đoạn dẫn trước đoạn A -> "Đầu". */
+  function labels(paras) {
+    var cand = paras.map(function (x) {
+      var t = paraText(x.el).replace(/^\s+/, ''), b = x.el.querySelector('.para-letter,b:first-child,strong:first-child'), m;
+      var ex = x.extra.map(function (e) { return e.textContent.trim(); }).filter(function (v) { return /^[A-Z][.)]?$/.test(v); })[0];
+      if (ex) return { l: ex[0], s: 1 };
+      if (b && /^[A-Z][.):]?$/.test(b.textContent.trim()) && t.indexOf(b.textContent.trim()) === 0) return { l: b.textContent.trim()[0], s: 1 };
+      if ((m = /^(?:(?:Paragraph|Section)\s+)?([A-Z])(?:[.):]|[ \u00a0\t]{2,}|\s*\n)/.exec(t))) return { l: m[1], s: 1 };
+      if ((m = /^([A-Z])\s/.exec(t))) return { l: m[1], s: x.el.querySelector('.heading-gap') ? 1 : 0 };
+      return null;
+    });
+    var run = function (strong) {
+      var want = 65, at = {}, n = 0;
+      cand.forEach(function (c, i) { if (c && (!strong || c.s) && c.l.charCodeAt(0) === want) { at[i] = c.l; want++; n++; } });
+      return { at: at, n: n };
+    };
+    var r = run(true); if (r.n < 2) { r = run(false); if (r.n < 3) r = null; }
+    if (!r) return paras.map(function (_, i) { return { t: 'Đ' + (i + 1), n: String(i + 1), own: 0 }; });
+    var cur = '', k = 0;
+    return paras.map(function (_, i) {
+      if (r.at[i]) { cur = r.at[i]; k = 1; return { t: 'Đ' + cur, n: cur, own: 1 }; }
+      if (!cur) { k++; return { t: k > 1 ? 'Đầu ' + k : 'Đầu', n: k > 1 ? 'dẫn đầu bài ' + k : 'dẫn đầu bài', own: 0 }; }
+      k++; return { t: 'Đ' + cur + k, n: cur + ' (phần ' + k + ')', own: 0 };
+    });
+  }
   function paraIndexOf(node, paras) {
     if (!node) return -1;
     for (var i = 0; i < paras.length; i++) if (paras[i].el === node || paras[i].el.contains(node)) return i;
@@ -73,7 +100,7 @@
         qs.forEach(function (x) { x.group = G; });
         gs.push(G);
       });
-      res.push({ p: p, paras: paras, groups: gs });
+      res.push({ p: p, paras: paras, groups: gs, lb: labels(paras) });
     });
     return res;
   }
@@ -105,11 +132,11 @@
 
     /* Từng đoạn */
     for (var k = 0; k < paras.length; k++) {
-      var pt = paraText(paras[k].el);
-      add({ sec: k, para: k, st: 'book_inu_yomu_0009', title: 'Đọc đoạn ' + (k + 1) + ' – lấy ý chính (gist)', html: 'Đọc lướt cả đoạn, tự hỏi: <b>đoạn này nói về gì?</b>', quote: firstSentence(pt) });
+      var pt = paraText(paras[k].el); if (P.lb[k].own) pt = pt.replace(new RegExp('^\\s*(?:(?:Paragraph|Section)\\s+)?' + P.lb[k].n + '[.):]?\\s+'), '');
+      add({ sec: k, para: k, st: 'book_inu_yomu_0009', title: 'Đọc đoạn ' + P.lb[k].n + ' – lấy ý chính (gist)', html: 'Đọc lướt cả đoạn, tự hỏi: <b>đoạn này nói về gì?</b>', quote: firstSentence(pt) });
       gs.forEach(function (G) {
         if (G.kind !== 'H') return;
-        G.qs.forEach(function (x) { if (x.para === k && !done[x.num]) { done[x.num] = 1; add({ sec: k, para: k, color: G.color, st: 'pose_puzzle_kumiawaseru', title: 'Chọn heading cho đoạn ' + (k + 1), html: 'Dựa vào ý chính vừa đọc, chọn heading khớp nhất (cẩn thận heading chỉ khớp 1 chi tiết nhỏ).', reveal: x, gap: x }); } });
+        G.qs.forEach(function (x) { if (x.para === k && !done[x.num]) { done[x.num] = 1; add({ sec: k, para: k, color: G.color, st: 'pose_puzzle_kumiawaseru', title: 'Chọn heading cho đoạn ' + P.lb[k].n, html: 'Dựa vào ý chính vừa đọc, chọn heading khớp nhất (cẩn thận heading chỉ khớp 1 chi tiết nhỏ).', reveal: x, gap: x }); } });
       });
       nonH.forEach(function (G) {
         var gi = gs.indexOf(G);
@@ -128,7 +155,7 @@
           var tail = nx ? 'Xong → <b>đọc tiếp câu ' + nx.num + '</b>, xét luôn đoạn này.' : 'Xong nhóm ' + range(G) + '.';
           if (x.para >= 0 && x.para <= k) {
             done[x.num] = 1; any = true;
-            add({ sec: k, para: k, color: G.color, st: 'denkyuu_on', title: 'Câu ' + x.num + (x.ng ? ': tìm thấy vùng liên quan' : ': có thông tin!'), html: x.ng ? 'Đoạn này nhắc tới chủ đề của câu ' + x.num + ' → so kỹ từng ý: bài <b>không nói</b> tới điểm cụ thể trong câu → NOT GIVEN.' : (x.para < k ? '' : 'Đoạn này chứa thông tin của câu ' + x.num + '.'), warn: x.para < k ? 'Đáp án <b>không theo thứ tự</b>: thông tin câu ' + x.num + ' nằm ở <b>đoạn ' + (x.para + 1) + '</b> phía trước → quay lại đọc.' : '', reveal: x, after: tail, backPara: x.para < k ? x.para : null });
+            add({ sec: k, para: k, color: G.color, st: 'denkyuu_on', title: 'Câu ' + x.num + (x.ng ? ': tìm thấy vùng liên quan' : ': có thông tin!'), html: x.ng ? 'Đoạn này nhắc tới chủ đề của câu ' + x.num + ' → so kỹ từng ý: bài <b>không nói</b> tới điểm cụ thể trong câu → NOT GIVEN.' : (x.para < k ? '' : 'Đoạn này chứa thông tin của câu ' + x.num + '.'), warn: x.para < k ? 'Đáp án <b>không theo thứ tự</b>: thông tin câu ' + x.num + ' nằm ở <b>đoạn ' + P.lb[x.para].n + '</b> phía trước → quay lại đọc.' : '', reveal: x, after: tail, backPara: x.para < k ? x.para : null });
             i++; continue;
           }
           if (x.para < 0) {
@@ -209,6 +236,52 @@
     '#rs-card.mini .rf{padding-top:8px}' +
     '@media (max-width:760px){#rs-card .main{display:block}#rs-card .steps b{padding:6px 9px;font-size:12px}#rs-card .tt{font-size:16px}#rs-card .rb img{width:56px!important;height:56px!important}#rs-card .rf .k{visibility:hidden}#rs-card{right:8px;bottom:8px;width:auto;left:8px;transform:none;max-height:62vh;overflow:auto}#rs-card .rb img{width:48px;height:48px}}';
 
+  /* 23/12: BA CỬA SỔ — bài đọc | câu hỏi | giải đề (ngoài cùng bên phải). Hai vạch kéo chỉnh rộng hẹp cả 3 (nhớ cho lần sau).
+     Màn hẹp dưới 1000px (iPad dựng dọc, điện thoại) vẫn dùng thẻ nổi ở đáy như cũ. */
+  var D = 'body.rs-3 #rs-card';
+  CSS += 'body.rs-on [data-rsl]::before{content:attr(data-rsl);display:inline-block;margin-right:8px;padding:0 9px;border-radius:999px;background:#24242A;color:#fff;font:800 12px/22px "Plus Jakarta Sans",system-ui,sans-serif;vertical-align:2px;text-indent:0;letter-spacing:0}' +
+    'body.rs-on [data-rsl].rs-cur::before{background:#D97706}' +
+    '#rs-bar{display:none}' +
+    '@media (min-width:761px){html body.rs-3 #main-workspace{max-width:none!important;width:100%!important}' +
+    'html body.rs-3 #main-workspace>#panel-passage{flex:var(--rs-a,44) 1 0!important;width:auto!important;min-width:200px!important;max-width:none!important}html body.rs-3 #main-workspace>#panel-questions{flex:var(--rs-b,28) 1 0!important;width:auto!important;min-width:200px!important;max-width:none!important}' +
+    'html body.rs-3 #main-workspace>.panel-resizer{display:flex!important;flex:none!important;touch-action:none}' +
+    'body.rs-3 .panel-content{padding-bottom:24vh!important}body.rs-3 #panel-questions :has(>table){overflow-x:auto!important;max-width:100%}body.rs-3 #panel-questions table th,body.rs-3 #panel-questions table td{padding:8px 5px!important}html body.rs-3 #panel-questions table:has(td input[type=radio]){min-width:0!important;width:100%!important}html body.rs-3 #panel-questions table:has(td input[type=radio]) :is(th,td):not(:first-child){padding:8px 1px!important;min-width:0!important;width:26px!important;text-align:center}html body.rs-3 #panel-questions table:has(td input[type=radio]) :is(th,td):first-child{min-width:110px!important;width:auto!important}body.rs-3 #panel-questions .panel-content{padding-left:14px!important;padding-right:14px!important}' +
+    D + '{position:relative;left:auto;right:auto;bottom:auto;transform:none;flex:var(--rs-c,28) 1 0;width:auto;min-width:250px;height:auto;max-height:none;align-self:stretch;z-index:1;display:flex;flex-direction:column;overflow:hidden;border-radius:26px;box-shadow:none}' +
+    D + ' .rh{flex:none;padding:12px 12px 0}' + D + ' .dots,' + D + ' .steps{flex:none;flex-wrap:wrap;overflow:visible;padding-left:12px;padding-right:12px}' + D + ' .steps{gap:6px 4px}' + D + ' .steps b.on{transform:none}' +
+    D + ' .main{flex:1 1 0;min-height:0;display:block;overflow-y:auto;overscroll-behavior:contain;padding-bottom:14px;border-top:1px solid #f1e3a6;margin-top:10px}' + D + ' .rb{padding:14px 14px 2px}' + D + ' .ans .e{max-height:none;font-size:14px;line-height:1.55}' + D + ' .qt,' + D + ' .quote,' + D + ' .warn{font-size:14.5px}' +
+    D + ' .rf{flex:none;position:static;border-top:1px solid #f1e3a6;padding-top:10px}' + D + ' .rf .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' + D + ' .nx{min-height:44px}' + D + ' .bk{min-height:44px;min-width:44px}' + 'html.nt-touch ' + D + ' .rf{padding-bottom:74px}' +
+    D + '.mini{flex:0 0 150px;min-width:0}' + D + '.mini .rh{flex-wrap:wrap}' + D + '.mini .rh .lb{flex:1 1 100%;order:9;white-space:normal}' + D + '.mini .main,' + D + '.mini .steps{display:none}' + D + '.mini .rf{margin-top:auto}' + D + '.mini .rf .k{display:none}' + D + '.mini .nx{padding:9px 10px;flex:1}}';
+  var W3 = (function () { try { var a = JSON.parse(localStorage.getItem('nrs-w3')); return a && a.length === 3 && a.every(function (v) { return v > 0; }) ? a : null; } catch (e) { return null; } })() || [44, 28, 28];
+  function wide() { return window.innerWidth >= 1000 && !!document.getElementById('panel-passage') && !!document.getElementById('panel-questions') && !!document.getElementById('main-workspace'); }
+  function setW() { var ws = $('#main-workspace'); if (ws) ['a', 'b', 'c'].forEach(function (k, i) { ws.style.setProperty('--rs-' + k, W3[i].toFixed(2)); }); }
+  function layout() {
+    var card = $('#rs-card'); if (!card) return; var on = !!S && wide(), ws = $('#main-workspace'), bar = $('#rs-bar');
+    document.body.classList.toggle('rs-3', on);
+    if (on) {
+      if (!bar) { bar = document.createElement('div'); bar.id = 'rs-bar'; bar.className = 'panel-resizer'; bar.setAttribute('role', 'separator'); bindBars(ws); }
+      if (card.parentNode !== ws) { ws.appendChild(bar); ws.appendChild(card); }
+      setW();
+    } else if (card.parentNode !== document.body) { document.body.appendChild(card); }
+  }
+  function bindBars(ws) {
+    var d = null, isBar = function (e) { return document.body.classList.contains('rs-3') && e.target.closest ? e.target.closest('.panel-resizer') : null; };
+    // vạch cũ của trang chỉ biết 2 cửa sổ -> khi đang giải đề thì chặn lại, dùng bộ kéo này cho cả 2 vạch
+    ['mousedown', 'touchstart'].forEach(function (ev) { ws.addEventListener(ev, function (e) { if (isBar(e)) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } }, { capture: true, passive: false }); });
+    ws.addEventListener('pointerdown', function (e) {
+      var b = isBar(e); if (!b) return; var c = $('#rs-card'); if (b.id === 'rs-bar' && c.classList.contains('mini')) return;
+      var w = [$('#panel-passage').offsetWidth, $('#panel-questions').offsetWidth, c.offsetWidth];
+      d = { b: b, i: b.id === 'rs-bar' ? 1 : 0, x: e.clientX, w: w, mini: c.classList.contains('mini') }; b.classList.add('dragging'); try { b.setPointerCapture(e.pointerId); } catch (er) {}
+    }, true);
+    ws.addEventListener('pointermove', function (e) {
+      if (!d) return; var i = d.i, sum = d.w[i] + d.w[i + 1], lo = 200, hi = sum - (i ? 250 : 200), v = Math.max(lo, Math.min(Math.max(lo, hi), d.w[i] + e.clientX - d.x)), n = d.w.slice();
+      n[i] = v; n[i + 1] = sum - v;
+      if (d.mini) { var t = W3[0] + W3[1]; W3 = [t * n[0] / (n[0] + n[1]), t * n[1] / (n[0] + n[1]), W3[2]]; } else { var T = n[0] + n[1] + n[2]; W3 = n.map(function (x) { return x / T * 100; }); }
+      setW();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (ev) { ws.addEventListener(ev, function () { if (!d) return; d.b.classList.remove('dragging'); d = null; try { localStorage.setItem('nrs-w3', JSON.stringify(W3)); } catch (e) {} }); });
+  }
+  window.addEventListener('resize', function () { if (S) layout(); });
+
   function qBox(num) {
     var el = document.getElementById('q-container-' + num);
     if (el) return el;
@@ -262,12 +335,12 @@
     if (focusQ) scrollIn(focusQ, 'center');
 
     // nhãn vị trí
-    var lab = o.sec === 'pre' ? 'Pre-reading' : o.sec === 'rev' ? 'Rà soát' : 'Đoạn ' + (o.sec + 1) + '/' + P.paras.length;
+    var lab = o.sec === 'pre' ? 'Pre-reading' : o.sec === 'rev' ? 'Rà soát' : 'Đoạn ' + P.lb[o.sec].n + (/^\d+$/.test(P.lb[o.sec].n) ? '/' + P.paras.length : '');
     var inSec = L.filter(function (z) { return z.sec === o.sec; }), pos = inSec.indexOf(o) + 1;
     lab += ' · bước ' + pos + '/' + inSec.length;
     var secs = ['pre'].concat(P.paras.map(function (_, k) { return k; }), ['rev']);
     var curIdx = secs.indexOf(o.sec);
-    var dots = secs.map(function (s, k) { var t = s === 'pre' ? 'Pre-reading' : s === 'rev' ? 'Rà soát' : 'Đoạn ' + (s + 1); return '<i data-sec="' + k + '" title="' + t + '" class="' + (k === curIdx ? 'on' : k < curIdx ? 'd' : '') + '">' + (s === 'pre' ? 'Pre' : s === 'rev' ? 'Rà soát' : 'Đ' + (s + 1)) + '</i>'; }).join('');
+    var dots = secs.map(function (s, k) { var t = s === 'pre' ? 'Pre-reading' : s === 'rev' ? 'Rà soát' : 'Đoạn ' + P.lb[s].n; return '<i data-sec="' + k + '" title="' + t + '" class="' + (k === curIdx ? 'on' : k < curIdx ? 'd' : '') + '">' + (s === 'pre' ? 'Pre' : s === 'rev' ? 'Rà soát' : P.lb[s].t) + '</i>'; }).join('');
     var tabs = S.an.map(function (x) { return '<button class="pt' + (x.p === S.p ? ' on' : '') + '" data-p="' + x.p + '">P' + x.p + '</button>'; }).join('');
 
     function slab(z) {
@@ -354,12 +427,14 @@
     if (!$('#rs-css')) { var st = document.createElement('style'); st.id = 'rs-css'; st.textContent = CSS; document.head.appendChild(st); }
     var card = $('#rs-card'); if (!card) { card = document.createElement('div'); card.id = 'rs-card'; document.body.appendChild(card); card.addEventListener('click', onCard); }
     card.style.display = '';
-    document.body.classList.add('rs-on');
+    document.body.classList.add('rs-on'); layout();
+    an.forEach(function (P) { P.paras.forEach(function (x, k) { if (!P.lb[k].own) x.el.setAttribute('data-rsl', P.lb[k].t); }); });
     render();
   }
   function close() {
     clearMarks(); S = null;
-    document.body.classList.remove('rs-on', 'rs-dim');
+    document.body.classList.remove('rs-on', 'rs-dim'); layout();
+    $$('[data-rsl]').forEach(function (e) { e.removeAttribute('data-rsl'); });
     var c = $('#rs-card'); if (c) c.style.display = 'none';
   }
   document.addEventListener('keydown', onKey);
