@@ -77,7 +77,7 @@
     var me = await NightPlan.init();
     NK.uid = f.auth.currentUser.uid; NK.me = me || { uid: NK.uid, role: 'user' }; NK.vai = NightPlan.role(); NK.admin = NK.me.role === 'admin';
     var cai = (NightPlan.settings() || {}).moi || {}, bat = o.co ? !!cai[o.co] : !o.thu, nh = NK.$('.nk-thu');
-    if (nh) { if (!NK.admin) nh.remove(); else nh.textContent = bat ? 'Đang mở cho học viên' : 'Đang thử, chỉ admin thấy'; }
+    if (nh) { if (!NK.admin) nh.remove(); else { nh.textContent = bat ? 'Đang mở cho học viên' : 'Đang thử, chỉ admin thấy'; nh.classList.add('hien'); } }
     if (!bat && !NK.admin) {
       the('<span data-night="nghi" data-px="5"></span><div><b style="display:block;color:var(--ink);font-size:18px">Tính năng này đang hoàn thiện</b>Night IELTS sẽ mở cho mọi người khi chạy thử xong.</div><a class="nk-nut dam" href="/index.html">Về trang chủ</a>');
       return new Promise(function () {});
