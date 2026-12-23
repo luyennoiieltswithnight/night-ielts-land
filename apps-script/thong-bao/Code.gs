@@ -4,6 +4,7 @@
  *
  *  - Mỗi 5 phút: bài mới được giao  → "ting ting" cho học sinh đó.
  *  - Mỗi tối 19:30: còn bài chưa làm → nhắc bài; hết bài → nhắc học 15 phút.
+ *  - Đêm thi Chủ nhật (khi admin mở): mời tối hôm trước, nhắc trước 30 phút, báo hạng khi chấm xong.
  *  - Mỗi sáng 9:00: gói Pro / Astra hoặc khoá 39k còn 3 ngày, còn 1 ngày, hoặc vừa hết hạn hôm qua → nhắc gia hạn.
  *
  * Cài đặt: dán file này + appsscript.json, chạy hàm setup() một lần, bấm Cho phép.
@@ -86,6 +87,7 @@ function ensureTriggers_() {
 }
 function checkNewAssignments() {
   ensureTriggers_();
+  try { demThi_(); } catch (e) { Logger.log('demThi_: ' + e); }   // 24/12: Đêm thi Chủ nhật (chỉ chạy khi admin đã mở)
   const props = PropertiesService.getScriptProperties();
   const now = Date.now();
   const last = Number(props.getProperty('LAST_CHECK') || now);
@@ -136,9 +138,15 @@ function dailyNudge() {
     .filter(a => a.studentId && !assignmentDone(a));
   const pending = groupBy(active, a => a.studentId);
   const day = Math.floor(now / 864e5);
+  let thi = null;
+  try {
+    if (demThiKe_(now, now + 2 * 3600e3)) return;                 // tối nay thi: đã có lời nhắc trước 30 phút, khỏi nhắc hai lần
+    thi = demThiKe_(now + 18 * 3600e3, now + 30 * 3600e3);        // tối trước đêm thi: lời mời thay cho câu nhắc thường ngày
+  } catch (e) { Logger.log('demThiKe_: ' + e); }
 
   users.forEach((u, i) => {
     const n = (pending[u.id] || []).length;
+    if (thi) { pushToUser(u, 'Tối mai ' + gioVN_(thi.at) + ': ' + (thi.ten || 'Đêm thi Chủ nhật'), 'Cả Night IELTS làm chung một đề Listening và Reading trong ' + (thi.phut || 60) + ' phút. Vào giữ chỗ trước nha.', DT_LINK); return; }
     const msg = n > 0
       ? MSG_REMIND[(day + i) % MSG_REMIND.length](n)
       : MSG_NUDGE[(day + i) % MSG_NUDGE.length];
@@ -239,13 +247,16 @@ function fsGetFields_(path) {
 // ===================== NHẮC GIA HẠN =====================
 const COURSE_NAME = { giaotiep: 'Giao tiếp Thực chiến', speaking6: 'IELTS Speaking 6.0', writing: 'IELTS Writing 6.0 → 8.0', chuyende: '25 Chuyên đề', tiengtrung: 'Tiếng Trung Quyển 1' };
 function renewMsg(name, left) {
+  if (left === 3 && NHIN_LAI) return ['Còn 3 ngày nữa là hết ' + name, 'Bấm xem 30 ngày qua bạn lên được gì. Gia hạn sớm thì ngày mới cộng nối tiếp, không mất ngày nào.'];
   if (left === 3) return ['Còn 3 ngày nữa là hết ' + name, 'Gia hạn sớm thì ngày mới được cộng nối tiếp, không mất ngày nào. Bấm để gia hạn.'];
   if (left === 1) return ['Ngày mai là hết ' + name + ' rồi', 'Gia hạn hôm nay để chuỗi học và AI chấm bài không bị ngắt quãng nha.'];
   return [name.charAt(0).toUpperCase() + name.slice(1) + ' đã hết hạn hôm qua', 'Bài và tiến độ của bạn vẫn còn nguyên. Gia hạn là học tiếp ngay.'];
 }
+let NHIN_LAI = false;   // 24/12: trang "30 ngày qua" đang mở cho học viên (công tắc publicSettings/main.moi.nhinlai) thì mốc 3 ngày dẫn vào trang đó
 /* Chạy mỗi sáng: gửi đúng 1 lần ở mốc còn 3 ngày, còn 1 ngày, và 1 ngày sau khi hết hạn */
 function renewNudge() {
   const now = Date.now(), DAY = 864e5;
+  try { const c = fsGetFields_('publicSettings/main'); NHIN_LAI = !!(c && c.moi && c.moi.nhinlai === true); } catch (e) {}
   const daysLeft = until => Math.ceil((until - now) / DAY);
   let sent = 0, checked = 0;
   listUsersFull().forEach(u => {
@@ -259,7 +270,7 @@ function renewNudge() {
     checked++;
     const x = hit.sort((a, b) => a.left - b.left)[0];
     const m = renewMsg(x.name, x.until <= now ? -1 : x.left);
-    sent += pushToUser(u, m[0], m[1], SITE + '?giahan=1') ? 1 : 0;
+    sent += pushToUser(u, m[0], m[1], NHIN_LAI && x.until > now && x.left === 3 ? SITE + 'nhin-lai.html' : SITE + '?giahan=1') ? 1 : 0;
   });
   Logger.log('Nhắc gia hạn: %s người đến mốc, gửi được %s', checked, sent);
 }
@@ -347,6 +358,84 @@ function fromValue(v) {
 function groupBy(arr, fn) { return arr.reduce((m, x) => { const k = fn(x); (m[k] = m[k] || []).push(x); return m; }, {}); }
 function indexBy(arr, fn) { return arr.reduce((m, x) => { m[fn(x)] = x; return m; }, {}); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+
+// ===================== ĐÊM THI CHỦ NHẬT (24/12) =====================
+/* Không làm gì cho tới khi admin mở công tắc Đêm thi trên web (publicSettings/main.moi.demthi) và đã tạo đêm thi (exams/<id>: at, den, ten, phut).
+   Đêm thi thử (thu: true) thì bỏ qua. Mỗi việc chỉ làm 1 lần, đánh dấu ở Script Properties DT_<id>.
+   - 19:30 tối hôm trước (trong dailyNudge): mời cả web.
+   - Trước giờ thi 30 phút: nhắc lần cuối.
+   - Đóng cửa 6 phút: xếp hạng, ghi exams/<id>.bang + publicSettings/demthi cho trang chủ, báo hạng cho từng người đã thi. */
+const DT_LINK = SITE + 'dem-thi.html';
+function demThiMo_() { const c = fsGetFields_('publicSettings/main'); return !!(c && c.moi && c.moi.demthi === true); }
+function gioVN_(ms) { const h = Utilities.formatDate(new Date(ms), 'Asia/Ho_Chi_Minh', 'H:mm'); return h.replace(/:00$/, 'h').replace(':', 'h'); }
+function demThiKe_(tu, den) {
+  if (!demThiMo_()) return null;
+  return runQuery('exams', [['at', 'GREATER_THAN', tu], ['at', 'LESS_THAN_OR_EQUAL', den]], ['at', 'ten', 'thu', 'phut']).filter(k => !k.thu)[0] || null;
+}
+function demThi_() {
+  const now = Date.now(), P = PropertiesService.getScriptProperties();
+  const ky = runQuery('exams', [['den', 'GREATER_THAN', now - 2 * 864e5], ['den', 'LESS_THAN_OR_EQUAL', now + 864e5]], ['at', 'den', 'ten', 'thu', 'phut']).filter(k => !k.thu);
+  if (!ky.length || !demThiMo_()) return;
+  ky.forEach(k => {
+    const key = 'DT_' + k.id, da = P.getProperty(key) || '', con = k.at - now;
+    if (con > 4 * 60e3 && con <= 36 * 60e3 && da.indexOf('b') < 0) {
+      P.setProperty(key, da + 'b');
+      const cho = {}; fsList_('exams/' + k.id + '/cho').forEach(x => { cho[x.id] = 1; });
+      listUsers().filter(u => u.role !== 'admin' && u.tokens.length).forEach(u => cho[u.id]
+        ? pushToUser(u, 'Còn 30 phút nữa vào phòng thi', 'Chuẩn bị tai nghe, nước uống. ' + gioVN_(k.at) + ' cửa mở, bạn vào sớm 5 phút cho chắc nha.', DT_LINK)
+        : pushToUser(u, (k.ten || 'Đêm thi Chủ nhật') + ' bắt đầu lúc ' + gioVN_(k.at), 'Còn 30 phút. Cả web làm chung một đề, làm xong có hạng liền.', DT_LINK));
+    } else if (now >= k.den + 6 * 60e3 && da.indexOf('c') < 0) {
+      P.setProperty(key, da + 'c');
+      demThiChot_(k);
+    }
+  });
+}
+/* Xếp hạng 1 đêm thi. Chạy lại được nhiều lần (vd. admin xoá bài gian lận rồi chạy lại): demThiChotLai('2027-01-10') */
+function demThiChotLai(id) { const k = fsGetFields_('exams/' + id); if (!k) throw new Error('Không thấy đêm thi ' + id); demThiChot_(Object.assign(k, { id: id }), true); }
+function demThiChot_(k, khongBao) {
+  const xep = a => a.filter(x => typeof x.tong === 'number').sort((x, y) => y.tong - x.tong || (x.giay || 9e9) - (y.giay || 9e9));
+  const gon = x => ({ u: x.id.slice(0, 10), ten: String(x.ten || 'Bạn').slice(0, 40), pet: String(x.pet || ''), l: x.l == null ? null : x.l, r: x.r == null ? null : x.r, tong: x.tong, giay: x.giay || 0 });
+  const kq = xep(fsList_('exams/' + k.id + '/kq'));
+  const ym = Utilities.formatDate(new Date(k.at), 'Asia/Ho_Chi_Minh', 'yyyy-MM'), dau = Date.parse(ym + '-01T00:00:00+07:00');
+  const cac = runQuery('exams', [['at', 'GREATER_THAN_OR_EQUAL', dau], ['at', 'LESS_THAN_OR_EQUAL', k.at]], ['at', 'thu']).filter(e => !e.thu).sort((a, b) => a.at - b.at);
+  const nguoi = {};
+  cac.forEach(e => (e.id === k.id ? kq : xep(fsList_('exams/' + e.id + '/kq'))).forEach(x => {
+    const d = nguoi[x.id] = nguoi[x.id] || { u: x.id.slice(0, 10), d: 0, n: 0, dau: x.tong };
+    d.ten = String(x.ten || 'Bạn').slice(0, 40); d.pet = String(x.pet || ''); d.d += x.tong; d.n++; d.cuoi = x.tong;
+  }));
+  const tat = Object.keys(nguoi).map(i => nguoi[i]);
+  const thang = { m: ym, dem: cac.length, xep: tat.slice().sort((a, b) => b.d - a.d || b.n - a.n).slice(0, 30), len: tat.filter(d => d.n >= 2 && d.cuoi > d.dau).map(d => Object.assign({ tang: d.cuoi - d.dau }, d)).sort((a, b) => b.tang - a.tang).slice(0, 10) };
+  fsPatch_('exams/' + k.id, { bang: kq.slice(0, 50).map(gon), soNguoi: kq.length, thang: thang, xong: true });
+  fsPatch_('publicSettings/demthi', { id: k.id, ten: k.ten || 'Đêm thi Chủ nhật', at: k.at, soNguoi: kq.length, top: kq.slice(0, 3).map(x => { const g = gon(x); delete g.u; return g; }), chot: Date.now() });
+  if (khongBao || !kq.length) return;
+  const users = indexBy(listUsers(), u => u.id);
+  kq.forEach((x, i) => {
+    const u = users[x.id]; if (!u || !u.tokens.length) return;
+    pushToUser(u, i < 3 ? 'Bạn hạng ' + (i + 1) + ' đêm thi tối nay' : 'Có bảng xếp hạng đêm thi rồi', 'Bạn đứng thứ ' + (i + 1) + ' trên ' + kq.length + ' người, đúng ' + x.tong + ' câu. Vào xem câu sai và bảng tháng.', DT_LINK + '?id=' + k.id);
+  });
+}
+function fsList_(path) {
+  const out = []; let t = '';
+  do {
+    const r = UrlFetchApp.fetch(FS + '/' + path + '?pageSize=300' + (t ? '&pageToken=' + encodeURIComponent(t) : ''), { headers: authHeaders(), muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('Đọc ' + path + ' lỗi: ' + r.getContentText().slice(0, 300));
+    const j = JSON.parse(r.getContentText()); (j.documents || []).forEach(d => out.push(fromDoc(d))); t = j.nextPageToken || '';
+  } while (t);
+  return out;
+}
+function fsPatch_(path, o) {
+  const r = UrlFetchApp.fetch(FS + '/' + path + '?' + Object.keys(o).map(k => 'updateMask.fieldPaths=' + k).join('&'), { method: 'patch', contentType: 'application/json', headers: authHeaders(), muteHttpExceptions: true, payload: JSON.stringify({ fields: toValue_(o).mapValue.fields }) });
+  if (r.getResponseCode() !== 200) throw new Error('Ghi ' + path + ' lỗi: ' + r.getContentText().slice(0, 300));
+}
+function toValue_(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toValue_) } };
+  if (typeof v === 'object') { const f = {}; Object.keys(v).forEach(k => { f[k] = toValue_(v[k]); }); return { mapValue: { fields: f } }; }
+  return { stringValue: String(v) };
+}
 
 
 // ===================== NIGHT CHECK-IN (chuông ngẫu nhiên mỗi ngày) =====================

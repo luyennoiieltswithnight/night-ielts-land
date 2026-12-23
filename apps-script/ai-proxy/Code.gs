@@ -243,7 +243,7 @@ function refundWriting_(uid) {
 /* 24/12: LƯỢT THỬ TÍNH NĂNG MỚI. Tài khoản miễn phí: mỗi tính năng được số lần gọi AI trọn đời dưới đây (đủ làm trọn 1 lần), nhớ ở
    Script Properties ft_<uid>. Tài khoản trả phí: không trừ, chỉ chặn trên FEAT_DAY lần / ngày / tính năng. */
 const FEAT_FREE = { kc: 16, ba: 12 }, FEAT_DAY = 160;
-function featTake_(uid, feat, paid) {
+function featTake_(uid, feat, paid, han) {
   if (paid) {
     const C = CacheService.getScriptCache(), k = 'ftd_' + feat + '_' + today_() + '_' + uid, n = Number(C.get(k) || 0);
     if (n >= FEAT_DAY) return false;
@@ -253,7 +253,7 @@ function featTake_(uid, feat, paid) {
   try {
     const P = PropertiesService.getScriptProperties(), key = 'ft_' + uid; let d = {};
     try { d = JSON.parse(P.getProperty(key) || '{}'); } catch (e) { d = {}; }
-    if ((d[feat] || 0) >= FEAT_FREE[feat]) return false;
+    if ((d[feat] || 0) >= (han || FEAT_FREE[feat])) return false;
     d[feat] = (d[feat] || 0) + 1; P.setProperty(key, JSON.stringify(d)); return true;
   } finally { lock.releaseLock(); }
 }
@@ -742,11 +742,12 @@ function tts_(user, req) {
    gmcau : trả câu đồng ý có 4 từ ngẫu nhiên + phiếu ký 15 phút (để chắc là người thật đang đọc, không phải file có sẵn)
    gmtao : nghe lại bản ghi, đúng câu mới tạo giọng; trả phiếu giọng ký tên, chỉ dùng được cho đúng tài khoản này
    gmdoc : đọc 1 đoạn tiếng Anh bằng giọng đó · gmxoa : xoá hẳn giọng khỏi DeepInfra
-   Ai dùng được: admin luôn được; người khác khi admin bật công tắc publicSettings/main.moi.giongminh và là Astra / Học sinh. */
+   Ai dùng được: admin luôn được. Khi admin bật công tắc publicSettings/main.moi.giongminh: Astra / Học sinh dùng đủ, tài khoản khác nghe thử 2 đoạn. */
 const GM_DAY = 25, GM_CHARS = 900;
 const GM_TU = 'river yellow ticket garden winter pocket window dragon kitchen silver monkey bridge orange letter planet summer market camera forest button doctor island mirror purple rocket basket candle hammer jacket lemon'.split(' ');
 function gm_(user, req) {
-  if (!gmDuoc_(user, req)) return { error: 'PRO_ONLY' };
+  const quyen = gmDuoc_(user, req);   // 'du' = Astra / Học sinh / admin, 'thu' = được nghe thử, '' = chưa mở
+  if (!quyen) return { error: 'PRO_ONLY' };
   if (!diKey_()) return { error: 'Tính năng này đang bảo trì, bạn quay lại sau nhé.' };
   const C = CacheService.getScriptCache();
   if (req.kind === 'gmcau') {
@@ -754,7 +755,7 @@ function gm_(user, req) {
     const cau = 'I agree that Night IELTS can use my voice to read my own corrected answers, and only I will hear it. I can delete it at any time. My four words today are ' + t[0] + ', ' + t[1] + ', ' + t[2] + ' and ' + t[3] + '. I am learning English because I want to speak with confidence.';
     return { cau: cau, tu: t, phieu: gmKy_({ l: 'cau', u: user.uid, c: cau, t: t, h: Date.now() + 900000 }) };
   }
-  if (req.kind === 'gmtao') return gmTao_(user, req, C);
+  if (req.kind === 'gmtao') return gmTao_(user, req, C, quyen);
   const v = gmMo_(req.giong, user.uid);
   if (!v || v.l !== 'giong') return { error: 'GIONG_HET' };
   if (req.kind === 'gmxoa') { C.remove('gmv_' + v.v); const r = gmGoi_('delete', 'v1/voices/' + encodeURIComponent(v.v)); return { ok: r.getResponseCode() < 300 || r.getResponseCode() === 404 }; }
@@ -764,6 +765,10 @@ function gm_(user, req) {
   if (!C.get('gmv_' + v.v)) { const q = gmGoi_('get', 'v1/voices/' + encodeURIComponent(v.v)); if (q.getResponseCode() !== 200) return { error: 'GIONG_HET', detail: String(q.getResponseCode()) }; C.put('gmv_' + v.v, '1', 21600); }
   const nk = 'gmn_' + today_() + '_' + user.uid, n = Number(C.get(nk) || 0);
   if (n >= GM_DAY) return { error: 'Hôm nay bạn đã nghe đủ ' + GM_DAY + ' đoạn. Mai quay lại nhé.' };
+  const P = PropertiesService.getScriptProperties(), dk = 'gmc_' + today_(), chu = Number(P.getProperty(dk) || 0);
+  if (chu + text.length > Number(P.getProperty('GM_DAILY_CHARS') || 200000)) return { error: 'Hôm nay nhiều người dùng quá nên máy đọc nghỉ rồi. Mai bạn quay lại nhé.' };   // trần cả web: khoảng 5 nghìn đồng / ngày
+  if (quyen === 'thu' && !featTake_(user.uid, 'gm', false, 2)) return { error: 'HET_THU' };
+  P.setProperty(dk, String(chu + text.length));
   const r = gmGoi_('post', 'v1/inference/ResembleAI/chatterbox-multilingual', { text: text, voice_id: v.v, language: 'en', response_format: 'mp3', exaggeration: Math.min(.8, Math.max(.2, Number(req.cam) || .45)), cfg: Math.min(.8, Math.max(.2, Number(req.nhip) || .5)), temperature: .7 });
   if (r.getResponseCode() !== 200) { C.put('gm_err', r.getResponseCode() + ' ' + r.getContentText().slice(0, 300), 21600); return { error: r.getResponseCode() === 404 ? 'GIONG_HET' : 'Máy đọc đang bận, bạn thử lại sau 1 phút nhé.', detail: isAdmin_(user.uid, req.idToken) ? r.getContentText().slice(0, 300) : '' }; }
   C.put(nk, String(n + 1), 21600);
@@ -771,12 +776,13 @@ function gm_(user, req) {
   const j = JSON.parse(r.getContentText());
   return { audio: String(j.audio || '').replace(/^data:[^,]*,/, ''), chu: text };
 }
-function gmTao_(user, req, C) {
+function gmTao_(user, req, C, quyen) {
   const p = gmMo_(req.phieu, user.uid);
   if (!p || p.l !== 'cau' || p.h < Date.now()) return { error: 'Câu đọc đã hết hạn. Bạn bấm lấy câu mới rồi ghi âm lại nhé.' };
   if (!req.file || !req.file.b64 || req.file.b64.length > 8000000) return { error: 'Bản ghi âm chưa dùng được. Bạn ghi lại nhé.' };
   const nk = 'gmt_' + today_() + '_' + user.uid, n = Number(C.get(nk) || 0);
   if (n >= 8) return { error: 'Hôm nay bạn đã ghi giọng 8 lần rồi. Mai thử lại nhé.' };
+  if (quyen === 'thu' && !featTake_(user.uid, 'gt', false, 4)) return { error: 'HET_THU' };
   C.put(nk, String(n + 1), 21600);
   const g = stt_({ idToken: req.idToken, fields: [['model', 'whisper-large-v3'], ['language', 'en'], ['temperature', '0'], ['response_format', 'verbose_json']], file: req.file });
   if (!g || g.getResponseCode() !== 200) return { error: 'Máy nghe đang bận, bạn thử lại sau 1 phút nhé.' };
@@ -807,9 +813,9 @@ function gmMo_(t, uid) {
   try { const o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString('UTF-8')); return o.u === uid ? o : null; } catch (e) { return null; }
 }
 function gmDuoc_(user, req) {
-  if (isAdmin_(user.uid, req.idToken)) return true;
-  if (!moiMo_('giongminh')) return false;
-  const c = CacheService.getScriptCache(), k = 'du_' + user.uid, hit = c.get(k); if (hit) return hit === '1';
+  if (isAdmin_(user.uid, req.idToken)) return 'du';
+  if (!moiMo_('giongminh')) return '';
+  const c = CacheService.getScriptCache(), k = 'du_' + user.uid, hit = c.get(k); if (hit) return hit === '1' ? 'du' : 'thu';
   let ok = false;
   try {
     const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + user.uid + '?mask.fieldPaths=role&mask.fieldPaths=tier&mask.fieldPaths=proUntil&mask.fieldPaths=viaT', { headers: { Authorization: 'Bearer ' + req.idToken }, muteHttpExceptions: true });
@@ -818,7 +824,7 @@ function gmDuoc_(user, req) {
     ok = role === 'student' || (tier === 'astra' && so(f.proUntil) > Date.now()) || (so(vt.until) > Date.now() && vt.tier && vt.tier.stringValue === 'astra');
   } catch (e) {}
   c.put(k, ok ? '1' : '0', ok ? 600 : 30);
-  return ok;
+  return ok ? 'du' : 'thu';
 }
 /* Công tắc tính năng mới: publicSettings/main.moi (admin bật tắt ngay trên web), máy chủ nhớ 3 phút. */
 function moiMo_(ten) {
@@ -843,7 +849,7 @@ function cleanupOldProps() {
   const P = PropertiesService.getScriptProperties(), all = P.getProperties(), today = today_();
   let n = 0;
   Object.keys(all).forEach(function (k) {
-    const m = k.match(/^(?:f|ttsc)_(\d{8})/);
+    const m = k.match(/^(?:f|ttsc|gmc)_(\d{8})/);
     if (m && m[1] < today) { P.deleteProperty(k); n++; }
   });
   console.log('Đã xoá ' + n + ' bộ đếm cũ, còn ' + (Object.keys(all).length - n) + ' thuộc tính.');
