@@ -105,8 +105,8 @@
     finally { clearTimeout(t); }
     if (!r.ok) throw new Error('AI đang bận, bạn chờ khoảng 1 phút rồi thử lại nhé.');
     var j = await r.json();
-    if (j.error === 'PRO_ONLY' || j.error === 'QUOTA') { var x = new Error('Tài khoản miễn phí đã dùng hết lượt thử tính năng này.'); x.code = 'HET'; throw x; }
-    if (j.error) throw new Error(j.error);
+    if (j.error === 'PRO_ONLY' || j.error === 'QUOTA') { var x = new Error('Tài khoản miễn phí đã dùng hết lượt thử tính năng này.'); x.code = 'HET'; x.j = j; throw x; }
+    if (j.error) { var y = new Error(j.error); y.j = j; throw y; }
     return j;
   }
   NK.may = may;
