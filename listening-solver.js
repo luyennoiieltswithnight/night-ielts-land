@@ -593,8 +593,9 @@
   /* ---------- Nút chỉ cho admin ---------- */
   function addBtn() {
     if ($('#ls-btn-h') || !data()) return;
-    css();
+    css(); document.body.classList.add('nt-gv');
     var host = $('.header-right');
+    if (host && !$('#ls-scr-h')) { var bs = document.createElement('button'); bs.id = 'ls-scr-h'; bs.type = 'button'; bs.textContent = 'Script'; bs.title = 'Mở transcript cạnh đề, không chấm đáp án (chỉ giáo viên thấy)'; bs.style.cssText = 'background:#fff;color:#24242A;border:0;border-radius:999px;padding:7px 14px;font-weight:700;cursor:pointer;margin-right:6px'; bs.onclick = function () { if (window.NTScript) window.NTScript(); }; host.insertBefore(bs, host.firstChild); }
     if (host && !$('#ls-edit-h')) { var be = document.createElement('button'); be.id = 'ls-edit-h'; be.type = 'button'; be.textContent = 'Sửa đề'; be.title = 'In đậm tiêu đề, nghiêng, gạch chân… lưu cho mọi người'; be.style.cssText = 'background:#f1effb;color:#4b40b8;border:0;border-radius:999px;padding:7px 14px;font-weight:700;cursor:pointer;margin-right:6px'; be.onclick = edOpen; host.insertBefore(be, host.firstChild); }
     if (host) { var b = document.createElement('button'); b.id = 'ls-btn-h'; b.type = 'button'; b.textContent = 'Giải đề'; b.title = 'Giải đề cùng giáo viên (chỉ giáo viên thấy)'; b.onclick = function () { S ? close() : open(); }; host.insertBefore(b, host.firstChild); }
     var box = $('#setup-screen .modal-box') || $('#setup-screen > div');
@@ -605,7 +606,7 @@
       var b3 = document.createElement('button'); b3.type = 'button'; b3.id = 'ls-edit2'; b3.textContent = 'Sửa đề'; b3.style.cssText = 'display:block;margin:8px auto 0;background:#f1effb;color:#4b40b8;border:0;border-radius:10px;padding:8px 16px;font-weight:700;cursor:pointer'; b3.onclick = edOpen; box.appendChild(b3);
     }
   }
-  function removeBtn() { ['#ls-btn', '#ls-btn-h', '#ls-edit-h', '#ls-edit2'].forEach(function (k) { var b = $(k); if (b) b.remove(); }); close(); }
+  function removeBtn() { document.body.classList.remove('nt-gv'); ['#ls-scr-h', '#ls-btn', '#ls-btn-h', '#ls-edit-h', '#ls-edit2'].forEach(function (k) { var b = $(k); if (b) b.remove(); }); close(); }
   function checkAdmin() {
     try { if (localStorage.getItem(CK)) addBtn(); } catch (e) {}
     Promise.all([

@@ -166,7 +166,7 @@
   (document.head || document.documentElement).appendChild(st);
   // đặt khối CSS này SAU cùng để thắng CSS gốc của đề (kể cả <style> nằm sau thẻ script)
   // chiều cao thật của thanh trên cùng (đổi theo màn hình) → thanh audio Listening bám ngay bên dưới khi cuộn
-  function syncHeader() { try { var hd = document.querySelector('.header'); if (hd) document.documentElement.style.setProperty('--nt-hh', hd.offsetHeight + 'px'); } catch (e) {} }
+  function syncHeader() { try { var hd = document.querySelector('.header'); if (hd) document.documentElement.style.setProperty('--nt-hh', hd.offsetHeight + 'px'); if (hd && !hd.__ro && window.ResizeObserver) { hd.__ro = new ResizeObserver(syncHeader); hd.__ro.observe(hd); } } catch (e) {} }
   window.addEventListener('resize', syncHeader);
   window.addEventListener('load', syncHeader);
   setTimeout(syncHeader, 1500);
@@ -207,7 +207,7 @@
 /* Listening: chế độ "Giải đề cùng giáo viên" (listening-solver.js tự kiểm tra admin, người khác không thấy gì) */
 (function () {
   if (window.__nightLSolverHook || !/\/listening\//.test(location.pathname)) return; window.__nightLSolverHook = true;
-  var src; try { src = new URL('listening-solver.js?v=20261212fs', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/listening-solver.js?v=20261212fs'; }
+  var src; try { src = new URL('listening-solver.js', document.currentScript ? document.currentScript.src : location.href).href; } catch (e) { src = '/listening-solver.js'; }
   var add = function () { var s = document.createElement('script'); s.src = src; document.head.appendChild(s); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
 })();
@@ -1038,6 +1038,9 @@
     '.nt-dock .pp{width:70px;height:70px;min-width:70px;background:#FFD66B;color:#24242A}.nt-dock .pp svg{width:34px;height:34px}',
     '.nt-dock .spd{min-width:64px;background:transparent;box-shadow:inset 0 0 0 2px #4A4A57}',
     '.nt-dock .min{position:absolute;top:-14px;right:16px;height:30px;min-width:30px;width:30px;padding:0;background:#3A3A44;box-shadow:0 4px 10px rgba(0,0,0,.35)}.nt-dock .min svg{width:20px;height:20px}',
+    '.nt-dock .scr{display:none;background:#fff;color:#24242A;min-width:70px}body.nt-gv .nt-dock .scr{display:inline-flex}body.nt-script .nt-dock .scr,html body .header #ls-scr-h.on{background:#FFD66B!important;color:#24242A!important}@media(max-width:600px){body.nt-gv .nt-dock .scr{display:none}}',
+    /* thanh trên cùng nhiều nút: chia tối đa 2 hàng thay vì ép cột trái thành 4 hàng */
+    '@media(min-width:901px){html body.nt-has-dock .header{flex-wrap:wrap!important;row-gap:8px}html body.nt-has-dock .header-left{flex:1 1 560px!important;flex-wrap:nowrap!important}html body.nt-has-dock .header-right{flex:0 1 auto!important;max-width:100%;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap!important;margin-left:auto;padding:6px 4px;margin-top:-6px;margin-bottom:-6px}}',
     '.nt-dock .exam{display:none;text-align:center;font-weight:800;font-size:13px;color:#FCA5A5;padding:4px 0}',
     'body.exam-mode .nt-dock .row,body.exam-mode .nt-dock input[type=range]{display:none}body.exam-mode .nt-dock .exam{display:block}',
     '.nt-dock.mini{width:auto;padding:8px;border-radius:999px;left:auto;right:max(12px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));transform:none}',
@@ -1117,7 +1120,7 @@
       '<div class="row"><button type="button" class="b10" data-s="-10">' + I.back + '10</button><button type="button" data-s="-5">' + I.back + '5</button>' +
       '<button type="button" class="pp" aria-label="Phát / dừng">' + I.play + '</button>' +
       '<button type="button" data-s="5">5' + I.fwd + '</button><button type="button" class="b10" data-s="10">10' + I.fwd + '</button>' +
-      '<button type="button" class="spd" aria-label="Tốc độ">1x</button></div>' +
+      '<button type="button" class="spd" aria-label="Tốc độ">1x</button><button type="button" class="scr" title="Mở transcript cạnh đề, không chấm đáp án (chỉ giáo viên thấy)">Script</button></div>' +
       '<div class="exam">Thi thật: audio phát liên tục, không dừng / tua được</div>';
     document.body.appendChild(dock); document.body.classList.add('nt-has-dock');
     var pp = dock.querySelector('.pp'), seek = dock.querySelector('#nt-seek'), spd = dock.querySelector('.spd'), minB = dock.querySelector('.min');
@@ -1373,6 +1376,8 @@
     C + '.review-pane-title{display:flex;align-items:center;gap:10px}' + C + '.nt-sc{background:#24242A;color:#FFD66B;border-radius:999px;padding:4px 12px;font-size:14px;letter-spacing:0;text-transform:none}',
     C + '.transcript-panel{max-height:none!important;overflow:visible!important}' + C + '.transcript-panel .passage-text{max-height:none!important;overflow:visible!important}',
     C + 'input.nt-ok,' + C + 'select.nt-ok{border-color:#177245!important;background:#E3F5EA!important;color:#0E5231!important}' + C + 'input.nt-no,' + C + 'select.nt-no{border-color:#C0392B!important;background:#FDE9E7!important;color:#A32A1E!important}',
+    C + '.nt-chk{display:none}',
+    'html body.nt-script #review-modal.nt-2 .nt-chk{display:inline-block;background:#6C70DC}',
     '.nt-fbq{display:inline-block;background:#24242A;color:#fff;border-radius:999px;padding:1px 10px;margin-right:8px;font-size:12.5px;font-weight:800}',
     C + '.nt-look{outline:3px solid #FFC94D;outline-offset:4px;border-radius:10px}',
     'html body .nt-dock{z-index:100050!important}html body .nt-fsbox{z-index:100049!important}',
@@ -1416,6 +1421,8 @@
       }
       var ok = q.querySelectorAll('.feedback-box.correct').length, all = qs.length > 1;
       ttl.innerHTML = 'Đề bài' + (all ? '<span class="nt-sc">' + ok + ' / ' + qs.length + ' câu đúng</span>' : '');
+      if (!qs.length) return;   // mở bằng nút Script: không chấm
+      document.getElementById('review-title').textContent = 'Xem lại đáp án — Section ' + n;
       if (all) { if (again) wrap.scrollTop = 0; return; }
       var c = document.getElementById('q-container-' + qs[0]);
       setTimeout(function () {
@@ -1424,7 +1431,20 @@
       }, 60);
     };
     window.openReviewPanel.__nt2 = true;
-    window.closeReviewPanel = function () { back(); modal.classList.remove('nt-2'); sec = 0; return close0.apply(this, arguments); };
+    window.closeReviewPanel = function () { back(); modal.classList.remove('nt-2'); document.body.classList.remove('nt-script'); mark(false); sec = 0; return close0.apply(this, arguments); };
+    /* 23/12: nút "Script" của giáo viên: mở đúng cửa sổ đề | transcript nhưng KHÔNG chấm, không hiện đáp án. Muốn chấm thì có nút ngay trong cửa sổ. */
+    var mark = function (on) { var h = document.getElementById('ls-scr-h'); if (h) h.classList.toggle('on', on); };
+    var chk = document.createElement('button'); chk.type = 'button'; chk.className = 'nt-swap nt-chk'; chk.textContent = 'Chấm đáp án'; sw.before(chk);
+    chk.onclick = function () { if (sec && typeof window.openSectionReview === 'function') { document.body.classList.remove('nt-script'); mark(false); window.openSectionReview(sec); } };
+    window.NTScript = function () {
+      if (modal.classList.contains('open')) return window.closeReviewPanel();
+      var n = 1; try { n = currentSection; } catch (e) {}
+      window.openReviewPanel(n, []);
+      document.getElementById('review-title').textContent = 'Section ' + n + ': đề và transcript';
+      [].forEach.call(document.querySelectorAll('.explanation-highlight'), function (e) { e.classList.remove('explanation-highlight'); });
+      document.body.classList.add('nt-script'); mark(true);
+    };
+    document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.nt-dock .scr')) window.NTScript(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.classList.contains('open') && !/^(INPUT|TEXTAREA)$/.test((e.target || {}).tagName)) window.closeReviewPanel(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install); else install();
