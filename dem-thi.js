@@ -1,0 +1,183 @@
+/* Night IELTS — dem-thi.js (24/12/2026): Đêm thi Chủ nhật. Cả web làm chung 1 đề Listening + 1 bài Reading trong 60 phút, mở một lần rồi đóng, chấm đúng sai ngay, có bảng xếp hạng tuần và tháng.
+   Đề lấy từ các trang đề đang có (mở trong khung, tự gọi chế độ thi thật của trang đó) nên không phải soạn riêng.
+   exams/<ngày> { ten, at, vao, den, phut, thu, bang, thang, soNguoi, xong } · /de/bai { phan:[{k,url,ten,p,tu,den,phut}] } (chỉ mở đúng giờ) · /cho/<uid> giữ chỗ · /kq/<uid> điểm · /bai/<uid> đáp án.
+   Xếp hạng, nhắc giờ, báo hạng: máy chủ Thông báo (apps-script/thong-bao, demThi_). Admin cũng chốt tay được ở cuối trang. */
+(async function () {
+  'use strict';
+  const esc = NK.esc, than = NK.$('#than'), PH = 6e4, DAY = 864e5;
+  const S = { lech: 0, ky: [], truoc: null, cho: null, kq: null, chodoi: [], tab: 'dem', tam: null };
+  const MAT = ['chao', 'vui', 'phankhich', 'tuhao', 'yeu', 'ngacnhien', 'taptrung', 'met', 'buonngu', 'choang', 'treu', 'gian'];
+  const gio = () => Date.now() + S.lech, hai = n => (n < 10 ? '0' : '') + n, THU = ['Chủ nhật', 'thứ Hai', 'thứ Ba', 'thứ Tư', 'thứ Năm', 'thứ Sáu', 'thứ Bảy'];
+  const vn = t => new Date(t + 7 * 36e5), hGio = t => vn(t).getUTCHours() + 'h' + (vn(t).getUTCMinutes() ? hai(vn(t).getUTCMinutes()) : ''), hNgay = t => THU[vn(t).getUTCDay()] + ' ' + vn(t).getUTCDate() + '/' + (vn(t).getUTCMonth() + 1);
+  const mp = s => { s = Math.max(0, Math.round(s)); return hai(Math.floor(s / 60)) + ':' + hai(s % 60); };
+  const mat = (m, px) => '<span data-night="' + (MAT.indexOf(m) >= 0 ? m : 'chao') + '" data-px="' + (px || 2) + '"></span>';
+  const ref = (...a) => NK.ref('exams', ...a), docs = q => NK.fs.getDocs(q).then(s => { const a = []; s.forEach(d => a.push(Object.assign({ id: d.id }, d.data()))); return a; });
+
+  /* ---------- đọc dữ liệu ---------- */
+  async function doGio() { try { const t0 = Date.now(), r = await fetch('/manifest.json?' + t0, { method: 'HEAD', cache: 'no-store' }), d = Date.parse(r.headers.get('date')); if (d) { const l = d + 500 - (t0 + Date.now()) / 2; if (Math.abs(l) > 3000) S.lech = l; } } catch (e) {} }
+  async function doc() {
+    const F = NK.fs, now = gio();
+    const [toi, qua] = await Promise.all([docs(F.query(NK.kho('exams'), F.where('den', '>', now), F.orderBy('den'), F.limit(8))).catch(() => []), docs(F.query(NK.kho('exams'), F.where('at', '<', now), F.orderBy('at', 'desc'), F.limit(6))).catch(() => [])]);
+    S.toi = toi; S.ky = toi.filter(k => !k.thu); S.qua = qua;
+    const p = new URLSearchParams(location.search), id = p.get('id'); S.xem = id ? toi.concat(qua).find(k => k.id === id) || await F.getDoc(ref(id)).then(d => d.exists() ? Object.assign({ id: d.id }, d.data()) : null).catch(() => null) : null;
+    S.nay = S.xem && S.xem.den > now ? S.xem : (S.ky[0] || null); S.truoc = S.xem && S.xem.den <= now ? S.xem : qua.find(k => !k.thu && k.den <= now) || null;
+    if (S.nay) { const [c, k, L] = await Promise.all([F.getDoc(ref(S.nay.id, 'cho', NK.uid)).catch(() => null), F.getDoc(ref(S.nay.id, 'kq', NK.uid)).catch(() => null), docs(F.query(NK.kho('exams', S.nay.id, 'cho'), F.limit(300))).catch(() => [])]); S.cho = c && c.exists() ? c.data() : null; S.kq = k && k.exists() ? k.data() : null; S.chodoi = L; } else { S.cho = S.kq = null; S.chodoi = []; }
+    if (S.truoc) { S.kqTruoc = await F.getDoc(ref(S.truoc.id, 'kq', NK.uid)).then(d => d.exists() ? d.data() : null).catch(() => null); if (!S.truoc.bang) S.truoc.tamBang = await tamXep(S.truoc.id); if (S.kqTruoc) S.baiTruoc = await F.getDoc(ref(S.truoc.id, 'bai', NK.uid)).then(d => d.exists() ? d.data() : null).catch(() => null); }
+    if (S.kq && S.nay) S.tam = await tamXep(S.nay.id);
+  }
+  const tamXep = id => docs(NK.fs.query(NK.kho('exams', id, 'kq'), NK.fs.orderBy('tong', 'desc'), NK.fs.limit(60))).then(L => xep(L).map(x => ({ u: x.id.slice(0, 10), ten: x.ten, pet: x.pet, l: x.l, r: x.r, tong: x.tong, giay: x.giay }))).catch(() => []);
+  const xep = L => L.filter(x => typeof x.tong === 'number').sort((a, b) => b.tong - a.tong || (a.giay || 9e9) - (b.giay || 9e9));
+
+  /* ---------- trang ---------- */
+  function ve() {
+    const k = S.nay, now = gio(), h = [], me = NK.uid.slice(0, 10); clearInterval(S.dh);
+    if (k && k.thu) h.push('<div class="nk-vien" style="margin-bottom:10px;background:#FFF0CF;color:#7A5200">Đêm chạy thử, chỉ mình bạn thấy</div>');
+    if (!k) h.push('<section class="cho2"><h2>Chủ nhật này nghỉ, tuần sau thi tiếp</h2><p class="phu">Mỗi tối Chủ nhật cả Night IELTS làm chung một đề Listening và Reading trong 60 phút. Có đêm mới là điện thoại bạn báo liền.</p></section>');
+    else if (S.kq) h.push('<section class="cho2"><h2>Bạn đã nộp bài</h2><div class="diem2" style="margin:16px 0 4px"><div><b>' + S.kq.tong + '</b> <span>câu đúng</span></div><div><b style="font-size:34px">' + (S.kq.l == null ? '–' : S.kq.l) + '</b> <span>Listening</span></div><div><b style="font-size:34px">' + (S.kq.r == null ? '–' : S.kq.r) + '</b> <span>Reading</span></div></div><p class="phu">Hạng chính thức có lúc ' + hGio(k.den + 6 * PH) + ', khi mọi người nộp hết. Đáp án mở ra cùng lúc đó.</p></section>');
+    else if (now < k.at) h.push('<section class="cho2"><h2>' + esc(k.ten || 'Đêm thi Chủ nhật') + '</h2><p class="phu">' + hGio(k.at) + ' ' + hNgay(k.at) + '. Một đề Listening và một bài Reading, ' + (k.phut || 60) + ' phút, cả web làm cùng lúc.</p><div class="dong2" id="dong"></div>' + (S.cho ? '<button class="nk-nut" data-k="giucho" style="background:rgba(255,255,255,.16);color:#fff">' + NK.IC.ok + 'Đã giữ chỗ tên ' + esc(S.cho.ten) + '</button>' : '<button class="nk-nut vang" data-k="giucho">Giữ chỗ cho tôi</button>') + cung() + '</section>');
+    else if (now < (k.vao || k.at + 15 * PH) || dangDo(k)) h.push('<section class="cho2"><h2>Cửa đang mở</h2><p class="phu">' + (dangDo(k) ? 'Bài của bạn đang làm dở, vào lại để làm tiếp.' : 'Vào trước ' + hGio(k.vao || k.at + 15 * PH) + '. Đeo tai nghe, đủ ' + (k.phut || 60) + ' phút yên tĩnh rồi hãy bấm, vì chỉ làm được một lần.') + '</p><div class="dong2" id="dong" data-toi="' + (k.vao || k.at + 15 * PH) + '"></div><button class="nk-nut vang" data-k="vaothi">' + (dangDo(k) ? 'Vào lại phòng thi' : 'Vào phòng thi') + '</button>' + cung() + '</section>');
+    else h.push('<section class="cho2"><h2>Cửa phòng thi đã đóng</h2><p class="phu">Đêm nay mọi người đang làm bài. Hạng có lúc ' + hGio(k.den + 6 * PH) + '. Hẹn bạn Chủ nhật tuần sau.</p></section>');
+    if (!S.kq && !S.truoc) h.push('<div class="ba"><div><b>Làm cùng lúc</b><p>Đề mở đúng giờ rồi đóng. Vào trễ tối đa 15 phút, làm một lần, không tạm dừng.</p></div><div><b>Có hạng liền</b><p>Chấm đúng sai ngay khi nộp. Bằng điểm thì ai xong trước đứng trên.</p></div><div><b>Thưởng mỗi tháng</b><p>Cộng điểm các Chủ nhật trong tháng: hạng nhất và người tăng nhiều nhất, mỗi người 1 tháng Astra.</p></div></div>');
+    if (S.kq && S.tam) h.push('<div class="nk-h2">Bảng tạm <small>' + S.tam.length + ' người đã nộp</small></div>' + bang(S.tam.slice(0, 20), me));
+    if (S.truoc) h.push(ketQua(S.truoc, me));
+    if (S.truoc && !S.kq) h.push('<div class="ba"><div><b>Làm cùng lúc</b><p>Đề mở đúng giờ rồi đóng. Vào trễ tối đa 15 phút, làm một lần, không tạm dừng.</p></div><div><b>Có hạng liền</b><p>Bằng điểm thì ai xong trước đứng trên. Top 3 lên trang chủ cả tuần.</p></div><div><b>Thưởng mỗi tháng</b><p>Cộng điểm các Chủ nhật: hạng nhất và người tăng nhiều nhất, mỗi người 1 tháng Astra.</p></div></div>');
+    if (NK.admin) h.push('<div id="qt"></div>');
+    than.innerHTML = h.join(''); NightPet.mount(than); if (NK.admin) quanTri(); dem();
+  }
+  function cung() { const n = S.chodoi.length; if (!n) return ''; return '<div class="cung"><div class="d">' + S.chodoi.slice(-6).map(c => '<span>' + mat(c.pet, 2) + '</span>').join('') + '</div>' + n + ' bạn đã giữ chỗ</div>'; }
+  function dem() {
+    const o = NK.$('#dong'); if (!o) return; const toi = +o.dataset.toi || S.nay.at;
+    const chay = () => { let s = Math.floor((toi - gio()) / 1000); if (s <= 0) { clearInterval(S.dh); setTimeout(() => doc().then(ve), 1200); s = 0; } const n = Math.floor(s / 86400), g = Math.floor(s % 86400 / 3600), p = Math.floor(s % 3600 / 60); o.innerHTML = (n ? '<div><b>' + n + '</b><span>ngày</span></div>' : '') + (n || g ? '<div><b>' + g + '</b><span>giờ</span></div>' : '') + '<div><b>' + hai(p) + '</b><span>phút</span></div>' + (n ? '' : '<div><b>' + hai(s % 60) + '</b><span>giây</span></div>'); };
+    chay(); S.dh = setInterval(chay, 1000);
+  }
+  function bang(L, me, thang) { return '<div class="bxh">' + L.map((x, i) => '<div class="' + (x.u === me ? 'toi' : '') + '"><i>' + (i + 1) + '</i><span class="a">' + mat(x.pet, 2) + '</span><span class="t">' + esc(x.ten) + (x.u === me ? ' (bạn)' : '') + '</span><span class="d">' + (thang === 'len' ? '+' + x.tang : thang ? x.d : x.tong) + '<small>' + (thang === 'len' ? x.dau + ' lên ' + x.cuoi : thang ? x.n + ' đêm' : mp(x.giay || 0)) + '</small></span></div>').join('') + '</div>'; }
+  function ketQua(k, me) {
+    const B = k.bang || k.tamBang || [], T = k.thang || {}, h = [], toi = B.findIndex(x => x.u === me), kq = S.kqTruoc;
+    h.push('<div class="nk-h2">' + esc(k.ten || 'Đêm thi vừa rồi') + ' <small>' + (k.soNguoi || B.length) + ' người làm bài</small></div>');
+    if (kq) h.push('<section class="cho2" style="margin-bottom:14px;padding:20px 24px"><div class="diem2"><div><b>' + (toi >= 0 ? 'Hạng ' + (toi + 1) : kq.tong + ' câu') + '</b></div><span>' + kq.tong + ' câu đúng, Listening ' + (kq.l == null ? '–' : kq.l) + ', Reading ' + (kq.r == null ? '–' : kq.r) + ', làm trong ' + mp(kq.giay || 0) + '</span></div>' + (S.baiTruoc && gio() > k.den ? '<button class="nk-nut" data-k="xembai" style="margin-top:14px;padding:12px 20px;font-size:14.5px">Xem câu sai của tôi</button>' : '') + '</section>');
+    if (!B.length) return h.join('') + '<p class="nk-mo">Chưa có ai nộp bài.</p>';
+    if (T.xep) h.push('<div class="tab2">' + [['dem', 'Đêm vừa rồi'], ['thang', 'Cả tháng ' + Number(String(T.m).slice(5))], ['len', 'Tăng nhiều nhất']].map(t => '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>');
+    if (S.tab === 'dem' || !T.xep) { if (B.length >= 3) h.push('<div class="buc">' + [1, 0, 2].map(i => { const x = B[i]; return '<div class="n' + (i + 1) + '">' + mat(x.pet, i ? 3 : 4) + '<b>' + esc(x.ten) + '</b><em>' + x.tong + '</em><span>hạng ' + (i + 1) + '</span></div>'; }).join('') + '</div>'); h.push(bang(B.slice(0, 30), me)); }
+    else if (S.tab === 'thang') h.push('<p class="nk-mo" style="margin:0 0 10px;font-weight:600">Cộng số câu đúng của ' + T.dem + ' đêm trong tháng. Cuối tháng, hạng nhất được 1 tháng Astra.</p>' + bang(T.xep, me, 'd'));
+    else h.push('<p class="nk-mo" style="margin:0 0 10px;font-weight:600">So đêm đầu tiên bạn thi trong tháng với đêm gần nhất. Người tăng nhiều nhất được 1 tháng Astra.</p>' + ((T.len || []).length ? bang(T.len, me, 'len') : '<p class="nk-mo">Cần ít nhất 2 đêm trong tháng để so.</p>'));
+    return h.join('');
+  }
+  than.addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]'); if (t) { S.tab = t.dataset.tab; const y = scrollY; ve(); scrollTo(0, y); return; }
+    const k = e.target.closest('[data-k]'); if (!k) return;
+    if (k.dataset.k === 'giucho') giuCho(); if (k.dataset.k === 'vaothi') vaoThi(); if (k.dataset.k === 'xembai') xemBai();
+  });
+  function giuCho(xong) {
+    let pet = (S.cho && S.cho.pet) || localStorage.nvDtPet || 'chao'; const ten0 = (S.cho && S.cho.ten) || localStorage.nvDtTen || String(NK.me.name || '').trim().split(/\s+/).slice(-2).join(' ');
+    const m = NK.bang('<h2>Tên trên bảng xếp hạng</h2><p class="nk-mo" style="font-weight:600">Ai cũng thấy tên này. Muốn kín thì đặt biệt danh.</p><input class="nk-o" id="dtTen" maxlength="24" value="' + esc(ten0) + '" aria-label="Tên trên bảng xếp hạng"><h3>Chọn mặt nai</h3><div class="mat">' + MAT.map(x => '<button type="button" data-mat="' + x + '" class="' + (x === pet ? 'on' : '') + '" aria-label="' + x + '">' + mat(x, 3) + '</button>').join('') + '</div><button class="nk-nut dam" id="dtOk" style="width:100%;padding:15px">' + (xong ? 'Vào phòng thi' : 'Giữ chỗ') + '</button>');
+    m.addEventListener('click', e => { const x = e.target.closest('[data-mat]'); if (x) { pet = x.dataset.mat; NK.$$('[data-mat]', m).forEach(b => b.classList.toggle('on', b === x)); } });
+    NK.$('#dtOk', m).onclick = async () => {
+      const ten = NK.$('#dtTen', m).value.replace(/\s+/g, ' ').trim().slice(0, 24); if (ten.length < 2) return NK.bao('Tên cần ít nhất 2 chữ.'); NK.$('#dtOk', m).disabled = true; localStorage.nvDtTen = ten; localStorage.nvDtPet = pet;
+      const d = { uid: NK.uid, ten, pet, at: Date.now() };
+      try { await NK.fs.setDoc(ref(S.nay.id, 'cho', NK.uid), d); } catch (e) { if (!xong) { NK.$('#dtOk', m).disabled = false; return NK.bao('Chưa giữ được chỗ, kiểm tra mạng rồi thử lại nhé.', true); } }
+      const moi = !S.cho; S.cho = d; if (moi) S.chodoi.push(d); m.dong(); if (xong) return xong(); NK.phao(60); ve(); nhacBao();
+    };
+  }
+  function nhacBao() { if (!('Notification' in window)) return NK.bao('Đã giữ chỗ. Nhớ vào trước giờ thi 5 phút.'); if (Notification.permission === 'granted') return NK.bao('Đã giữ chỗ. Trước giờ thi 30 phút điện thoại sẽ báo.'); const m = NK.bang('<h2>Đã giữ chỗ</h2><p class="nk-mo" style="font-weight:600">Bật thông báo ở trang chủ thì trước giờ thi 30 phút điện thoại báo bạn, lúc có hạng cũng báo.</p><a class="nk-nut dam" href="index.html?thongbao=1" style="width:100%">Về trang chủ bật thông báo</a>'); return m; }
+
+  /* ---------- phòng thi ---------- */
+  const KHOA = k => 'nvDemThi:' + k.id + ':' + NK.uid, docDo = k => { try { return JSON.parse(localStorage.getItem(KHOA(k)) || 'null'); } catch (e) { return null; } }, dangDo = k => { const d = docDo(k); return d && !d.nop && gio() < k.den; };
+  async function vaoThi() {
+    const k = S.nay; if (!S.cho) return giuCho(vaoThi);
+    let de = null; try { de = await NK.fs.getDoc(ref(k.id, 'de', 'bai')).then(d => d.data()); } catch (e) {}
+    if (!de || !de.phan) return NK.bao('Chưa mở được đề. Bạn chờ vài giây rồi bấm lại nhé.', true);
+    const do_ = docDo(k) || { vao: gio(), i: 0, tl: {}, dung: {}, batDau: 0 }; const P = de.phan, luu = () => { try { localStorage.setItem(KHOA(k), JSON.stringify(do_)); } catch (e) {} }; luu();
+    const o = document.createElement('div'); o.className = 'thi'; o.innerHTML = '<div class="tren"><b></b><span class="gio2">--:--</span><button class="nk-nut nho vang" data-nop>Nộp phần này</button></div><div class="giua"></div>'; document.body.appendChild(o); document.body.classList.add('nk-khoa');
+    const chan = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', chan); let khung = null, tick = 0, ghi = 0, dangNop = false; try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+    const hien = h => { const c = NK.$('.giua', o) || o.appendChild(Object.assign(document.createElement('div'), { className: 'giua' })); c.innerHTML = h; NightPet.mount(c); return c; };
+    const giua = h => { if (khung) { khung.remove(); khung = null; } return hien(h); };
+    const cat2 = () => Math.min(k.den, do_.batDau + P[do_.i].phut * PH), win = () => khung && khung.contentWindow;
+    const gom = () => { const w = win(), p = P[do_.i]; if (!w || !w.document) return; for (let n = p.tu; n <= p.den; n++) { const L = w.document.getElementsByName('q' + n); let v = ''; if (L.length) { if (L[0].type === 'radio') { for (const r of L) if (r.checked) v = r.value; } else v = String(L[0].value || '').trim(); } if (v) do_.tl[p.k[0] + n] = v; else delete do_.tl[p.k[0] + n]; } };
+    async function mo(i) {
+      const p = P[i]; do_.i = i; NK.$('.tren b', o).textContent = (i + 1) + '/' + P.length + '  ' + (p.k === 'listening' ? 'Listening' : 'Reading'); NK.$('[data-nop]', o).style.display = 'none'; NK.$('.gio2', o).textContent = p.phut + ':00';
+      giua('<div class="nk-xoay"></div><p>Đang mở phần ' + (p.k === 'listening' ? 'Listening' : 'Reading') + '</p>');
+      khung = document.createElement('iframe'); khung.allow = 'autoplay'; khung.style.position = 'absolute'; khung.style.opacity = 0; khung.src = p.url + (p.url.indexOf('?') < 0 ? '?' : '&') + 'demthi=1'; o.appendChild(khung);
+      await new Promise(r => { khung.onload = r; setTimeout(r, 20000); }); let w = win(); for (let z = 0; z < 80 && !(w && w.startTest && w.gradeQuestionRange); z++) await NK.cho(150);
+      if (p.k === 'reading') for (let z = 0; z < 60 && w.document.querySelector('.nl-locked'); z++) await NK.cho(150);   // chờ trang đề nhận ra đã đăng nhập
+      const st = w.document.createElement('style'); st.textContent = '#setup-screen,#results-modal,#main-submit-btn,.nav-btn[onclick*="exitTest"],#timer-display,#nl-back,#ni-support-btn,#ni-renew,.part-grade-bar,[id*="live-session"],[onclick*="LiveSession"],[onclick*="VocabBook"],.npl-pill,#nv-chat-fab{display:none!important}'; w.document.head.appendChild(st);
+      const batDau = () => {
+        w.submitTest = () => nop(true); w.selectMode('exam'); w.startTest();
+        if (p.k === 'reading') { w.switchPassage(p.p); const a = w.document.querySelectorAll('#passage-tabs .tab-btn'); a.forEach((b, z) => { if (z !== p.p - 1) b.style.display = 'none'; }); }
+        if (!do_.batDau) do_.batDau = gio(); traLoi(w, p); luu();
+        const c = NK.$('.giua', o); c && c.remove(); khung.style.position = ''; khung.style.opacity = 1; NK.$('[data-nop]', o).style.display = '';
+      };
+      hien(p.k === 'listening' ? '<span data-night="taptrung" data-px="6"></span><h2>Phần ' + (i + 1) + ': Listening</h2><p>' + (p.den - p.tu + 1) + ' câu, audio chạy liền một mạch, không tua, không dừng. Đeo tai nghe, chỉnh loa vừa nghe rồi hãy bấm.</p><button class="nk-nut vang" data-bd style="padding:16px 30px;font-size:16px">' + NK.IC.phat + 'Bắt đầu nghe</button>' : '<span data-night="taptrung" data-px="6"></span><h2>Phần ' + (i + 1) + ': Reading</h2><p>Một bài đọc, ' + (p.den - p.tu + 1) + ' câu, ' + p.phut + ' phút. Hết giờ bài tự nộp.</p><button class="nk-nut vang" data-bd style="padding:16px 30px;font-size:16px">Bắt đầu đọc</button>');
+      NK.$('[data-bd]', o).onclick = batDau; if (p.k === 'listening') { try { const a = w.document.getElementById('global-audio'); if (a) a.setAttribute('playsinline', ''); } catch (e) {} }
+    }
+    function traLoi(w, p) { for (let n = p.tu; n <= p.den; n++) { const v = do_.tl[p.k[0] + n]; if (!v) continue; const L = w.document.getElementsByName('q' + n); if (!L.length) continue; try { if (L[0].type === 'radio') { for (const r of L) if (r.value === v) { r.checked = true; r.dispatchEvent(new w.Event('change', { bubbles: true })); } } else if (L[0].type !== 'hidden') { L[0].value = v; L[0].dispatchEvent(new w.Event('input', { bubbles: true })); L[0].dispatchEvent(new w.Event('change', { bubbles: true })); } } catch (e) {} } }
+    async function nop(tu) {
+      if (dangNop) return; const p = P[do_.i], w = win(); if (!tu) { gom(); let trong = 0; for (let n = p.tu; n <= p.den; n++) if (!do_.tl[p.k[0] + n]) trong++; if (!await NK.hoi(trong ? 'Còn ' + trong + ' câu trống. Nộp phần này luôn?' : 'Nộp phần này? Nộp rồi không quay lại được.', 'Nộp', 'Làm tiếp')) return; }
+      dangNop = true; gom(); for (let n = p.tu; n <= p.den; n++) { let d = 0; try { d = w.gradeQuestionRange(n, n) ? 1 : 0; } catch (e) {} do_.dung[p.k[0] + n] = d; }
+      try { w.document.querySelectorAll('audio').forEach(a => a.pause()); } catch (e) {} do_.batDau = 0; dangNop = false;
+      if (do_.i + 1 < P.length && gio() < k.den - 30000) { do_.i++; luu(); return mo(do_.i); } ketThuc();
+    }
+    async function ketThuc() {
+      clearInterval(tick); removeEventListener('beforeunload', chan); const dem = c => Object.keys(do_.dung).filter(x => x[0] === c).reduce((s, x) => s + do_.dung[x], 0), co = c => P.some(p => p.k[0] === c), l = co('l') ? dem('l') : null, r = co('r') ? dem('r') : null; do_.xong = do_.xong || gio(); luu(); NK.$('.tren', o).style.display = 'none';
+      const kq = { uid: NK.uid, ten: S.cho.ten, pet: S.cho.pet, l, r, tong: (l || 0) + (r || 0), giay: Math.round((do_.xong - do_.vao) / 1000), at: do_.xong };
+      giua('<div class="nk-xoay"></div><p>Đang nộp bài</p>');
+      try { await NK.fs.setDoc(ref(k.id, 'bai', NK.uid), { uid: NK.uid, ten: S.cho.ten, tl: do_.tl, dung: do_.dung, at: do_.xong }); await NK.fs.setDoc(ref(k.id, 'kq', NK.uid), kq); do_.nop = 1; luu(); }
+      catch (e) { console.warn(e); giua('<span data-night="lolang" data-px="6"></span><h2>Chưa gửi được bài</h2><p>Bài của bạn vẫn lưu trên máy này: ' + kq.tong + ' câu đúng. Kiểm tra mạng rồi bấm gửi lại trước ' + hGio(k.den + 5 * PH) + '.</p><button class="nk-nut vang" data-gl>Gửi lại</button>'); NK.$('[data-gl]', o).onclick = ketThuc; return; }
+      try { NightPlan.markStudy(); } catch (e) {}
+      giua('<span data-night="tuhao" data-px="7"></span><h2>' + kq.tong + ' câu đúng</h2><p>' + (l != null ? 'Listening ' + l : '') + (l != null && r != null ? ', ' : '') + (r != null ? 'Reading ' + r : '') + '. Hạng chính thức có lúc ' + hGio(k.den + 6 * PH) + '.</p><button class="nk-nut dam" data-ra>Xem bảng tạm</button>'); NK.phao();
+      NK.$('[data-ra]', o).onclick = () => { o.remove(); document.body.classList.remove('nk-khoa'); doc().then(ve); };
+    }
+    NK.$('[data-nop]', o).onclick = () => nop(false);
+    tick = setInterval(() => { if (!do_.batDau || dangNop) return; const s = (cat2() - gio()) / 1000, g = NK.$('.gio2', o); g.textContent = mp(s); g.classList.toggle('gap', s < 120); if (++ghi % 4 === 0) { gom(); luu(); } if (s <= 0) nop(true); }, 1000);
+    const ra = () => { if (gio() >= k.den) ketThuc(); }; if (gio() >= k.den) return ra(); if (Object.keys(do_.dung).length && do_.i >= P.length) return ketThuc(); if (do_.batDau && gio() >= cat2()) do_.batDau = gio() - P[do_.i].phut * PH + 60000; mo(do_.i);
+  }
+
+  /* ---------- xem câu sai ---------- */
+  async function xemBai() {
+    const k = S.truoc, b = S.baiTruoc; let de = null; try { de = await NK.fs.getDoc(ref(k.id, 'de', 'bai')).then(d => d.data()); } catch (e) {} if (!de) return NK.bao('Chưa mở được đề, bạn thử lại nhé.', true);
+    NK.bang('<h2>Câu sai của bạn</h2>' + de.phan.map(p => { const L = []; for (let n = p.tu; n <= p.den; n++) L.push([n, b.dung && b.dung[p.k[0] + n], b.tl && b.tl[p.k[0] + n]]); const s = L.filter(x => !x[1]); return '<h3>' + (p.k === 'listening' ? 'Listening' : 'Reading') + ', đúng ' + (L.length - s.length) + ' trên ' + L.length + '</h3><div style="display:flex;flex-wrap:wrap;gap:7px">' + s.map(x => '<span class="nk-vien" style="background:#FDEBED;color:#8E2A36;font-size:13.5px;padding:7px 12px">Câu ' + x[0] + ': ' + (x[2] ? esc(String(x[2]).slice(0, 26)) : 'bỏ trống') + '</span>').join('') + '</div><a class="nk-nut" style="margin-top:12px" href="' + esc(p.url) + (p.k === 'reading' ? '?p=' + p.p : '') + '" target="_blank" rel="noopener">Mở lại đề, xem đáp án và giải thích</a>'; }).join(''), { rong: true });
+  }
+
+  /* ---------- quản trị ---------- */
+  const NGHE = []; [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].forEach(c => [1, 2, 3, 4].forEach(t => { const z = c === 12 ? t + 4 : t; NGHE.push(['listening/nv/cam' + c + '-test' + z + '.html', 'Night Listening ' + c + ' · Test ' + z]); }));
+  let DOC = null; const napDoc = async () => DOC || (DOC = await fetch('luyen-doc/index.json').then(r => r.json()).then(L => L.map(x => ({ url: 'luyen-doc/de/' + x.id.replace(/p\d$/, '') + '.html', p: x.part, tu: x.q[0], den: x.q[1], ten: (x.set === 'cam' ? 'Bộ ' : 'Vol ') + x.book + ' · Test ' + x.test + ' · Passage ' + x.part + ': ' + x.title }))));
+  const cnKe = () => { let t = Date.parse(NK.ngay(gio()) + 'T20:00:00+07:00'); while (vn(t).getUTCDay() !== 0 || t < gio()) t += DAY; return t; };
+  async function luuDem(at, ng, dc, thu) {
+    const id = thu ? 'thu-' + Date.now().toString(36) : NK.ngay(at), phut = 60, k = { ten: thu ? 'Đêm chạy thử' : 'Đêm thi Chủ nhật ' + vn(at).getUTCDate() + '/' + (vn(at).getUTCMonth() + 1), at, vao: at + (thu ? 120 : 15) * PH, den: at + (thu ? 180 : phut + 5) * PH, phut, thu: !!thu, tao: Date.now() };
+    const phan = []; if (ng) phan.push({ k: 'listening', url: ng[0], ten: ng[1], tu: 1, den: 40, phut: 35 }); if (dc) phan.push({ k: 'reading', url: dc.url, ten: dc.ten, p: dc.p, tu: dc.tu, den: dc.den, phut: 24 });
+    await NK.fs.setDoc(ref(id), k); await NK.fs.setDoc(ref(id, 'de', 'bai'), { phan }); return id;
+  }
+  async function quanTri() {
+    const o = NK.$('#qt'); if (!o) return; const L = await napDoc().catch(() => []), dung = {}; const sel = (id, A) => '<select id="' + id + '">' + A + '</select>';
+    const DS = await Promise.all((S.toi || []).concat((S.qua || []).filter(k => k.den <= gio())).map(async k => { const d = await NK.fs.getDoc(ref(k.id, 'de', 'bai')).then(x => x.exists() ? x.data().phan : []).catch(() => []); d.forEach(p => { dung[p.url + (p.p || '')] = 1; }); return [k, d]; }));
+    const n0 = NGHE.findIndex(x => !dung[x[0]] && /1[89]|20/.test(x[1])), d0 = L.findIndex(x => !dung[x.url + x.p] && x.p === 2 && /Bộ 1[89]/.test(x.ten));
+    o.innerHTML = '<div class="nk-h2">Quản lý đêm thi <small>chỉ admin thấy</small></div><div class="qt"><h3>Tạo đêm thi</h3><div class="o3"><div><label for="qNgay">Ngày giờ thi</label><input type="datetime-local" id="qNgay" value="' + new Date(cnKe() + 7 * 36e5).toISOString().slice(0, 16) + '"></div><div><label for="qNghe">Đề Listening, 40 câu, 35 phút</label>' + sel('qNghe', NGHE.map((x, i) => '<option value="' + i + '"' + (i === n0 ? ' selected' : '') + '>' + x[1] + (dung[x[0]] ? ' (đã dùng)' : '') + '</option>').join('')) + '</div><div><label for="qDoc">Bài Reading, 24 phút</label>' + sel('qDoc', L.map((x, i) => '<option value="' + i + '"' + (i === d0 ? ' selected' : '') + '>' + esc(x.ten) + (dung[x.url + x.p] ? ' (đã dùng)' : '') + '</option>').join('')) + '</div></div><div style="display:flex;flex-wrap:wrap;gap:9px"><button class="nk-nut dam" data-q="tao">Tạo đêm thi</button><button class="nk-nut" data-q="bon">Tạo luôn 4 Chủ nhật, đề tự chọn</button><button class="nk-nut" data-q="thu">Chạy thử ngay bằng đề đang chọn</button></div>' +
+      DS.map(([k, d]) => '<div class="dm"><div>' + esc(k.ten) + (k.thu ? '' : ', ' + hGio(k.at)) + '<small>' + d.map(p => esc(p.ten)).join(' + ') + (k.den > gio() ? '' : '. ' + (k.xong ? 'Đã chốt, ' + (k.soNguoi || 0) + ' người' : 'Chưa chốt hạng')) + '</small></div>' + (k.thu && k.den > gio() ? '<a class="nk-nut nho vang" href="dem-thi.html?id=' + k.id + '">Vào thử</a>' : '') + (k.at < gio() ? '<button class="nk-nut nho" data-q="sai" data-id="' + k.id + '">Câu nhiều bạn sai</button><button class="nk-nut nho" data-q="chot" data-id="' + k.id + '">Chốt hạng lại</button>' : '') + '<button class="nk-nut nho" data-q="xoa" data-id="' + k.id + '">Xoá</button></div>').join('') + '</div>';
+    o.onclick = async e => {
+      const b = e.target.closest('[data-q]'); if (!b) return; const v = b.dataset.q, id = b.dataset.id, ng = NGHE[+NK.$('#qNghe').value], dc = L[+NK.$('#qDoc').value]; b.disabled = true;
+      try {
+        if (v === 'tao') { const at = Date.parse(NK.$('#qNgay').value + ':00+07:00'); if (!(at > gio())) { NK.bao('Giờ thi phải ở phía trước.', true); b.disabled = false; return; } await luuDem(at, ng, dc); NK.bao('Đã tạo đêm thi.'); }
+        if (v === 'bon') { if (!await NK.hoi('Tạo 4 đêm thi liên tiếp, mỗi tối Chủ nhật 20h, đề chọn tự động?', 'Tạo')) { b.disabled = false; return; } const A = NGHE.filter(x => !dung[x[0]] && /1[5-9]|20/.test(x[1])).sort(() => Math.random() - .5), C2 = L.filter(x => !dung[x.url + x.p] && x.p > 1 && /Bộ 1[4-9]/.test(x.ten)).sort(() => Math.random() - .5); let t = cnKe(); for (let i = 0; i < 4; i++, t += 7 * DAY) if (!(S.toi || []).some(k => k.id === NK.ngay(t))) await luuDem(t, A[i], C2[i]); NK.bao('Đã tạo 4 đêm thi.'); }
+        if (v === 'thu') { const x = await luuDem(gio() - 1000, ng, dc, true); location.href = 'dem-thi.html?id=' + x; return; }
+        if (v === 'xoa') { if (!await NK.hoi('Xoá đêm thi này cùng điểm và bài nộp? Không lấy lại được.', 'Xoá')) { b.disabled = false; return; } for (const c of ['cho', 'kq', 'bai', 'de']) for (const d of await docs(NK.kho('exams', id, c))) await NK.fs.deleteDoc(ref(id, c, d.id)); await NK.fs.deleteDoc(ref(id)); if (new URLSearchParams(location.search).get('id') === id) { location.href = 'dem-thi.html'; return; } }
+        if (v === 'chot') { await chot(id); NK.bao('Đã xếp hạng lại.'); }
+        if (v === 'sai') { b.disabled = false; return cauSai(id); }
+        await doc(); ve();
+      } catch (z) { console.error(z); b.disabled = false; NK.bao('Chưa làm được: ' + (z.code || z.message), true); }
+    };
+  }
+  async function chot(id) {   // như demThiChot_ trên máy chủ
+    const k = await NK.fs.getDoc(ref(id)).then(d => Object.assign({ id }, d.data())), kq = xep(await docs(NK.kho('exams', id, 'kq'))), ym = NK.ngay(k.at).slice(0, 7), F = NK.fs;
+    const cac = (await docs(F.query(NK.kho('exams'), F.where('at', '>=', Date.parse(ym + '-01T00:00:00+07:00')), F.where('at', '<=', k.at), F.orderBy('at')))).filter(e => !e.thu || e.id === id), N = {};
+    for (const e of cac) (e.id === id ? kq : xep(await docs(NK.kho('exams', e.id, 'kq')))).forEach(x => { const d = N[x.id] = N[x.id] || { u: x.id.slice(0, 10), d: 0, n: 0, dau: x.tong }; d.ten = x.ten; d.pet = x.pet || ''; d.d += x.tong; d.n++; d.cuoi = x.tong; });
+    const T = Object.values(N), gon = x => ({ u: x.id.slice(0, 10), ten: x.ten, pet: x.pet || '', l: x.l == null ? null : x.l, r: x.r == null ? null : x.r, tong: x.tong, giay: x.giay || 0 });
+    await F.updateDoc(ref(id), { bang: kq.slice(0, 50).map(gon), soNguoi: kq.length, xong: true, thang: { m: ym, dem: cac.length, xep: T.slice().sort((a, b) => b.d - a.d || b.n - a.n).slice(0, 30), len: T.filter(d => d.n >= 2 && d.cuoi > d.dau).map(d => Object.assign({ tang: d.cuoi - d.dau }, d)).sort((a, b) => b.tang - a.tang).slice(0, 10) } });
+    if (!k.thu) await F.setDoc(NK.ref('publicSettings', 'demthi'), { id, ten: k.ten, at: k.at, soNguoi: kq.length, top: kq.slice(0, 3).map(x => { const g = gon(x); delete g.u; return g; }), chot: Date.now() });
+  }
+  async function cauSai(id) {
+    const [B, de] = await Promise.all([docs(NK.kho('exams', id, 'bai')), NK.fs.getDoc(ref(id, 'de', 'bai')).then(d => d.data())]); if (!B.length) return NK.bao('Chưa có bài nộp.');
+    NK.bang('<h2>Câu nhiều bạn sai nhất</h2><p class="nk-mo" style="font-weight:600">' + B.length + ' bài nộp. Dùng để chữa trực tiếp sau giờ thi.</p>' + de.phan.map(p => { const L = []; for (let n = p.tu; n <= p.den; n++) { const K = p.k[0] + n, s = B.filter(b => b.dung && b.dung[K] === 0), C2 = {}; s.forEach(b => { const t = (b.tl && b.tl[K]) || 'bỏ trống'; C2[t] = (C2[t] || 0) + 1; }); L.push([n, s.length, Object.entries(C2).sort((a, b) => b[1] - a[1])[0]]); } return '<h3>' + (p.k === 'listening' ? 'Listening' : 'Reading') + '</h3>' + L.sort((a, b) => b[1] - a[1]).slice(0, 8).filter(x => x[1]).map(x => '<div class="saic"><span style="width:58px">Câu ' + x[0] + '</span><i style="width:' + Math.round(x[1] / B.length * 38) + '%"></i>' + Math.round(x[1] / B.length * 100) + '%<span class="nk-mo" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">hay chọn: ' + esc(x[2] ? x[2][0] : '') + '</span></div>').join('') + '<a class="nk-nut nho" style="margin-top:10px" target="_blank" rel="noopener" href="' + esc(p.url) + (p.k === 'reading' ? '?p=' + p.p : '') + '">Mở đề để chữa</a>'; }).join(''), { rong: true });
+  }
+
+  try { await NK.mo({ ten: 'Đêm thi Chủ nhật', co: 'demthi' }); await doGio(); await doc(); ve(); window.__DT = { S, chot }; if (new URLSearchParams(location.search).get('id') && S.nay && S.nay.thu && S.nay.id === new URLSearchParams(location.search).get('id')) scrollTo(0, 0); }
+  catch (e) { console.error(e); than.innerHTML = '<div class="nk-cho"><span data-night="lolang" data-px="5"></span>Chưa mở được phòng thi. Kiểm tra mạng rồi tải lại trang nhé.<button class="nk-nut dam" onclick="location.reload()">Tải lại</button></div>'; NightPet.mount(than); }
+})();
