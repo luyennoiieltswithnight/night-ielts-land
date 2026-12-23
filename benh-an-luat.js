@@ -62,6 +62,7 @@
     bai.forEach(function (b, i) {
       b.loi.forEach(function (e) {
         var c = e.c || (e.c = loi(e.a, e.b)); if (c.a.length && !c.b.length && c.a.every(function (w) { return DEM[w]; })) return;   // chỉ bỏ tiếng ậm ừ: không tính là lỗi
+        if (c.a.length && !c.b.length && (c.X[c.tu - 1] === c.a[0] || c.X[c.den] === c.a[c.a.length - 1] || c.a.some(function (w, z) { return z && c.a[z - 1] === w; }))) return;   // nói lặp một chữ: là vấp, không phải lỗi ngữ pháp
         if (!c.a.length && !c.b.length) return; var r = { e: e, i: i, q: b.q }; X.push(r);
         if (c.a.length <= 2 && c.b.length <= 2) { r.k = e.h + '|' + c.a.join(' ') + '>' + c.b.join(' '); (cap[r.k] = cap[r.k] || []).push(r); }
       });
