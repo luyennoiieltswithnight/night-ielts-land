@@ -98,11 +98,14 @@
       giua('<div class="nk-xoay"></div><p>Đang mở phần ' + (p.k === 'listening' ? 'Listening' : 'Reading') + '</p>');
       khung = document.createElement('iframe'); khung.allow = 'autoplay'; khung.style.position = 'absolute'; khung.style.opacity = 0; khung.src = p.url + (p.url.indexOf('?') < 0 ? '?' : '&') + 'demthi=1'; o.appendChild(khung);
       await new Promise(r => { khung.onload = r; setTimeout(r, 20000); }); let w = win(); for (let z = 0; z < 80 && !(w && w.startTest && w.gradeQuestionRange); z++) await NK.cho(150);
-      if (p.k === 'reading') for (let z = 0; z < 60 && w.document.querySelector('.nl-locked'); z++) await NK.cho(150);   // chờ trang đề nhận ra đã đăng nhập
-      const st = w.document.createElement('style'); st.textContent = '#setup-screen,#results-modal,#main-submit-btn,.nav-btn[onclick*="exitTest"],#timer-display,#nl-back,#ni-support-btn,#ni-renew,.part-grade-bar,[id*="live-session"],[onclick*="LiveSession"],[onclick*="VocabBook"],.npl-pill,#nv-chat-fab{display:none!important}'; w.document.head.appendChild(st);
+      const khoa = () => w.document.documentElement.classList.contains('nv-rl-lock') || (p.k === 'reading' && w.document.querySelector('.nl-locked')); await NK.cho(300);
+      for (let z = 0; z < 100 && khoa(); z++) await NK.cho(150);   // chờ trang đề nhận ra đã đăng nhập rồi mới cho bấm bắt đầu
+      if (khoa() || !w.startTest) { giua('<span data-night="lolang" data-px="6"></span><h2>Đề mở hơi chậm</h2><p>Kiểm tra mạng rồi bấm mở lại. Giờ chỉ tính khi bạn bấm bắt đầu phần này.</p><button class="nk-nut vang" data-ml>Mở lại</button>'); NK.$('[data-ml]', o).onclick = () => mo(i); return; }
+      const st = w.document.createElement('style'); st.textContent = '#setup-screen,#results-modal,#main-submit-btn,.nav-btn[onclick*="exitTest"],#timer-display,#nl-back,#ni-support-btn,#ni-renew,.part-grade-bar,[id*="live-session"],[onclick*="LiveSession"],[onclick*="VocabBook"],.npl-pill,#nv-chat-fab,#nt-room-btn,.nt-dock,.nv-pen-boot,#nv-pen-boot{display:none!important}html body.nt-has-dock{padding-bottom:calc(24px + env(safe-area-inset-bottom))!important}'; w.document.head.appendChild(st);
       const batDau = () => {
         w.submitTest = () => nop(true); w.selectMode('exam'); w.startTest();
         if (p.k === 'reading') { w.switchPassage(p.p); const a = w.document.querySelectorAll('#passage-tabs .tab-btn'); a.forEach((b, z) => { if (z !== p.p - 1) b.style.display = 'none'; }); }
+        if (p.k === 'listening') { const a = w.document.getElementById('global-audio'); if (a) a.addEventListener('pause', () => { if (khung && !a.ended && !dangNop && win() === w) setTimeout(() => a.play().catch(() => {}), 300); }); }   // audio chạy liền một mạch: lỡ bị dừng (tắt màn hình, phím cách) thì tự chạy tiếp
         if (!do_.batDau) do_.batDau = gio(); traLoi(w, p); luu();
         const c = NK.$('.giua', o); c && c.remove(); khung.style.position = ''; khung.style.opacity = 1; NK.$('[data-nop]', o).style.display = '';
       };
