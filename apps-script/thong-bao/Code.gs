@@ -146,7 +146,7 @@ function dailyNudge() {
 
   users.forEach((u, i) => {
     const n = (pending[u.id] || []).length;
-    if (thi) { pushToUser(u, 'Tối mai ' + gioVN_(thi.at) + ': ' + (thi.ten || 'Đêm thi Chủ nhật'), 'Cả Night IELTS làm chung một đề Listening và Reading trong ' + (thi.phut || 60) + ' phút. Vào giữ chỗ trước nha.', DT_LINK); return; }
+    if (thi) { pushToUser(u, 'Tối mai ' + gioVN_(thi.at) + ': ' + (thi.ten || 'Đêm thi Chủ nhật'), thi.loi || 'Cả Night IELTS làm chung một đề Listening và Reading trong ' + (thi.phut || 60) + ' phút. Vào giữ chỗ trước nha.', DT_LINK); return; }
     const msg = n > 0
       ? MSG_REMIND[(day + i) % MSG_REMIND.length](n)
       : MSG_NUDGE[(day + i) % MSG_NUDGE.length];

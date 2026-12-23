@@ -306,6 +306,19 @@
     writing: { name: 'Writing', icon: '', prices: { 1: 39000 }, perks: ['AI chấm chữa <b>Writing</b> + gợi ý khi viết không giới hạn', '<span style="color:#9F1239">Không gồm Speaking, Vườn từ vựng, khoá học</span>'] }
   };
   var SKILL_PLANS = { speaking: 1, writing: 1 };
+  /* 24/12: quyền lợi của món mới, chỉ hiện khi món đó đang mở cho học viên (publicSettings/main.moi) */
+  function perksOf(k) {
+    var L = PLAN_DEF[k].perks.slice(), m = (settings && settings.moi) || {}, t = [];
+    if (k === 'astra') {
+      if (m.chuyen) t.push('<b>Kho chuyện</b> không giới hạn: kể chuyện thật của bạn, web gắn vào từng đề Part 2');
+      if (m.benhan) t.push('<b>Bệnh án lỗi</b> đầy đủ cho cả 4 kỹ năng, luyện không giới hạn');
+      if (m.giongminh) t.push('<b>Nghe chính mình</b>: câu đã sửa, đọc bằng giọng của bạn');
+      if (m.demthi) t.push('<b>Đêm thi 4 kỹ năng</b> mỗi tháng, AI chấm Writing và Speaking');
+      L.splice(2, 0, t.join('</li><li>'));
+    }
+    if (k === 'pro' && (m.chuyen || m.benhan)) L.splice(L.length - 1, 0, [m.chuyen ? 'Kho chuyện: 3 chuyện' : '', m.benhan ? 'Bệnh án lỗi đầy đủ' : ''].filter(Boolean).join(', '));
+    return L.filter(Boolean);
+  }
   function monthsOf(plan) { return SKILL_PLANS[plan] ? [1] : MONTHS; }
   /* đổi gói công bằng: thời gian còn lại của gói cũ quy ra tiền theo giá 1 tháng rồi đổi sang gói mới */
   var RANK = { speaking: 1, writing: 1, pro: 2, astra: 3 };
@@ -328,10 +341,12 @@
       ['Vườn từ vựng', n, n, n, y, y],
       ['Khoá học (Giao tiếp, Speaking 6.0, Writing, 25 Chuyên đề, Tiếng Trung)', 'buổi học thử', '<b>1 khoá</b> bạn chọn, 30 ngày', n, n, y + ' <b>cả 5 khoá</b>'],
       ['Chép chính tả Listening (audio gốc)', n, n, n, n, y],
+      (settings && settings.moi || {}).chuyen ? ['Kho chuyện: chuyện thật gắn vào đề Part 2', '1 chuyện', '1 chuyện', '3 chuyện', '3 chuyện', y + ' không giới hạn'] : null,
+      (settings && settings.moi || {}).benhan ? ['Bệnh án lỗi: chữa lỗi nói, viết, bẫy đọc, nghe', '1 lỗi, 1 bẫy', '1 lỗi, 1 bẫy', y, y, y] : null,
       ['Giá', '0đ', money(coursePrice()) + ' / khoá', money(planPrice('speaking', 1)) + ' / tháng / kỹ năng', money(planPrice('pro', 1)) + ' / tháng', money(planPrice('astra', 1)) + ' / tháng']
     ];
     return '<details class="npl-cmp" open><summary>📊 So sánh nhanh các gói</summary><div style="overflow-x:auto"><table><thead><tr><th></th><th>Miễn phí</th><th>Mua lẻ 1 khoá</th><th>Gói Speaking / Writing</th><th>⭐ Pro</th><th>🌟 Astra</th></tr></thead><tbody>' +
-      rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return i ? '<td>' + c + '</td>' : '<th>' + c + '</th>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
+      rows.filter(Boolean).map(function (r) { return '<tr>' + r.map(function (c, i) { return i ? '<td>' + c + '</td>' : '<th>' + c + '</th>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
   }
   /* Giá gốc hiển thị (gạch ngang): giá bán đang là giá đã giảm 20% → giá gốc = giá bán / 0,8, làm tròn nghìn */
   var LIST_OFF = 20;
@@ -471,7 +486,7 @@
             var d = PLAN_DEF[k], p1 = planPrice(k, 1);
             return '<button type="button" class="npl-plan' + (plan === k ? ' on' : '') + (k === 'astra' ? ' astra' : '') + (SKILL_PLANS[k] ? ' lite' : '') + '" data-plan="' + k + '">' + (k === 'astra' ? '<span class="npl-hot">Khuyên dùng</span>' : '') +
               '<b>' + (d.icon ? d.icon + ' ' : '') + d.name + '</b><span class="npl-pp">' + oldP(p1, k) + money(p1) + '<small>/tháng</small></span>' + (k === 'astra' ? '<span class="npl-day">≈ ' + money(Math.round(p1 / 30 / 100) * 100) + ' mỗi ngày</span>' : '') +
-              '<ul>' + d.perks.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></button>';
+              '<ul>' + perksOf(k).map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></button>';
           }).join('');
           var sw = planPrice('speaking', 1) + planPrice('writing', 1), ast = planPrice('astra', 1), pp1 = planPrice('pro', 1);
           var nudge = SKILL_PLANS[plan] ? '<div class="npl-nudge"><span>Mua lẻ cả Speaking + Writing = <b>' + money(sw) + '</b>/tháng. ' + (ast - sw > 0 ? 'Thêm <b>' + money(ast - sw) + '</b>' : 'Cùng giá đó') + ' là có <b>Astra</b>: cả hai kỹ năng + 5 khoá học + chép chính tả.</span><button type="button" data-plan="astra">Chọn Astra</button></div>'

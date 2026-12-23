@@ -42,11 +42,16 @@
     var n = Math.ceil((t - Date.now()) / 864e5); return n <= 7 && n >= -14 ? n : null;
   }
   function gioThi(ms) { var d = new Date(ms + 7 * 36e5), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getUTCHours() + 'h' + (d.getUTCMinutes() ? p(d.getUTCMinutes()) : '') + ' ' + ['Chủ nhật', 'thứ Hai', 'thứ Ba', 'thứ Tư', 'thứ Năm', 'thứ Sáu', 'thứ Bảy'][d.getUTCDay()] + ' ' + d.getUTCDate() + '/' + (d.getUTCMonth() + 1); }
+  /* huy chương pixel: vàng, bạc, đồng */
+  function huy(i) {
+    var c = ['#F2B632,#FFE08A,#C98A12', '#B9C0CE,#E9EDF5,#8891A3', '#D08A52,#F0BE94,#A3622E'][i].split(','), m = { r: '#D9484F', d: c[2], g: c[0], l: c[1] };
+    return '<svg viewBox="0 0 6 8" width="14" shape-rendering="crispEdges" role="img" aria-label="Hạng ' + (i + 1) + '" style="vertical-align:-3px;margin-right:7px">' + ['.r..r.', '.rrrr.', '..rr..', '.dggd.', 'dgllgd', 'dglggd', 'dggggd', '.dggd.'].map(function (r, y) { return r.split('').map(function (k, z) { return k === '.' ? '' : '<rect x="' + z + '" y="' + y + '" width="1.02" height="1.02" fill="' + m[k] + '"/>'; }).join(''); }).join('') + '</svg>';
+  }
   function theThi() {
-    var t = cau && cau.toi, x = cau && cau.xong, now = Date.now();
+    var t = cau && cau.toi, x = cau && cau.xong, now = Date.now(), top = x && x.top && x.top.length;
     if (t && now >= t.at && now < t.den) return { b: 'Đêm thi đang mở', s: 'Cửa đóng lúc ' + gioThi(t.vao || t.at + 9e5).split(' ')[0] + '. Vào liền kẻo lỡ.' };
-    if (t) return { b: esc(t.ten || 'Đêm thi Chủ nhật'), s: gioThi(t.at) + ', cả web làm chung một đề Listening và Reading.' };
-    if (x && x.top && x.top.length) return { b: 'Top 3 đêm thi vừa rồi', s: x.top.map(function (y, i) { return (i + 1) + '. ' + esc(y.ten) + ' (' + y.tong + ')'; }).join('<br>') };
+    if (top && !(t && t.at - now < 26 * 36e5)) return { b: 'Top 3 đêm thi vừa rồi', s: x.top.slice(0, 3).map(function (y, i) { return huy(i) + esc(y.ten) + ', ' + y.tong + ' câu'; }).join('<br>') + (t ? '<br>Đêm tới: ' + gioThi(t.at) : '') };   // top 3 nằm đây cả tuần, tới tối trước đêm kế mới nhường chỗ cho lời mời
+    if (t) return { b: esc(t.ten || 'Đêm thi Chủ nhật'), s: gioThi(t.at) + (t.bon ? ', đủ 4 kỹ năng, khoảng 2 giờ.' : ', cả web làm chung một đề Listening và Reading.') };
     return { b: 'Đêm thi Chủ nhật', s: 'Cả web làm chung một đề, chấm liền, có bảng xếp hạng.' };
   }
   function ve() {
