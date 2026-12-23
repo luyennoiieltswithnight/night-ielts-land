@@ -34,6 +34,16 @@ self.addEventListener('fetch', (e) => {
   if (!same && !NV_CDN.test(url)) return;
   if (NV_SKIP.test(url)) return;
   const immutable = !same || /[?&]v=/.test(url) || /\/khoahoc\/img\//.test(url);
+  // 23/12: JS / CSS của chính web: vẫn mở ngay từ máy, nhưng luôn hỏi lại mạng ở nền -> lỡ sửa file mà quên đổi ?v= thì lần tải sau vẫn có bản mới
+  if (same && /\.(js|css)\?/.test(url)) {
+    e.respondWith(caches.open(NV_CACHE).then((c) => c.match(req).then((hit) => {
+      const net = fetch(url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => { if (res && res.ok) return c.put(req, res.clone()).catch(() => {}).then(() => res); return res; });
+      if (!hit) return net;
+      e.waitUntil(net.catch(() => {}));
+      return hit;
+    })));
+    return;
+  }
   if (immutable) {
     e.respondWith(caches.open(NV_CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res && (res.ok || res.type === 'opaque')) c.put(req, res.clone()).catch(() => {});
