@@ -641,7 +641,8 @@
    - Học sinh / Pro / Astra / giáo viên: giữ mãi (lần làm lúc đang có gói vẫn giữ kể cả khi gói hết).
    Xem lại: mở <đề>?review=<mã> -> tự điền lại câu trả lời và chấm, KHÔNG lưu thêm. */
 (function () {
-  if (!/\/(reading|listening)\//.test(location.pathname) || window.__nvHist) return;
+  var LD = /\/luyen-doc\/de\//.test(location.pathname);   // 24/12: khu Luyện Reading mới cũng lưu lịch sử
+  if ((!/\/(reading|listening)\//.test(location.pathname) && !LD) || window.__nvHist) return;
   window.__nvHist = true;
   var V = '10.8.1', CFG = { apiKey: 'AIzaSyCmeN49M4oI78ZPWDhMlbisDOLaMJp2mb8', authDomain: 'login.nightielts.id.vn', projectId: 'night-ielts-land', storageBucket: 'night-ielts-land.firebasestorage.app', messagingSenderId: '408519436407', appId: '1:408519436407:web:a9f0b9ba23368b54427e72' };
   var fbP = null;
@@ -698,12 +699,41 @@
       });
     }).catch(function (e) { console.warn('Night history: chưa lưu được', e); return null; });
   }
+  function ghiPhan(n, rg) {
+    var ans = capture(rg[0], rg[1]);
+    if (!ans.some(function (v) { return v; })) return;
+    var sc = 0; try { sc = gradeQuestionRange(rg[0], rg[1]); } catch (e) {}
+    partIds[n] = 1;
+    write('p' + n, { part: n, partLabel: KIND === 'reading' ? 'Passage' : 'Section', from: rg[0], score: sc, total: rg[1] - rg[0] + 1, band: '', ans: ans });
+  }
+  /* 24/12: lối vào Bệnh án (câu sai dính bẫy gì) ngay dưới bảng điểm; theo công tắc publicSettings/main.moi.benhan */
+  function moiBay() {
+    if (/[?&]demthi=/.test(location.search)) return;
+    fb().then(function (f) {
+      if (!f.user) return;
+      return f.fs.getDoc(f.fs.doc(f.db, 'publicSettings', 'main')).then(function (s) {
+        var m = (s.exists() && s.data().moi) || {}; if (m.benhan === false || document.getElementById('nv-bay')) return;
+        var bx = document.querySelector('#results-modal .modal-box'); if (!bx) return;
+        var a = document.createElement('a'); a.id = 'nv-bay'; a.href = '/benh-an.html?tab=doc'; a.target = '_blank'; a.rel = 'noopener';
+        a.style.cssText = 'display:flex;align-items:center;gap:12px;margin:14px auto 0;max-width:420px;text-align:left;text-decoration:none;color:#24242A;background:#EDEEFD;border-radius:20px;padding:12px 16px;font:700 14px/1.4 "Plus Jakarta Sans",system-ui,sans-serif';
+        a.innerHTML = '<img src="/khoahoc/img/ira/test_shiken_woman.webp" alt="" style="width:52px;height:52px;object-fit:contain;flex:none"><span><b style="display:block;font-size:15px">Câu sai của bạn dính bẫy gì?</b>Xem trong Bệnh án rồi luyện 5 câu cùng loại</span>';
+        bx.appendChild(a);
+      });
+    }).catch(function () {});
+  }
   function hook() {
     if (typeof window.saveProgressRecord !== 'function' || window.saveProgressRecord.__nvHist) return false;
     var orig = window.saveProgressRecord;
     var wrapped = function (score, total2, band) {
       var r = orig.apply(this, arguments);
       if (!REVIEW) {
+        moiBay();
+        /* Luyện Reading, chế độ luyện: mới làm 1-2 passage thì lưu từng passage, không tính thành đề 40 câu */
+        if (LD && !(typeof appMode !== 'undefined' && appMode === 'exam')) {
+          var R0 = null; try { R0 = passageRanges; } catch (e) {}
+          var co = R0 ? R0.map(function (g) { return capture(g[0], g[1]).some(function (v) { return v; }); }) : [];
+          if (co.indexOf(false) >= 0) { co.forEach(function (c, i) { if (c) ghiPhan(i + 1, R0[i]); }); return r; }
+        }
         fullDone = true;
         var old = Object.keys(partIds); partIds = {};
         write('full', { score: Number(score) || 0, total: Number(total2) || total(), band: String(band || ''), ans: capture() }).then(function (f) {
@@ -724,14 +754,7 @@
           n = Number(n);
           var R = null; try { R = typeof passageRanges !== 'undefined' ? passageRanges : sectionRanges; } catch (e) { try { R = sectionRanges; } catch (e2) {} }
           var rg = R && R[n - 1];
-          if (!REVIEW && !fullDone && rg) {
-            var ans = capture(rg[0], rg[1]);
-            if (ans.some(function (v) { return v; })) {
-              var sc = 0; try { sc = gradeQuestionRange(rg[0], rg[1]); } catch (e) {}
-              partIds[n] = 1;
-              write('p' + n, { part: n, partLabel: KIND === 'reading' ? 'Passage' : 'Section', from: rg[0], score: sc, total: rg[1] - rg[0] + 1, band: '', ans: ans });
-            }
-          }
+          if (!REVIEW && !fullDone && rg) ghiPhan(n, rg);
         } catch (e) { console.warn('Night history part', e); }
         return out;
       };

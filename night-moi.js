@@ -8,7 +8,7 @@
   var MON = [
     { k: 'thutruoc', t: 'Cho thử trước rồi mới hiện giá', d: 'Khách chưa có bài nào được chấm mà mở bảng giá thì được mời thử 1 câu trước.', link: 'speaking.html?packageId=fc2026q3_p1_01&q=0&xemthu=1' },
     { k: 'chuyen', t: 'Kho chuyện', d: 'Kể chuyện thật, web chỉ ra trả lời được đề Part 2 nào.', link: 'chuyen.html' },
-    { k: 'benhan', t: 'Bệnh án lỗi', d: '3 lỗi kéo band xuống nhiều nhất, chữa bằng chính câu của mình.', link: 'benh-an.html' },
+    { k: 'benhan', t: 'Bệnh án lỗi', d: 'Lỗi hay mắc khi nói, viết và bẫy hay dính khi đọc, nghe. Chữa bằng chính câu của mình.', link: 'benh-an.html' },
     { k: 'nhinlai', t: '30 ngày qua bạn lên được gì', d: 'Hiện cho người sắp hết gói hoặc vừa hết gói.', link: 'nhin-lai.html' },
     { k: 'demthi', t: 'Đêm thi Chủ nhật', d: 'Cả web làm chung một đề, có bảng xếp hạng. Mở là có thông báo ra điện thoại học viên khi tới lịch.', link: 'dem-thi.html' },
     { k: 'giongminh', t: 'Nghe chính mình', d: 'Nghe câu đã sửa bằng chính giọng mình, chạy trên DeepInfra.', link: 'giong-minh.html' }
@@ -58,7 +58,7 @@
     var o = '';
     if (co('chuyen')) o += '<a class="nm-the nm-to" href="chuyen.html">' + nhan('chuyen') + '<img src="' + IRA + 'kaizoku_takara_2978.webp" alt=""><b>Kể 8 chuyện thật, gặp đề nào cũng có chuyện để nói</b><span>Bạn kể bằng tiếng Việt cũng được. Web chỉ ra chuyện đó trả lời được đề Part 2 nào và nên kể theo góc nào.</span><span class="nm-di">Vào Kho chuyện</span></a>';
     if (co('demthi')) { var t = theThi(); o += '<a class="nm-the nm-tim" href="dem-thi.html">' + nhan('demthi') + '<img src="' + IRA + 'test_shiken_woman.webp" alt=""><b>' + t.b + '</b><span>' + t.s + '</span></a>'; }
-    if (co('benhan')) o += '<a class="nm-the nm-hong" href="benh-an.html">' + nhan('benhan') + '<img src="' + IRA + 'bansoukou_2609.webp" alt=""><b>Bệnh án lỗi</b><span>3 lỗi đang kéo band của bạn xuống nhiều nhất, chữa trong 5 phút.</span></a>';
+    if (co('benhan')) o += '<a class="nm-the nm-hong" href="benh-an.html">' + nhan('benhan') + '<img src="' + IRA + 'bansoukou_2609.webp" alt=""><b>Bệnh án lỗi</b><span>Lỗi nói, viết và bẫy đọc, nghe đang kéo band của bạn xuống. Chữa trong 5 phút.</span></a>';
     if (co('giongminh')) o += '<a class="nm-the nm-vang" href="giong-minh.html">' + nhan('giongminh') + '<img src="' + IRA + 'music_recording_singer_woman_5761.webp" alt=""><b>Nghe chính mình</b><span>Nghe câu đã sửa của bạn, bằng chính giọng của bạn.</span></a>';
     if (o) {   // chia cột cho kín hàng: thẻ to 8 cột + 1 thẻ nhỏ, các thẻ còn lại chia đều; điện thoại 2 thẻ một hàng, lẻ thì thẻ cuối rộng cả hàng
       var tam = document.createElement('div'); tam.innerHTML = o;

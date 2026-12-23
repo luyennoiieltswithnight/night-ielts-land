@@ -5,7 +5,7 @@
 (async function () {
   'use strict';
   const C = window.NV_CHU, esc = NK.esc, than = NK.$('#than');
-  const S = { bai: [], kham: null, chua: {}, uid: '', ten: '', ho: false };
+  const S = { bai: [], kham: null, chua: {}, uid: '', ten: '', ho: false, tab: 'noi' }; let khung = than;
   const hang = () => NK.goi() === 'free' && !S.ho ? 1 : 3;
   const dong = e => '<li><s>' + esc(rut(e.a)) + '</s><br><b>' + (e.b ? esc(rut(e.b)) : 'bỏ đi') + '</b></li>';
   const rut = s => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > 90 ? s.slice(0, 88) + '…' : s; };
@@ -22,7 +22,7 @@
     if (NK.admin && !S.ho) h.push('<div class="chon">Xem bệnh án của học sinh<select id="chonHs"><option value="">Bấm để chọn</option></select></div>');
     if (S.ho) h.push('<div class="chon">Đang xem bệnh án của ' + esc(S.ten || 'học sinh') + '<a class="nk-nut nho dam" href="benh-an.html" style="margin-left:auto">Về bệnh án của tôi</a></div>');
     if (S.bai.length < 3) {
-      than.innerHTML = h.join('') + '<div class="nk-cho"><img src="' + NK.hinh('doctor_monshin2_6749') + '" alt="" style="height:150px"><b style="color:var(--ink);font-size:20px">Chưa đủ bài để khám</b><span style="max-width:40ch">' + (S.ho ? 'Học sinh này mới có ' : 'Bệnh án lập từ các bài Speaking và Writing đã được chấm. Bạn mới có ') + S.bai.length + ' bài, cần ít nhất 3 bài.</span>' + (S.ho ? '' : '<a class="nk-nut dam" href="speaking.html">Nói thêm một câu</a>') + '</div>';
+      khung.innerHTML = h.join('') + '<div class="nk-cho"><img src="' + NK.hinh('doctor_monshin2_6749') + '" alt="" style="height:150px"><b style="color:var(--ink);font-size:20px">Chưa đủ bài để khám</b><span style="max-width:40ch">' + (S.ho ? 'Học sinh này mới có ' : 'Bệnh án lập từ các bài Speaking và Writing đã được chấm. Bạn mới có ') + S.bai.length + ' bài, cần ít nhất 3 bài.</span>' + (S.ho ? '' : '<a class="nk-nut dam" href="speaking.html">Nói thêm một câu</a>') + '</div>';
       return noiHs();
     }
     const n = nhip(), top = K.benh.slice(0, 3);
@@ -32,7 +32,7 @@
     const con = K.benh.slice(3).concat(K.it).slice(0, 7);
     if (hang() > 1 && con.length) h.push('<div class="nk-h2">Đang theo dõi <small>nhẹ hơn, chưa cần chữa ngay</small></div><div class="nho3">' + con.map(x => '<div>' + esc(x.ten) + '<small>' + x.gan + ' lần</small></div>').join('') + '</div>');
     if (K.khoi.length) h.push('<div class="nk-h2">Đã khỏi <small>nói thêm nhiều bài không mắc lại</small></div><div class="nho3">' + K.khoi.map(x => '<div class="kh">' + NK.IC.ok + esc(x.ten) + '<small>mắc lần cuối ' + luc(x.luc) + '</small></div>').join('') + '</div>');
-    than.innerHTML = h.join(''); noiHs(); if (window.NightPet) NightPet.mount(than);
+    khung.innerHTML = h.join(''); noiHs(); if (window.NightPet) NightPet.mount(khung);
   }
   function the(x, i) {
     const khoa = i >= hang(), mau = [], da = {};
@@ -49,7 +49,7 @@
   async function noiHs() {
     const s = NK.$('#chonHs'); if (!s) return; let da = false;
     const nap = async () => { if (da) return; da = true; try { const r = await NK.fs.getDocs(NK.fs.query(NK.kho('users'), NK.fs.where('role', '==', 'student'))), a = []; r.forEach(d => a.push([d.id, d.data().name || d.data().email || d.id])); a.sort((x, y) => String(x[1]).localeCompare(String(y[1]), 'vi')); s.innerHTML = '<option value="">Chọn học sinh (' + a.length + ')</option>' + a.map(x => '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>').join(''); } catch (e) { da = false; NK.bao('Chưa tải được danh sách học sinh.', true); } };
-    s.addEventListener('pointerdown', nap); s.addEventListener('focus', nap); s.onchange = () => { if (s.value) location.href = 'benh-an.html?uid=' + encodeURIComponent(s.value) + '&ten=' + encodeURIComponent(s.options[s.selectedIndex].text); };
+    s.addEventListener('pointerdown', nap); s.addEventListener('focus', nap); s.onchange = () => { if (s.value) location.href = 'benh-an.html?tab=' + S.tab + '&uid=' + encodeURIComponent(s.value) + '&ten=' + encodeURIComponent(s.options[s.selectedIndex].text); };
   }
 
   /* ---------- chữa ---------- */
@@ -141,7 +141,11 @@
       NightPlan.lightAttempts(S.uid, ['createdAt', 'edits', 'transcript', 'questionText', 'packageId', 'questionId'], 'attempt'),
       NK.fs.getDocs(NK.fs.query(NK.kho('assignments'), NK.fs.where('studentId', '==', S.uid), NK.fs.where('kind', '==', 'writing'))).then(s => { const a = []; s.forEach(d => a.push(Object.assign({ id: d.id }, d.data()))); return a; }).catch(() => []),
       NK.fs.getDoc(NK.ref('errCase', S.uid)).then(d => d.exists() ? d.data() : {}).catch(() => ({}))]);
-    S.chua = luu.chua || {}; S.bai = window.NV_GOM(noi, viet); S.kham = window.NV_KHAM(S.bai, S.chua); ve();
+    S.chua = luu.chua || {}; S.bai = window.NV_GOM(noi, viet); S.kham = window.NV_KHAM(S.bai, S.chua);
+    than.innerHTML = '<div class="tab3" role="tablist"><button role="tab" data-tb="noi">Nói và viết</button><button role="tab" data-tb="doc">Đọc và nghe</button></div><div id="bnNoi"></div><div id="bnDoc" hidden></div>'; khung = NK.$('#bnNoi'); ve();
+    const sang = t => { S.tab = t; NK.$$('.tab3 button').forEach(b => { b.classList.toggle('on', b.dataset.tb === t); b.setAttribute('aria-selected', b.dataset.tb === t); }); khung.hidden = t !== 'noi'; NK.$('#bnDoc').hidden = t === 'noi'; if (t === 'doc') window.NV_BAY.mo(NK.$('#bnDoc'), { uid: S.uid, ho: S.ho, luu }); };
+    NK.$('.tab3').onclick = e => { const b = e.target.closest('[data-tb]'); if (b) sang(b.dataset.tb); };
+    let dau = p.get('tab') === 'doc' ? 'doc' : 'noi'; if (dau === 'noi' && S.bai.length < 3 && !p.get('tab')) { try { const q = await NK.fs.getDocs(NK.fs.query(NK.kho('testAttempts'), NK.fs.where('uid', '==', S.uid), NK.fs.limit(1))); if (!q.empty) dau = 'doc'; } catch (e) {} } sang(dau);
     if (p.get('chua') && !S.ho && S.kham.benh.some(b => b.id === p.get('chua'))) chua(p.get('chua'));
   } catch (e) { console.error(e); than.innerHTML = '<div class="nk-cho"><span data-night="lolang" data-px="5"></span>Chưa mở được bệnh án. Kiểm tra mạng rồi tải lại trang nhé.<button class="nk-nut dam" onclick="location.reload()">Tải lại</button></div>'; NightPet.mount(than); }
 })();
