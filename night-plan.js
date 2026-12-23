@@ -116,12 +116,14 @@
   function classOnly(u) { u = u || me; return !!u && (u.role || 'user') === 'user' && !!u.viaT && Number(u.viaT.until) > Date.now(); }
   function isTeacher(u) { return !!u && u.role === 'teacher' && !!u.tPlan && Number(u.tPlan.until) > Date.now(); }
   var me = lsGet(LS_ME), settings = lsGet(LS_SET) || {};
+  /* 24/12: món mới mở sẵn cho học viên khi admin chưa đụng tới công tắc (trang chủ → Công tắc món mới). Admin gạt tắt thì tắt. */
+  var MOI_SAN = { chuyen: true, thutruoc: true, benhan: true, nhinlai: true };
   var initP = null;
   function boot() {
     if (initP) return initP;
     initP = fb().then(function (o) {
       var setP = o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'main')).then(function (s) {
-        settings = s.exists() ? s.data() : {}; lsSet(LS_SET, settings); showSupportBtn();
+        settings = s.exists() ? s.data() : {}; settings.moi = Object.assign({}, MOI_SAN, settings.moi || {}); lsSet(LS_SET, settings); showSupportBtn();
       }).catch(function () {});
       var meP = new Promise(function (res) {
         var unsub = o.authM.onAuthStateChanged(o.auth, function (user) {
