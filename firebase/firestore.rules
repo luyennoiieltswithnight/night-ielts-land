@@ -13,8 +13,16 @@ service cloud.firestore {
         request.auth.uid in get(/databases/$(database)/documents/users/$(uid)).data.get('teacherIds', []);
     }
 
+    // 24/12: tài khoản được dạy (admin hoặc giáo viên có gói)
+    function canTeach() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'teacher'];
+    }
+
     match /users/{uid} {
-      allow read: if true;
+      // 24/12 KHOÁ: chỉ chính chủ, admin và giáo viên của học sinh đó đọc được hồ sơ; chỉ admin xem được danh sách tài khoản
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin() || request.auth.uid in resource.data.get('teacherIds', []));
+      allow list: if isAdmin();
       allow create: if isAdmin() || (signedIn() && request.auth.uid == uid
                       && request.resource.data.get('role', 'user') == 'user'
                       && !request.resource.data.keys().hasAny(['buys', 'proUntil', 'tier', 'tPlan', 'viaT', 'teacherIds']));
@@ -192,9 +200,150 @@ service cloud.firestore {
       allow read, write: if isAdmin() || (signedIn() && id == request.auth.uid);
     }
 
-    // Các phần khác của web: mở như trước
-    match /{col}/{rest=**} {
-      allow read, write: if !(col in ['users', 'proRequests', 'publicSettings', 'readingEdits', 'payOrders', 'payments', 'typeCourses', 'typeMine', 'typeProgress', 'testAttempts', 'srs', 'gardens', 'wall', 'liveSpeak', 'lopNoi', 'writingRealEdits', 'tClasses', 'tReminds', 'tuitionProfiles', 'tuitionSessions', 'tuitionSettings']);
+    // ===== 24/12: KHOÁ DỮ LIỆU HỌC VIÊN =====
+    // Trước đây các phần dưới đây mở cho cả người chưa đăng nhập. Giờ mỗi người chỉ thấy đồ của mình,
+    // admin thấy tất cả, giáo viên có gói thấy học sinh lớp mình. Phần nào không có luật ở đây là khoá hẳn.
+
+    // Bài được giao. Trang làm bài mở bằng link không cần đăng nhập, nên mở được đúng 1 bài khi có mã (mã ngẫu nhiên),
+    // nhưng không ai liệt kê được bài của người khác. Bài Writing và bài Google Docs phải đúng người mới mở được.
+    match /assignments/{id} {
+      function cuaMinh() {
+        return signedIn() && (resource.data.studentId == request.auth.uid || resource.data.get('teacherId', '') == request.auth.uid);
+      }
+      allow get: if resource == null || !(resource.data.get('kind', '') in ['writing', 'docs'])
+                    || cuaMinh() || (signedIn() && resource.data.get('liveShare', false) == true) || isAdmin();
+      allow list: if signedIn() && (resource.data.studentId == request.auth.uid || resource.data.teacherId == request.auth.uid || isAdmin());
+      allow create: if signedIn() && (request.resource.data.studentId == request.auth.uid
+                    || (request.resource.data.get('teacherId', '') == request.auth.uid && canTeach()) || isAdmin());
+      allow update: if (cuaMinh() && request.resource.data.studentId == resource.data.studentId)
+                    || (!(resource.data.get('kind', '') in ['writing', 'docs', 'speaking'])
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['percent', 'completed', 'scoreText',
+                             'submittedAt', 'lastPlayedAt', 'completedIndices', 'updatedAt', 'completedAt', 'lastAccuracy', 'lastPassed']))
+                    || isAdmin();
+      allow delete: if cuaMinh() || isAdmin();
+    }
+
+    // Bảng "Hoạt động 3 tháng": mã = <uid>_...
+    match /progressLog/{id} {
+      allow read: if signedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+      allow create, update: if signedIn() && ((id.matches(request.auth.uid + '_.*') && request.resource.data.studentId == request.auth.uid) || isAdmin());
+      allow delete: if signedIn() && (id.matches(request.auth.uid + '_.*') || isAdmin());
+    }
+
+    // Từ vựng đã lưu
+    match /savedWords/{id} {
+      allow read, delete: if signedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+      allow create: if signedIn() && request.resource.data.studentId == request.auth.uid;
+      allow update: if signedIn() && resource.data.studentId == request.auth.uid && request.resource.data.studentId == request.auth.uid;
+    }
+
+    // Speaking: bài nói, ghi âm cũ, thi thử, sổ từ, điểm thi thật (mỗi dòng đều có studentId)
+    match /speakingAttempts/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.studentId == request.auth.uid || isAdmin() || isTeacherOf(resource.data.studentId));
+      allow list: if signedIn() && (resource.data.studentId == request.auth.uid || isAdmin() || isTeacherOf(resource.data.studentId));
+      allow create: if signedIn() && (request.resource.data.studentId == request.auth.uid || isAdmin());
+      allow update: if signedIn() && ((resource.data.studentId == request.auth.uid && request.resource.data.studentId == request.auth.uid) || isAdmin());
+      allow delete: if signedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+    }
+
+    // Speaking: bộ câu hỏi chung (ai cũng đọc). Admin soạn; giáo viên có gói thêm bộ riêng mã _t...;
+    // bộ câu hỏi đi kèm bài học (mã sp6-...) được lưu lần đầu khi học viên mở từ bài học, sau đó chỉ admin sửa.
+    match /speakingPackages/{id} {
+      allow read: if true;
+      allow create: if signedIn() && ((id.matches('_t.*') && request.resource.data.ownerId == request.auth.uid && canTeach())
+                    || (id.matches('sp6-[a-z0-9-]{1,60}') && request.resource.data.ownerId == 'lesson-speaking6'
+                        && request.resource.data.keys().hasOnly(['title', 'part', 'ownerId', 'questions', 'createdAt'])
+                        && request.resource.data.title.size() <= 120 && request.resource.data.questions.size() <= 30)
+                    || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    // Speaking: bộ câu hỏi tự thêm, chỉ chủ bộ thấy
+    match /speakingMine/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Writing: phòng dạy chung. Ai đăng nhập và có link phòng thì vào sửa chung; chỉ chủ phòng thấy danh sách phòng của mình
+    match /writingLive/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid && canTeach();
+      allow update: if signedIn() && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Writing: kho đề (đăng nhập là đọc, admin soạn)
+    match /writingTaskBank/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Huy hiệu, chuỗi ngày học, lời khen: của riêng mỗi người, admin gửi lời khen
+    match /fame/{uid} {
+      allow read, write: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // Night Check-in: đăng nhập là xem; đăng ảnh đứng tên mình; người khác chỉ thả cảm xúc; admin đóng mộc
+    match /checkins/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && id.matches(request.auth.uid + '_.*') && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && ((resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid)
+                    || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reacts']) || isAdmin());
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+    match /checkinDays/{day} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['day', 'uids']);
+      allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['day', 'uids']);
+      allow delete: if isAdmin();
+    }
+
+    // Tin nhắn với Night IELTS: mã phòng = mã học viên, chỉ học viên đó và admin đọc được
+    match /chats/{sid} {
+      allow read, write: if signedIn() && (request.auth.uid == sid || isAdmin());
+      match /msgs/{mid} {
+        allow read, delete: if signedIn() && (request.auth.uid == sid || isAdmin());
+        allow create: if signedIn() && ((request.auth.uid == sid && request.resource.data.by == 's') || isAdmin());
+        allow update: if signedIn() && ((request.auth.uid == sid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])) || isAdmin());
+      }
+    }
+
+    // Báo sự cố: học viên gửi, chỉ admin đọc
+    match /incidents/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Kho lưu trữ: bài vừa thêm / xoá trong thư mục (không có dữ liệu học viên)
+    match /folderOverrides/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Nhóm lớp của admin
+    match /classes/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // Khoá học: tiến độ và ghi chú từng buổi, mã = <uid>__<khoá>__<buổi>
+    match /lessonProgress/{id} {
+      allow get: if signedIn() && (id.matches(request.auth.uid + '__.*') || isAdmin() || isTeacherOf(resource.data.studentId));
+      allow list: if signedIn() && (resource.data.studentId == request.auth.uid || isAdmin() || isTeacherOf(resource.data.studentId));
+      allow create, update: if signedIn() && id.matches(request.auth.uid + '__.*') && request.resource.data.studentId == request.auth.uid;
+      allow delete: if signedIn() && (id.matches(request.auth.uid + '__.*') || isAdmin());
+    }
+    match /lessonNotes/{id} {
+      allow get: if signedIn() && (id.matches(request.auth.uid + '__.*') || isAdmin());
+      allow list, delete: if isAdmin();
+      allow create, update: if signedIn() && (id.matches(request.auth.uid + '__.*') || isAdmin());
+    }
+
+    // Nông trại: của ai người nấy giữ
+    match /farmStates/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
     }
   }
 }
