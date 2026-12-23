@@ -757,9 +757,11 @@ function gm_(user, req) {
   if (req.kind === 'gmtao') return gmTao_(user, req, C);
   const v = gmMo_(req.giong, user.uid);
   if (!v || v.l !== 'giong') return { error: 'GIONG_HET' };
-  if (req.kind === 'gmxoa') { const r = gmGoi_('delete', 'v1/voices/' + encodeURIComponent(v.v)); return { ok: r.getResponseCode() < 300 || r.getResponseCode() === 404 }; }
+  if (req.kind === 'gmxoa') { C.remove('gmv_' + v.v); const r = gmGoi_('delete', 'v1/voices/' + encodeURIComponent(v.v)); return { ok: r.getResponseCode() < 300 || r.getResponseCode() === 404 }; }
   const text = String(req.text || '').replace(/[^\x20-\x7E\u2018\u2019\u201C\u201D\u2013\u2014]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, GM_CHARS);
   if (text.length < 3) return { error: 'Chưa có câu để đọc.' };
+  // giọng đã xoá thì DeepInfra không báo lỗi mà tự đọc bằng giọng mặc định -> phải hỏi trước xem giọng còn không (nhớ 6 tiếng)
+  if (!C.get('gmv_' + v.v)) { const q = gmGoi_('get', 'v1/voices/' + encodeURIComponent(v.v)); if (q.getResponseCode() !== 200) return { error: 'GIONG_HET', detail: String(q.getResponseCode()) }; C.put('gmv_' + v.v, '1', 21600); }
   const nk = 'gmn_' + today_() + '_' + user.uid, n = Number(C.get(nk) || 0);
   if (n >= GM_DAY) return { error: 'Hôm nay bạn đã nghe đủ ' + GM_DAY + ' đoạn. Mai quay lại nhé.' };
   const r = gmGoi_('post', 'v1/inference/ResembleAI/chatterbox-multilingual', { text: text, voice_id: v.v, language: 'en', response_format: 'mp3', exaggeration: Math.min(.8, Math.max(.2, Number(req.cam) || .45)), cfg: Math.min(.8, Math.max(.2, Number(req.nhip) || .5)), temperature: .7 });
@@ -782,7 +784,7 @@ function gmTao_(user, req, C) {
   const co = {}; tach(chu).forEach(function (w) { co[w] = 1; });
   const can = tach(p.c), dung = can.filter(function (w) { return co[w]; }).length / can.length, tu = p.t.filter(function (w) { return co[w]; }).length;
   if (dung < .6 || tu < 3) return { error: 'NGHE_KHAC', nghe: chu.slice(0, 400), dung: Math.round(dung * 100), tu: tu };
-  const cu = gmMo_(req.giong, user.uid); if (cu && cu.v) { try { gmGoi_('delete', 'v1/voices/' + encodeURIComponent(cu.v)); } catch (e) {} }   // mỗi người giữ 1 giọng
+  const cu = gmMo_(req.giong, user.uid); if (cu && cu.v) { C.remove('gmv_' + cu.v); try { gmGoi_('delete', 'v1/voices/' + encodeURIComponent(cu.v)); } catch (e) {} }   // mỗi người giữ 1 giọng
   const duoi = /wav/.test(req.file.type) ? 'wav' : /mp4|m4a|aac/.test(req.file.type) ? 'm4a' : /mpeg|mp3/.test(req.file.type) ? 'mp3' : 'webm';
   const blob = function () { return Utilities.newBlob(Utilities.base64Decode(req.file.b64), String(req.file.type || 'audio/wav').split(';')[0], 'giong.' + duoi); };
   const ten = 'ni-' + user.uid.slice(0, 8) + '-' + Date.now().toString(36);
