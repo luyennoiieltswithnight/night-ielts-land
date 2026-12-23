@@ -398,10 +398,34 @@
     setTimeout(function () { location.reload(); }, 2500);
     return ov;
   }
+  /* 24/12: CHO THỬ TRƯỚC RỒI MỚI HIỆN GIÁ. Tài khoản miễn phí chưa có bài nào được chấm mà mở bảng giá: hiện đúng 1 lần tấm "thử miễn phí 1 câu",
+     nút "Xem bảng giá" nằm ngay cạnh nên không chặn ai muốn mua. Bật / tắt bằng công tắc publicSettings/main.moi.thutruoc. */
+  function tryFirst(reason, wantPlan) {
+    return Promise.resolve().then(ensure).then(function () {
+      if (!(settings && settings.moi && settings.moi.thutruoc) || role() !== 'user' || skillPlan() || /[?&]packageId=/.test(location.search)) return false;
+      return fb().then(function (o) {
+        var u = o.auth.currentUser, k = u && 'nvThuGia:' + u.uid; if (!u || lsGet(k)) return false;
+        var co = function (col, them) { return o.fs.getDocs(o.fs.query.apply(null, [o.fs.collection(o.db, col), o.fs.where('studentId', '==', u.uid)].concat(them || [], [o.fs.limit(1)]))).then(function (x) { return x.size > 0; }); };
+        return Promise.all([co('speakingAttempts'), co('assignments', [o.fs.where('kind', '==', 'writing')])]).then(function (r) {
+          if (r[0] || r[1]) return false;
+          lsSet(k, Date.now());
+          var t = String(reason || ''), wr = wantPlan === 'writing' || (/Writing/i.test(t) && !/Speaking/i.test(t));
+          var b = wr ? ['Dán bài viết của bạn', 'AI chấm 4 tiêu chí', 'Sửa từng câu sai'] : ['Nói 30 giây', 'AI chấm band, chỉ chỗ sai', 'Nói lại, xem điểm đổi'];
+          var ov = modal('<div class="npl-hd"><h2>Thử miễn phí ' + (wr ? '1 bài Writing' : '1 câu Speaking') + ' trước đã</h2><button class="npl-x" aria-label="Đóng">×</button></div>' +
+            '<div style="display:flex;gap:16px;align-items:center;margin:4px 0 16px"><img src="/khoahoc/img/ira/' + (wr ? 'study_night_girl_5647' : 'speech_woman_1523') + '.webp" alt="" style="width:104px;height:104px;object-fit:contain;flex:none"><p style="margin:0;font-size:15.5px;line-height:1.55;color:#3D3D47">Xem AI chấm đúng bài của bạn rồi hãy quyết định mua. Không cần trả gì, không cần thẻ.</p></div>' +
+            '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px">' + b.map(function (x, i) { return '<div style="background:#F3F1FB;border-radius:16px;padding:12px 10px;text-align:center;font-weight:700;font-size:13.5px;line-height:1.35;color:#2B2360"><span style="display:block;font-size:20px;font-weight:800;color:#6C70DC;margin-bottom:4px">' + (i + 1) + '</span>' + x + '</div>'; }).join('') + '</div>' +
+            '<div style="display:flex;gap:10px;flex-wrap:wrap"><a data-thu href="' + siteRoot() + (wr ? 'writing.html' : 'speaking.html?packageId=fc2026q3_p1_01&q=0') + '" style="flex:1 1 200px;text-align:center;text-decoration:none;border-radius:99px;padding:15px 18px;font-weight:800;font-size:16px;background:linear-gradient(135deg,#FFD36B,#FFA94D);color:#2A1E05">Thử ngay</a>' +
+            '<button type="button" data-gia style="flex:1 1 200px;border:0;border-radius:99px;padding:15px 18px;font:inherit;font-weight:800;font-size:16px;background:#ECECF3;color:#24242A;cursor:pointer">Xem bảng giá</button></div>');
+          ov.querySelector('[data-gia]').onclick = function () { ov.remove(); openUpgrade(reason, wantPlan, true); };
+          return true;
+        });
+      });
+    }).catch(function () { return false; });
+  }
   function openUpgrade(reason, wantPlan, _checked, pv) {
     if (pv) _checked = true;   // 14/12: giáo viên xem thử bảng gói như học viên — không tạo đơn, không ghi gì
-    if (!_checked && !reason && !wantPlan) { freshMe().then(function () { openUpgrade(reason, wantPlan, true); }); return; }   // 14/12: tự bấm nút gói (gia hạn / lên Astra) -> mở bảng gói, không báo nhầm
-    if (!_checked) { freshMe().then(function (m) { if (alreadyHas(m, wantPlan === 'pro' ? 'pro' : wantPlan)) falseAlarm(m, 'upgrade_prompt_but_paid', reason); else openUpgrade(reason, wantPlan, true); }); return; }
+    if (!_checked && !reason && !wantPlan) { freshMe().then(function () { return tryFirst(reason, wantPlan); }).then(function (da) { if (!da) openUpgrade(reason, wantPlan, true); }); return; }   // 14/12: tự bấm nút gói (gia hạn / lên Astra) -> mở bảng gói, không báo nhầm
+    if (!_checked) { freshMe().then(function (m) { if (alreadyHas(m, wantPlan === 'pro' ? 'pro' : wantPlan)) falseAlarm(m, 'upgrade_prompt_but_paid', reason); else tryFirst(reason, wantPlan).then(function (da) { if (!da) openUpgrade(reason, wantPlan, true); }); }); return; }
     css();
     var ov = modal('<div class="npl-hd"><h2>🌟 Nâng cấp Night IELTS</h2><button class="npl-x" aria-label="Đóng">×</button></div><p class="npl-note">Đang tải…</p>');
     var box = ov.querySelector('.npl-in');
