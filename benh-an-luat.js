@@ -40,33 +40,54 @@
     var bai = [];
     (noi || []).forEach(function (a) {
       var n = dem(a.transcript); if (n < 12 || !a.createdAt) return;
-      bai.push({ at: a.createdAt, id: a.id, ten: a.questionText || '', q: (a.packageId || '') + a.questionId, n: n, k: 'noi', loi: (a.edits || []).filter(function (e) { return e && e.find && LOAI[e.type] && e.status !== 'uncertain' && !e.asrPossible; }).map(function (e) { return { h: LOAI[e.type], a: e.find, b: e.replace || '', vi: e.why || '', cau: cauChua(a.transcript, e.find), at: a.createdAt, k: 'noi' }; }) });
+      bai.push({ at: a.createdAt, id: a.id, ten: a.questionText || '', q: (a.packageId || '') + a.questionId, n: n, k: 'noi', chu: chu(a.transcript), loi: (a.edits || []).filter(function (e) { return e && e.find && LOAI[e.type] && e.status !== 'uncertain' && !e.asrPossible; }).map(function (e) { return { h: LOAI[e.type], a: e.find, b: e.replace || '', vi: e.why || '', cau: cauChua(a.transcript, e.find), at: a.createdAt, k: 'noi' }; }) });
     });
     (viet || []).forEach(function (w) {
       var ed = w.ai && w.ai.edits || [], at = Number(w.submittedAt) || Number(w.ai && w.ai.gradedAt) || 0, v = String(w.submissionText || ''), n = dem(v) || Number(w.wordCount) || 200; if (!w.ai || !at) return;
-      bai.push({ at: at, id: w.id, ten: 'Writing', q: 'w' + w.id, n: n, k: 'viet', loi: ed.filter(function (e) { return e && e.find && e.kind !== 'better' && e.criterion !== 'ta' && e.criterion !== 'cc'; }).map(function (e) { var h = null; DOAN.some(function (d) { if (d[0].test(e.why || '')) { h = d[1]; return true; } }); return h && { h: h, a: e.find, b: e.replace || '', vi: String(e.why || '').replace(/\s*[—,-]?\s*(gây )?ảnh hưởng.*$/i, ''), cau: v ? cauChua(v, e.find) : e.find, at: at, k: 'viet' }; }).filter(Boolean) });
+      bai.push({ at: at, id: w.id, ten: 'Writing', q: 'w' + w.id, n: n, k: 'viet', chu: chu(v), loi: ed.filter(function (e) { return e && e.find && e.kind !== 'better' && e.criterion !== 'ta' && e.criterion !== 'cc'; }).map(function (e) { var h = null; DOAN.some(function (d) { if (d[0].test(e.why || '')) { h = d[1]; return true; } }); return h && { h: h, a: e.find, b: e.replace || '', vi: String(e.why || '').replace(/\s*[—,-]?\s*(gây )?ảnh hưởng.*$/i, ''), cau: v ? cauChua(v, e.find) : e.find, at: at, k: 'viet' }; }).filter(Boolean) });
     });
     return bai.sort(function (a, b) { return a.at - b.at; });
   };
-  /* khám: xếp hạng nhóm lỗi, trạng thái từng nhóm */
+  /* khám: chọn "bệnh". Có 2 kiểu:
+     - cặp chữ sai đi sai lại (beside thay vì besides, dư that…): rõ nhất, dễ chữa nhất nên được ưu tiên
+     - cả nhóm lỗi (lộn thì, thiếu mạo từ…) cho phần còn lại
+     Khỏi khi 3 bài khác câu hỏi, sau lần mắc cuối, tự dùng đúng chữ đó (chữ có nghĩa) hoặc bài từ 40 chữ không còn lỗi đó (chữ như is, the). */
+  var DEM = { uh: 1, um: 1, er: 1, ah: 1, erm: 1, hmm: 1, mm: 1, oh: 1 }, THUONG = {}, MO = { dungtu: 1, cautruc: 1 };
+  ('a an the is are am was were be been being do does did have has had i you he she it we they them him her me us my your his its our their this that these those to of in on at for with from by as and or but so if because when what which who how can could will would shall should may might must not no yes there here very more most much many some any all one two just also too then than about into out up down over').split(' ').forEach(function (w) { THUONG[w] = 1; });
+  function tenCap(a, b) { return !a ? 'Hay thiếu “' + b + '”' : !b ? 'Hay dư “' + a + '”' : 'Nói “' + a + '” thay vì “' + b + '”'; }
   window.NV_KHAM = function (bai, chua) {
-    var gan = bai.slice(-40), tong = gan.reduce(function (s, b) { return s + b.n; }, 0) || 1, R = {};
-    Object.keys(B).forEach(function (h) {
-      var laViet = h === 'chinhta', ds = bai.filter(function (b) { return laViet ? b.k === 'viet' : true; }), L = [], dinh = 0, soGan = 0, cap = {};
-      ds.forEach(function (b) { b.loi.forEach(function (e) { if (e.h === h) L.push(e); }); });
-      gan.forEach(function (b) { var c = b.loi.filter(function (e) { return e.h === h; }).length; if (c) dinh++; soGan += c; });
-      if (!L.length) return;
-      L.forEach(function (e) { var c = loi(e.a, e.b), k = c.a.length <= 3 && c.b.length <= 3 && (c.a.length || c.b.length) ? (c.a.join(' ') || '(thiếu)') + ' → ' + (c.b.join(' ') || '(bỏ)') : ''; if (k) (cap[k] = cap[k] || []).push(e); });
-      var hay = Object.keys(cap).map(function (k) { return { k: k, n: cap[k].length, e: cap[k] }; }).filter(function (x) { return x.n >= 2; }).sort(function (a, b) { return b.n - a.n; });
-      /* chuỗi bài sạch: 3 bài khác câu hỏi, mỗi bài từ 40 chữ, liên tiếp không còn lỗi này */
-      var sach = {}, khoiLuc = 0, taiPhat = false, tung = 0;
-      ds.forEach(function (b) { var c = b.loi.filter(function (e) { return e.h === h; }).length; if (c) { if (khoiLuc) { taiPhat = true; } khoiLuc = 0; sach = {}; tung += 1; } else if (b.n >= 40 || laViet) { sach[b.q] = 1; if (tung >= 3 && Object.keys(sach).length >= 3 && !khoiLuc) khoiLuc = b.at; } });
-      var s3 = Math.min(3, Object.keys(sach).length);
-      R[h] = { h: h, n: L.length, gan: soGan, dinh: dinh, trong: gan.length, L: L, hay: hay, sach: s3, tung: tung, khoi: !!khoiLuc, khoiLuc: khoiLuc, taiPhat: taiPhat && !khoiLuc, chua: chua && chua[h] || null, diem: B[h].w * (soGan / tong * 100) * (.5 + dinh / Math.max(1, gan.length)) };
+    chua = chua || {}; var gan = bai.slice(-40), tuGan = bai.length - gan.length, tong = gan.reduce(function (s, b) { return s + b.n; }, 0) || 1, cap = {}, nhom = {}, X = [];
+    bai.forEach(function (b, i) {
+      b.loi.forEach(function (e) {
+        var c = e.c || (e.c = loi(e.a, e.b)); if (c.a.length && !c.b.length && c.a.every(function (w) { return DEM[w]; })) return;   // chỉ bỏ tiếng ậm ừ: không tính là lỗi
+        if (!c.a.length && !c.b.length) return; var r = { e: e, i: i, q: b.q }; X.push(r);
+        if (c.a.length <= 2 && c.b.length <= 2) { r.k = e.h + '|' + c.a.join(' ') + '>' + c.b.join(' '); (cap[r.k] = cap[r.k] || []).push(r); }
+      });
     });
-    var tat = Object.keys(R).map(function (k) { return R[k]; });
-    var benh = tat.filter(function (x) { return !x.khoi && x.gan >= 2 && x.dinh >= 2; }).sort(function (a, b) { return b.diem - a.diem; });
-    return { benh: benh, khoi: tat.filter(function (x) { return x.khoi; }).sort(function (a, b) { return b.khoiLuc - a.khoiLuc; }), it: tat.filter(function (x) { return !x.khoi && benh.indexOf(x) < 0; }) };
+    function xet(id, h, L, them) {
+      var G = L.filter(function (r) { return r.i >= tuGan; }), cauKhac = {}, dinh = {}, cuoi = L[L.length - 1].i, ch = chua[id] || null, tien = {}, tuDung = them.dung;
+      L.forEach(function (r) { cauKhac[r.q] = 1; }); G.forEach(function (r) { dinh[r.i] = 1; });
+      for (var i = cuoi + 1; i < bai.length; i++) { var b = bai[i]; if (tuDung ? (' ' + b.chu + ' ').indexOf(' ' + tuDung + ' ') >= 0 : h === 'chinhta' ? b.k === 'viet' : b.n >= 40) tien[b.q] = 1; }
+      var t = Math.min(3, Object.keys(tien).length), tai = false;
+      if (ch && t < 3) { var tr = {}; bai.forEach(function (b, k) { if (b.at <= ch.at || tai) return; if (L.some(function (r) { return r.i === k; })) { if (Object.keys(tr).length >= 3) tai = true; tr = {}; } else if (b.n >= 40) tr[b.q] = 1; }); }
+      return Object.assign({ id: id, h: h, L: L.map(function (r) { return r.e; }), n: L.length, gan: G.length, dinh: Object.keys(dinh).length, cau: Object.keys(cauKhac).length, trong: gan.length, tien: t, cach: tuDung ? 'dung' : 'sach', khoi: t >= 3, luc: bai[cuoi] && bai[cuoi].at, chua: ch, taiPhat: tai, kiem: B[h].kiem, moi: B[h].moi }, them);
+    }
+    var can = bai.length < 15 ? 2 : 3, C1 = [];
+    Object.keys(cap).forEach(function (k) {
+      var L = cap[k], h = k.split('|')[0], ab = k.slice(h.length + 1).split('>'), q = {}; L.forEach(function (r) { q[r.q] = 1; }); if (L.length < can || Object.keys(q).length < 2) return;
+      var tu = ab[1] && ab[1].split(' ').some(function (w) { return w.length > 3 && !THUONG[w]; }) ? ab[1] : '', giai = L.map(function (r) { return String(r.e.vi || '').replace(/^\[[^\]]*\]\s*/, ''); }).filter(Boolean).pop() || '';
+      var x = xet('c:' + k, h, L, { kieu: 'cap', ten: tenCap(ab[0], ab[1]), a: ab[0], b: ab[1], dung: tu, luat: (giai ? giai + (/[.!?]$/.test(giai) ? ' ' : '. ') : '') + (MO[h] ? '' : B[h].luat) });
+      if (tu && B[h].moi) x.moi = ['Nói 1 tới 3 câu về đời thật của bạn, có dùng “' + ab[1] + '”.'].concat(B[h].moi);
+      x.diem = B[h].w * (x.gan / tong * 100) * (.5 + x.dinh / Math.max(1, gan.length)) * 2.6 * (MO[h] ? .8 : 1); C1.push(x); L.forEach(function (r) { r.x = 1; });
+    });
+    var C2 = Object.keys(B).map(function (h) {
+      var L = X.filter(function (r) { return r.e.h === h && !r.x; }); if (!L.length) return null;
+      var x = xet('n:' + h, h, L, { kieu: 'nhom', ten: B[h].ten, dung: '', luat: B[h].luat }); x.diem = B[h].w * (x.gan / tong * 100) * (.5 + x.dinh / Math.max(1, gan.length)) * (MO[h] ? .4 : 1); return x;
+    }).filter(Boolean);
+    var tat = C1.concat(C2), con = tat.filter(function (x) { return !x.khoi && x.gan >= 2 && x.dinh >= 2; }).sort(function (a, b) { return b.diem - a.diem; }), chon = [], mo = 0, theo = {};
+    con.forEach(function (x) { if (chon.length >= 3) return; if (MO[x.h] && x.kieu === 'nhom' && mo++) return; if ((theo[x.h] = (theo[x.h] || 0) + 1) > 2) return; chon.push(x); });
+    con.forEach(function (x) { if (chon.indexOf(x) < 0) chon.push(x); });
+    return { benh: chon, khoi: tat.filter(function (x) { return x.khoi && x.n >= 3 && x.cau >= 2; }).sort(function (a, b) { return (b.kieu === 'cap') - (a.kieu === 'cap') || b.luc - a.luc; }).slice(0, 8), it: tat.filter(function (x) { return !x.khoi && x.gan >= 1 && chon.indexOf(x) < 0; }) };
   };
   window.NV_CHU = { chu: chu, dem: dem, loi: loi };
 })();

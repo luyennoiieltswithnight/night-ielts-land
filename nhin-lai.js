@@ -2,7 +2,7 @@
    ai có link cũng xem được bản của mình. Số lấy từ bài đã chấm, không gọi AI. Admin xem học sinh: ?uid=<mã>. */
 (async function () {
   'use strict';
-  const esc = NK.esc, than = NK.$('#than'), C = window.NV_CHU, B = window.NV_BENH, DAY = 864e5, REC = 'https://nightruan31-night-pron.hf.space';
+  const esc = NK.esc, than = NK.$('#than'), C = window.NV_CHU, DAY = 864e5, REC = 'https://nightruan31-night-pron.hf.space';
   const S = { A: [], hs: {}, thi: [], viet: [], kho: null, tat: false, uid: '', ho: false };
   const f1 = n => Number(n).toFixed(1), tb = L => L.reduce((s, x) => s + x, 0) / Math.max(1, L.length), so = n => Math.round(n).toLocaleString('vi-VN');
   const ngayVN = t => { const p = NK.ngay(t).split('-'); return +p[2] + '/' + +p[1]; };
@@ -62,7 +62,7 @@
     /* 30 ngày tới */
     const K = window.NV_KHAM(window.NV_GOM(S.A, []), {}).benh[0], moi = (NightPlan.settings() || {}).moi || {}, ad = NK.admin, V = [];
     const thi = me.ielts && me.ielts.date ? Math.ceil((Date.parse(me.ielts.date + 'T00:00:00+07:00') - Date.now()) / DAY) : null;
-    if (K && (moi.benhan || ad)) V.push(['benh-an.html?chua=' + K.h, 'bansoukou_2609', 'Chữa lỗi nặng nhất', B[K.h].ten + ': ' + K.gan + ' lần trong ' + K.dinh + ' bài gần đây.']);
+    if (K && (moi.benhan || ad)) V.push(['benh-an.html?chua=' + encodeURIComponent(K.id), 'bansoukou_2609', 'Chữa lỗi nặng nhất', K.ten + ': ' + K.gan + ' lần trong ' + K.dinh + ' bài gần đây.']);
     if (moi.chuyen || ad) V.push(['chuyen.html', 'kaizoku_takara_2978', S.kho ? 'Phủ nốt ' + (67 - S.kho.phu) + ' đề Part 2' : 'Kể một chuyện thật', S.kho ? 'Kho của bạn đang trả lời được ' + S.kho.phu + ' trên 67 đề.' : 'Một chuyện thường trả lời được cả chục đề Part 2.']);
     if (S.A[0]) V.push(['speaking.html?packageId=' + encodeURIComponent(S.A[0].packageId) + '&q=' + (parseInt(String(S.A[0].questionId).replace(/\D/g, ''), 10) || 0), 'study_english_ondoku_6827', 'Nói lại câu đầu tiên', rut(S.A[0].questionText || 'Câu bạn nói ngày ' + ngayVN(S.A[0].createdAt), 80)]);
     if (V.length && !S.ho) h.push('<div class="nk-h2">30 ngày tới ' + (thi !== null && thi >= 0 ? '<small>còn ' + thi + ' ngày tới ngày thi' + (me.ielts.goal ? ', mục tiêu ' + f1(me.ielts.goal) : '') + '</small>' : '') + '</div><div class="toi">' + V.slice(0, 3).map(v => '<a href="' + esc(v[0]) + '"><img src="' + NK.hinh(v[1]) + '" alt=""><b>' + esc(v[2]) + '</b><span>' + esc(v[3]) + '</span></a>').join('') + '</div>');
