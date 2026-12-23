@@ -221,6 +221,7 @@
     '#rs-card .tx{color:#4a4e6a}' +
     '#rs-card .qt{margin:8px 14px 0;padding:8px 11px;border-radius:12px;background:#fff;color:#3d4060;font-size:13.5px}' +
     '#rs-card .qt b.n{display:inline-block;min-width:22px;text-align:center;border-radius:9px;background:var(--rsc);color:#fff;font-size:12px;margin-right:6px}' +
+    '#rs-card .tr{margin:6px 14px 0}#rs-card .trb{border:0;background:#24242A;color:#fff;font:700 13px "Plus Jakarta Sans",system-ui,sans-serif;border-radius:999px;min-height:36px;padding:0 15px;cursor:pointer}#rs-card .trv{margin-top:6px;padding:9px 12px;border-radius:12px;background:#EAF1FF;color:#1E3A6E;font-size:14.5px;line-height:1.55}#rs-card .trv p{margin:0}#rs-card .trv p.op{margin-top:4px;padding-left:10px}#rs-card .trv.er{background:#FFF1F2;color:#9F1239}#rs-card.mini .tr{display:none}' +
     '#rs-card .quote{margin:8px 14px 0;padding:8px 11px;border-left:3px solid #f59e0b;background:#fff;border-radius:0 10px 10px 0;font-style:italic;color:#5c4a12;font-size:13.5px}' +
     '#rs-card .warn{margin:8px 14px 0;padding:8px 11px;border-radius:12px;background:#fff1f2;color:#9f1239;font-size:13.5px}' +
     '#rs-card .ans{margin:8px 14px 0;padding:9px 11px;border-radius:12px;background:#ecfdf3;color:#14532d}' +
@@ -245,7 +246,7 @@
     '@media (min-width:761px){html body.rs-3 #main-workspace{max-width:none!important;width:100%!important}' +
     'html body.rs-3 #main-workspace>#panel-passage{flex:var(--rs-a,44) 1 0!important;width:auto!important;min-width:200px!important;max-width:none!important}html body.rs-3 #main-workspace>#panel-questions{flex:var(--rs-b,28) 1 0!important;width:auto!important;min-width:200px!important;max-width:none!important}' +
     'html body.rs-3 #main-workspace>.panel-resizer{display:flex!important;flex:none!important;touch-action:none}' +
-    'body.rs-3 .panel-content{padding-bottom:24vh!important}body.rs-3 #panel-questions :has(>table){overflow-x:auto!important;max-width:100%}body.rs-3 #panel-questions table th,body.rs-3 #panel-questions table td{padding:8px 5px!important}html body.rs-3 #panel-questions table:has(td input[type=radio]){min-width:0!important;width:100%!important}html body.rs-3 #panel-questions table:has(td input[type=radio]) :is(th,td):not(:first-child){padding:8px 1px!important;min-width:0!important;width:26px!important;text-align:center}html body.rs-3 #panel-questions table:has(td input[type=radio]) :is(th,td):first-child{min-width:110px!important;width:auto!important}body.rs-3 #panel-questions .panel-content{padding-left:14px!important;padding-right:14px!important}' +
+    'body.rs-3 .panel-content{padding-bottom:24vh!important}body.rs-3 #panel-questions :has(>table){overflow-x:auto!important;max-width:100%}body.rs-3 #panel-questions table th,body.rs-3 #panel-questions table td{padding:8px 5px!important}html body.rs-3 #panel-questions table:has(td input[type=radio]){min-width:0!important;width:100%!important}html body.rs-3 #panel-questions table:has(td input[type=radio]) :is(th,td):not(:first-child){padding:8px 1px!important;min-width:0!important;width:26px!important;text-align:center}html body.rs-3 #panel-questions table:has(td input[type=radio]) :is(th,td):first-child{min-width:110px!important;width:auto!important}html body.rs-3 #panel-questions .options-tf{flex-wrap:wrap!important;gap:4px 8px!important}html body.rs-3 #panel-questions .radio-label{min-width:0;max-width:100%;box-sizing:border-box}html body.rs-3 #panel-questions :is(.question-item,.question-item>*,.question-group,.questions-block,.content-wrapper,.match-bank,.match-chip,.match-slot,.match-row,.match-row>*,.feedback-box,.instruction){min-width:0;max-width:100%;box-sizing:border-box}html body.rs-3 #panel-questions :is(.match-chip,.match-slot,p,li,td){overflow-wrap:anywhere}html body.rs-3 #panel-questions :is(img,select){max-width:100%}html body.rs-3 #panel-questions .inline-blank-wrap{max-width:100%;white-space:normal}html body.rs-3 #panel-questions select{max-width:min(100%,210px)!important;min-width:0!important}html body.rs-3 #panel-questions .panel-content{overflow-x:hidden!important;padding-left:14px!important;padding-right:14px!important}' +
     D + '{position:relative;left:auto;right:auto;bottom:auto;transform:none;flex:var(--rs-c,28) 1 0;width:auto;min-width:250px;height:auto;max-height:none;align-self:stretch;z-index:1;display:flex;flex-direction:column;overflow:hidden;border-radius:26px;box-shadow:none}' +
     D + ' .rh{flex:none;padding:12px 12px 0}' + D + ' .dots,' + D + ' .steps{flex:none;flex-wrap:wrap;overflow:visible;padding-left:12px;padding-right:12px}' + D + ' .steps{gap:6px 4px}' + D + ' .steps b.on{transform:none}' +
     D + ' .main{flex:1 1 0;min-height:0;display:block;overflow-y:auto;overscroll-behavior:contain;padding-bottom:14px;border-top:1px solid #f1e3a6;margin-top:10px}' + D + ' .rb{padding:14px 14px 2px}' + D + ' .ans .e{max-height:none;font-size:14px;line-height:1.55}' + D + ' .qt,' + D + ' .quote,' + D + ' .warn{font-size:14.5px}' +
@@ -282,6 +283,25 @@
   }
   window.addEventListener('resize', function () { if (S) layout(); });
 
+  /* 23/12: nút Dịch dưới câu hỏi — chỉ dịch NỘI DUNG câu (và các lựa chọn), không lộ đáp án. Dùng Google Dịch sẵn có của trang đề, không tốn AI. */
+  var TR = {};
+  function trText(x) {
+    var q = plain(x.q.text).replace(/_{2,}|\.{4,}|…+/g, '____'), g = x.group;
+    var op = g.type === 'mcq' ? (x.q.options || []).map(plain) : [];
+    return [q].concat(op).filter(Boolean);
+  }
+  function trGo(x) {
+    var k = S.p + ':' + x.num, t = TR[k] = TR[k] || {};
+    if (t.on && !t.err) { t.on = false; return render(true); }
+    t.on = true; t.err = ''; if (t.vi) return render(true);
+    t.wait = true; render(true);
+    var f = window.fetchTranslation, L = trText(x);
+    Promise.resolve(typeof f === 'function' ? f(L.join('\n')) : null).catch(function () { return null; }).then(function (v) {
+      t.wait = false; if (v) t.vi = String(v).split('\n').map(function (l) { return l.trim(); }).filter(Boolean); else t.err = 'Chưa dịch được, bấm Dịch lại nhé.';
+      if (S) render(true);
+    });
+  }
+
   function qBox(num) {
     var el = document.getElementById('q-container-' + num);
     if (el) return el;
@@ -308,9 +328,9 @@
     return ans;
   }
   function hl(el, cls) { if (el) el.classList.add(cls); }
-  function scrollIn(el, block) { try { el && el.scrollIntoView({ block: block || 'center', behavior: 'smooth' }); } catch (e) {} }
+  function scrollIn(el, block) { try { el && el.scrollIntoView({ block: block || 'center', inline: 'nearest', behavior: 'smooth' }); } catch (e) {} }
 
-  function render() {
+  function render(keep) {   // keep = chỉ vẽ lại khung giải đề, không cuộn bài
     if (!S) return;
     var P = S.an[S.p - 1], L = P.script, o = L[S.i];
     clearMarks();
@@ -331,8 +351,8 @@
       if (o.gap) { var g = $('.heading-gap[data-qnum="' + o.gap.num + '"]'); if (g) { g.classList.add('rs-qhit'); g.style.setProperty('--rsc', o.gap.group.color); } }
       if (revealed) { markLoc(o.reveal); if (o.reveal.locEl) focusP = o.reveal.locEl; }
     }
-    if (focusP) scrollIn(focusP, 'center');
-    if (focusQ) scrollIn(focusQ, 'center');
+    if (!keep && focusP) scrollIn(focusP, 'center');
+    if (!keep && focusQ) scrollIn(focusQ, 'center');
 
     // nhãn vị trí
     var lab = o.sec === 'pre' ? 'Pre-reading' : o.sec === 'rev' ? 'Rà soát' : 'Đoạn ' + P.lb[o.sec].n + (/^\d+$/.test(P.lb[o.sec].n) ? '/' + P.paras.length : '');
@@ -343,6 +363,12 @@
     var dots = secs.map(function (s, k) { var t = s === 'pre' ? 'Pre-reading' : s === 'rev' ? 'Rà soát' : 'Đoạn ' + P.lb[s].n; return '<i data-sec="' + k + '" title="' + t + '" class="' + (k === curIdx ? 'on' : k < curIdx ? 'd' : '') + '">' + (s === 'pre' ? 'Pre' : s === 'rev' ? 'Rà soát' : P.lb[s].t) + '</i>'; }).join('');
     var tabs = S.an.map(function (x) { return '<button class="pt' + (x.p === S.p ? ' on' : '') + '" data-p="' + x.p + '">P' + x.p + '</button>'; }).join('');
 
+    function trHtml(x) {
+      if (!plain(x.q.text)) return '';
+      var t = TR[S.p + ':' + x.num] || {};
+      return '<div class="tr"><button type="button" class="trb" data-tr="' + x.num + '">' + (t.wait ? 'Đang dịch…' : t.on && t.vi ? 'Ẩn bản dịch' : 'Dịch câu ' + x.num) + '</button>' +
+        (t.on && t.vi ? '<div class="trv">' + t.vi.map(function (l, i) { return '<p' + (i ? ' class="op"' : '') + '>' + esc(l) + '</p>'; }).join('') + '</div>' : t.err ? '<div class="trv er">' + t.err + '</div>' : '') + '</div>';
+    }
     function slab(z) {
       if (z.st === 'book_inu_yomu_0009') return 'Đọc gist';
       if (z.gap) return 'Heading';
@@ -358,14 +384,15 @@
     h += '<div class="side">';
     if (o.quote) h += '<div class="quote">Câu chủ đề: ' + esc(o.quote) + '</div>';
     if (o.warn) h += '<div class="warn">' + o.warn + '</div>';
+    if (!o.reveal && o.read && o.read.length) o.read.forEach(function (x) { h += '<div class="qt"><b class="n">' + x.num + '</b>' + esc(short(x.q.text, 600) || 'Câu ' + x.num) + '</div>' + trHtml(x); });
     if (o.reveal) {
       var x = o.reveal;
-      h += '<div class="qt"><b class="n">' + x.num + '</b>' + esc(short(x.q.text, 140) || 'Câu ' + x.num) + '</div>';
+      h += '<div class="qt"><b class="n">' + x.num + '</b>' + esc(short(x.q.text, 600) || 'Câu ' + x.num) + '</div>' + trHtml(x);
       if (revealed) h += '<div class="ans"><div class="a">Đáp án: ' + esc(ansOf(x)) + '</div>' + (x.q.exp ? '<div class="e">' + esc(plain(x.q.exp)) + '</div>' : '') + '</div>' + (o.after ? '<div class="after">' + o.after + '</div>' : '');
       else h += '<button class="show" data-k="show">Hiện đáp án + chỗ có thông tin (Space)</button>';
     }
     h += '</div></div>';
-    h += '<div class="rf"><span class="k">← → chuyển bước · Space hiện đáp án</span><button class="bk" data-k="prev">‹</button><button class="nx" data-k="next">' + (o.reveal && !revealed ? 'Hiện đáp án' : 'Tiếp ›') + '</button></div>';
+    h += '<div class="rf"><span class="k">← → chuyển bước · T dịch · Space đáp án</span><button class="bk" data-k="prev">‹</button><button class="nx" data-k="next">' + (o.reveal && !revealed ? 'Hiện đáp án' : 'Tiếp ›') + '</button></div>';
     var card = $('#rs-card'); card.innerHTML = h; card.classList.toggle('mini', !!S.mini);
     card.style.setProperty('--rsc', o.color || '#7c6cf0');
     ['.steps .on', '.dots .on'].forEach(function (q) { var c = card.querySelector(q); if (c) try { c.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {} });
@@ -389,6 +416,7 @@
   }
   function onCard(e) {
     var b = e.target.closest('button,i[data-sec],b[data-i]'); if (!b) return;
+    if (b.dataset.tr) { var tx = null; S.an[S.p - 1].groups.forEach(function (G) { G.qs.forEach(function (q) { if (q.num === +b.dataset.tr) tx = q; }); }); return tx && trGo(tx); }
     if (b.dataset.i != null) return go(S.p, +b.dataset.i);
     if (b.dataset.p) return go(+b.dataset.p, 0);
     if (b.dataset.sec != null) {
@@ -408,6 +436,7 @@
     if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
     else if (e.key === ' ') { e.preventDefault(); S.rev[S.p + ':' + S.i] = 1; render(); }
+    else if ((e.key === 't' || e.key === 'T') && !e.metaKey && !e.ctrlKey && !e.altKey) { var b = $('#rs-card .trb'); if (b) b.click(); }
     else if (e.key === 'm' || e.key === 'M') { S.mini = !S.mini; render(); }
     else if (e.key === 'Escape') close();
   }
