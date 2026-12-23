@@ -4,7 +4,7 @@
     chuvi: { ten: 'Quên chia động từ theo chủ ngữ', w: 1.2, luat: 'He, she, it hay một danh từ số ít thì động từ có s: my mom works, the city has. Nhiều người, nhiều thứ thì dùng are, have, were.', moi: ['Kể một người trong nhà bạn sáng nào cũng làm những gì.', 'Tả khu bạn ở: có những gì, người ở đó thế nào.', 'Kể một thầy cô dạy bạn: thầy cô đó hay làm gì trong lớp.'], kiem: 'subject-verb agreement' },
     thi: { ten: 'Lộn thì', w: 1.25, luat: 'Chuyện đã xong thì dùng quá khứ: went, was, had. Thói quen thì dùng hiện tại. Bắt đầu từ trước và giờ vẫn còn thì dùng have lived, have been.', moi: ['Kể hôm qua bạn làm gì từ chiều tới tối.', 'Kể một việc bạn bắt đầu từ mấy năm trước và giờ vẫn làm.', 'Kể lần gần nhất bạn đi chơi xa.'], kiem: 'verb tenses' },
     dongtu: { ten: 'Động từ sai dạng', w: 1.2, luat: 'Sau to, can, should, will là động từ gốc. Sau enjoy, avoid và sau giới từ (in, of, for) là V-ing. Bị động là be cộng V3.', moi: ['Nói hai việc bạn thích làm và một việc bạn phải làm cuối tuần này.', 'Khuyên một người mới tới thành phố của bạn nên làm gì.', 'Nói một thứ được làm ra ở quê bạn.'], kiem: 'verb forms: infinitive, -ing form, participle, passive' },
-    cautruc: { ten: 'Câu gãy, thiếu hoặc thừa thành phần', w: 1.3, luat: 'Mỗi câu cần đủ ai và làm gì. Câu dài quá thì chặt làm hai. Bí thì mở bằng There is, The thing is, What I like is.', moi: ['Nói vì sao bạn thích hoặc không thích chỗ bạn đang sống.', 'Kể một chuyện vui hồi đi học, nói bằng ba câu ngắn.', 'Nói một thứ bạn muốn đổi ở trường hoặc chỗ làm.'], kiem: 'complete, well-formed sentence structure' },
+    cautruc: { ten: 'Câu gãy, thiếu hoặc dư chữ', w: 1.3, luat: 'Mỗi câu cần đủ ai và làm gì. Câu dài quá thì chặt làm hai. Bí thì mở bằng There is, The thing is, What I like is.', moi: ['Nói vì sao bạn thích hoặc không thích chỗ bạn đang sống.', 'Kể một chuyện vui hồi đi học, nói bằng ba câu ngắn.', 'Nói một thứ bạn muốn đổi ở trường hoặc chỗ làm.'], kiem: 'complete, well-formed sentence structure' },
     trattu: { ten: 'Sai thứ tự từ', w: 1.1, luat: 'Tính từ đứng trước danh từ: a busy city. Usually, always, often đứng trước động từ thường: I usually go. Câu hỏi lồng trong câu thì không đảo: I know where it is.', moi: ['Tả một món đồ bạn hay mang theo, dùng hai tính từ.', 'Nói ba việc bạn thường làm mỗi tối.', 'Nói một điều bạn không biết về thành phố của mình.'], kiem: 'word order' },
     dangtu: { ten: 'Sai loại từ', w: 1, luat: 'Trước danh từ là tính từ: a peaceful place. Bổ cho động từ là trạng từ: speak fluently. Sau a, the, my là danh từ: my decision.', moi: ['Tả tính cách một người bạn, rồi nói bạn đó làm việc như thế nào.', 'Nói một quyết định của bạn và vì sao bạn thấy nó đúng.', 'So sánh cách bạn học hồi trước và bây giờ.'], kiem: 'word forms: noun, adjective, adverb, verb' },
     soit: { ten: 'Quên s số nhiều', w: .95, luat: 'Từ hai trở lên thì thêm s: two friends, many places, one of my friends. Không đếm được thì không thêm: information, advice, homework.', moi: ['Kể ba thứ có trong phòng bạn.', 'Nói về mấy người bạn thân của bạn.', 'Kể những món bạn hay ăn trong tuần.'], kiem: 'singular and plural nouns' },
@@ -51,7 +51,9 @@
   /* khám: chọn "bệnh". Có 2 kiểu:
      - cặp chữ sai đi sai lại (beside thay vì besides, dư that…): rõ nhất, dễ chữa nhất nên được ưu tiên
      - cả nhóm lỗi (lộn thì, thiếu mạo từ…) cho phần còn lại
-     Khỏi khi 3 bài khác câu hỏi, sau lần mắc cuối, tự dùng đúng chữ đó (chữ có nghĩa) hoặc bài từ 40 chữ không còn lỗi đó (chữ như is, the). */
+     Khỏi, tính từ sau lần mắc cuối:
+     - cặp có chữ mang nghĩa (besides): tự dùng đúng chữ đó trong 3 bài khác câu hỏi
+     - còn lại: nói thêm 3 chặng không mắc lại; mỗi chặng dài hơn quãng trung bình giữa 2 lần mắc trước đây, để không gọi là khỏi chỉ vì may */
   var DEM = { uh: 1, um: 1, er: 1, ah: 1, erm: 1, hmm: 1, mm: 1, oh: 1 }, THUONG = {}, MO = { dungtu: 1, cautruc: 1 };
   ('a an the is are am was were be been being do does did have has had i you he she it we they them him her me us my your his its our their this that these those to of in on at for with from by as and or but so if because when what which who how can could will would shall should may might must not no yes there here very more most much many some any all one two just also too then than about into out up down over').split(' ').forEach(function (w) { THUONG[w] = 1; });
   function tenCap(a, b) { return !a ? 'Hay thiếu “' + b + '”' : !b ? 'Hay dư “' + a + '”' : 'Nói “' + a + '” thay vì “' + b + '”'; }
@@ -67,15 +69,17 @@
     function xet(id, h, L, them) {
       var G = L.filter(function (r) { return r.i >= tuGan; }), cauKhac = {}, dinh = {}, cuoi = L[L.length - 1].i, ch = chua[id] || null, tien = {}, tuDung = them.dung;
       L.forEach(function (r) { cauKhac[r.q] = 1; }); G.forEach(function (r) { dinh[r.i] = 1; });
-      for (var i = cuoi + 1; i < bai.length; i++) { var b = bai[i]; if (tuDung ? (' ' + b.chu + ' ').indexOf(' ' + tuDung + ' ') >= 0 : h === 'chinhta' ? b.k === 'viet' : b.n >= 40) tien[b.q] = 1; }
-      var t = Math.min(3, Object.keys(tien).length), tai = false;
+      var chang = Math.round(Math.max(60, 1.2 * tong / Math.max(1, G.length)) / 10) * 10, sach = 0;
+      for (var i = cuoi + 1; i < bai.length; i++) { var b = bai[i]; if (h === 'chinhta' && b.k !== 'viet') continue; sach += b.n; if (!tuDung || (' ' + b.chu + ' ').indexOf(' ' + tuDung + ' ') >= 0) tien[b.q] = 1; }
+      var t = Math.min(3, Object.keys(tien).length), tai = false; if (!tuDung) t = Math.min(t, Math.floor(sach / chang));
       if (ch && t < 3) { var tr = {}; bai.forEach(function (b, k) { if (b.at <= ch.at || tai) return; if (L.some(function (r) { return r.i === k; })) { if (Object.keys(tr).length >= 3) tai = true; tr = {}; } else if (b.n >= 40) tr[b.q] = 1; }); }
-      return Object.assign({ id: id, h: h, L: L.map(function (r) { return r.e; }), n: L.length, gan: G.length, dinh: Object.keys(dinh).length, cau: Object.keys(cauKhac).length, trong: gan.length, tien: t, cach: tuDung ? 'dung' : 'sach', khoi: t >= 3, luc: bai[cuoi] && bai[cuoi].at, chua: ch, taiPhat: tai, kiem: B[h].kiem, moi: B[h].moi }, them);
+      return Object.assign({ id: id, h: h, L: L.map(function (r) { return r.e; }), n: L.length, gan: G.length, dinh: Object.keys(dinh).length, cau: Object.keys(cauKhac).length, trong: gan.length, tien: t, cach: tuDung ? 'dung' : 'sach', chang: chang, khoi: t >= 3, luc: bai[cuoi] && bai[cuoi].at, chua: ch, taiPhat: tai, kiem: B[h].kiem, moi: B[h].moi }, them);
     }
     var can = bai.length < 15 ? 2 : 3, C1 = [];
     Object.keys(cap).forEach(function (k) {
       var L = cap[k], h = k.split('|')[0], ab = k.slice(h.length + 1).split('>'), q = {}; L.forEach(function (r) { q[r.q] = 1; }); if (L.length < can || Object.keys(q).length < 2) return;
       var tu = ab[1] && ab[1].split(' ').some(function (w) { return w.length > 3 && !THUONG[w]; }) ? ab[1] : '', giai = L.map(function (r) { return String(r.e.vi || '').replace(/^\[[^\]]*\]\s*/, ''); }).filter(Boolean).pop() || '';
+      if (!tu && L.filter(function (r) { return r.i >= tuGan; }).length < (bai.length < 15 ? 2 : 4)) return;   // chữ như is, the, a: chỉ tách riêng khi gần đây sai nhiều
       var x = xet('c:' + k, h, L, { kieu: 'cap', ten: tenCap(ab[0], ab[1]), a: ab[0], b: ab[1], dung: tu, luat: (giai ? giai + (/[.!?]$/.test(giai) ? ' ' : '. ') : '') + (MO[h] ? '' : B[h].luat) });
       if (tu && B[h].moi) x.moi = ['Nói 1 tới 3 câu về đời thật của bạn, có dùng “' + ab[1] + '”.'].concat(B[h].moi);
       x.diem = B[h].w * (x.gan / tong * 100) * (.5 + x.dinh / Math.max(1, gan.length)) * 2.6 * (MO[h] ? .8 : 1); C1.push(x); L.forEach(function (r) { r.x = 1; });
@@ -87,7 +91,7 @@
     var tat = C1.concat(C2), con = tat.filter(function (x) { return !x.khoi && x.gan >= 2 && x.dinh >= 2; }).sort(function (a, b) { return b.diem - a.diem; }), chon = [], mo = 0, theo = {};
     con.forEach(function (x) { if (chon.length >= 3) return; if (MO[x.h] && x.kieu === 'nhom' && mo++) return; if ((theo[x.h] = (theo[x.h] || 0) + 1) > 2) return; chon.push(x); });
     con.forEach(function (x) { if (chon.indexOf(x) < 0) chon.push(x); });
-    return { benh: chon, khoi: tat.filter(function (x) { return x.khoi && x.n >= 3 && x.cau >= 2; }).sort(function (a, b) { return (b.kieu === 'cap') - (a.kieu === 'cap') || b.luc - a.luc; }).slice(0, 8), it: tat.filter(function (x) { return !x.khoi && x.gan >= 1 && chon.indexOf(x) < 0; }) };
+    return { benh: chon, khoi: tat.filter(function (x) { return x.khoi && x.n >= 4 && x.cau >= 3; }).sort(function (a, b) { return (b.kieu === 'cap') - (a.kieu === 'cap') || b.luc - a.luc; }).slice(0, 8), it: tat.filter(function (x) { return !x.khoi && x.gan >= 1 && chon.indexOf(x) < 0; }) };
   };
   window.NV_CHU = { chu: chu, dem: dem, loi: loi };
 })();
