@@ -268,18 +268,23 @@
     var d = null, isBar = function (e) { return document.body.classList.contains('rs-3') && e.target.closest ? e.target.closest('.panel-resizer') : null; };
     // vạch cũ của trang chỉ biết 2 cửa sổ -> khi đang giải đề thì chặn lại, dùng bộ kéo này cho cả 2 vạch
     ['mousedown', 'touchstart'].forEach(function (ev) { ws.addEventListener(ev, function (e) { if (isBar(e)) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } }, { capture: true, passive: false }); });
+    // 24/12: chỉ kéo khi đang giữ chuột trái / ngón tay; mất tín hiệu nhả (menu chuột phải trên Mac…) thì tự thả
+    var save = function () { try { localStorage.setItem('nrs-w3', JSON.stringify(W3)); } catch (e) {} }, drop = function () { if (!d) return; d.b.classList.remove('dragging'); d = null; save(); };
     ws.addEventListener('pointerdown', function (e) {
-      var b = isBar(e); if (!b) return; var c = $('#rs-card'); if (b.id === 'rs-bar' && c.classList.contains('mini')) return;
+      var b = isBar(e); if (!b) return; drop(); if (e.button !== 0 || e.ctrlKey) return;
+      var c = $('#rs-card'); if (b.id === 'rs-bar' && c.classList.contains('mini')) return;
       var w = [$('#panel-passage').offsetWidth, $('#panel-questions').offsetWidth, c.offsetWidth];
-      d = { b: b, i: b.id === 'rs-bar' ? 1 : 0, x: e.clientX, w: w, mini: c.classList.contains('mini') }; b.classList.add('dragging'); try { b.setPointerCapture(e.pointerId); } catch (er) {}
+      d = { id: e.pointerId, b: b, i: b.id === 'rs-bar' ? 1 : 0, x: e.clientX, w: w, mini: c.classList.contains('mini') }; b.classList.add('dragging'); try { b.setPointerCapture(e.pointerId); } catch (er) {}
     }, true);
-    ws.addEventListener('pointermove', function (e) {
-      if (!d) return; var i = d.i, sum = d.w[i] + d.w[i + 1], lo = 200, hi = sum - (i ? 250 : 200), v = Math.max(lo, Math.min(Math.max(lo, hi), d.w[i] + e.clientX - d.x)), n = d.w.slice();
+    window.addEventListener('pointermove', function (e) {
+      if (!d || e.pointerId !== d.id) return; if (e.buttons === 0 && e.pointerType !== 'touch') return drop();
+      var i = d.i, sum = d.w[i] + d.w[i + 1], lo = 200, hi = sum - (i ? 250 : 200), v = Math.max(lo, Math.min(Math.max(lo, hi), d.w[i] + e.clientX - d.x)), n = d.w.slice();
       n[i] = v; n[i + 1] = sum - v;
       if (d.mini) { var t = W3[0] + W3[1]; W3 = [t * n[0] / (n[0] + n[1]), t * n[1] / (n[0] + n[1]), W3[2]]; } else { var T = n[0] + n[1] + n[2]; W3 = n.map(function (x) { return x / T * 100; }); }
       setW();
     });
-    ['pointerup', 'pointercancel'].forEach(function (ev) { ws.addEventListener(ev, function () { if (!d) return; d.b.classList.remove('dragging'); d = null; try { localStorage.setItem('nrs-w3', JSON.stringify(W3)); } catch (e) {} }); });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (ev) { window.addEventListener(ev, drop, true); });
+    ws.addEventListener('dblclick', function (e) { if (isBar(e)) { W3 = [44, 28, 28]; setW(); save(); } });   // bấm đúp: về cỡ mặc định
   }
   window.addEventListener('resize', function () { if (S) layout(); });
 

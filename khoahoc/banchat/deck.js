@@ -147,7 +147,7 @@
   function pens() {
     ink = $('#ink'); ix = ink.getContext('2d'); var size = function () { ink.width = innerWidth; ink.height = innerHeight; }; size(); addEventListener('resize', function () { size(); land(); });
     var dn = null; ink.onpointerdown = function (e) { dn = [e.clientX, e.clientY]; ink.setPointerCapture(e.pointerId); }; ink.onpointerup = ink.onpointercancel = function () { dn = null; };
-    ink.onpointermove = function (e) { if (!dn) return; ix.strokeStyle = pen; ix.lineWidth = 4; ix.lineCap = 'round'; ix.beginPath(); ix.moveTo(dn[0], dn[1]); ix.lineTo(e.clientX, e.clientY); ix.stroke(); dn = [e.clientX, e.clientY]; };
+    ink.onpointermove = function (e) { if (!dn) return; if (e.buttons === 0 && e.pointerType !== 'touch') { dn = null; return; } ix.strokeStyle = pen; ix.lineWidth = 4; ix.lineCap = 'round'; ix.beginPath(); ix.moveTo(dn[0], dn[1]); ix.lineTo(e.clientX, e.clientY); ix.stroke(); dn = [e.clientX, e.clientY]; };
     $('#pens').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; if (b.className.indexOf('x') === 0) return wipe(); pen = b.dataset.c; this.querySelectorAll('[data-c]').forEach(function (z) { z.setAttribute('aria-pressed', z === b); }); };
   }
   function shell() {

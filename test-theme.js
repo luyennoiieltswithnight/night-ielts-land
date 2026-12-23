@@ -558,6 +558,7 @@
     });
     window.addEventListener('pointermove', function (e) {
       if (!dn || e.pointerId !== dn.id) return;
+      if (e.buttons === 0 && e.pointerType !== 'touch') { if (dn.moved) return up(e); dn = null; return; }
       var dx = e.clientX - dn.x, dy = e.clientY - dn.y;
       if (!dn.moved) {
         if (Math.abs(dx) < 6) return;
@@ -1167,7 +1168,7 @@
     [dock, fsb].forEach(function (el) {
       if (!el) return; var dn = null, eat = 0;
       el.addEventListener('pointerdown', function (e) {
-        if (e.button > 0 || e.target.closest('input')) return;   // kéo thanh tua thì không kéo cả thanh
+        if (e.button > 0 || e.ctrlKey || e.target.closest('input')) return;   // kéo thanh tua thì không kéo cả thanh
         if (vv && Math.abs((vv.scale || 1) - 1) > 0.01) return;   // đang zoom trang: không kéo (thanh tự bám màn hình)
         var r = el.getBoundingClientRect(), b = !!e.target.closest('button');
         dn = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height, far: b ? 14 : 6, moved: false };
@@ -1175,6 +1176,7 @@
       });
       window.addEventListener('pointermove', function (e) {
         if (!dn || e.pointerId !== dn.id) return;
+        if (e.buttons === 0 && e.pointerType !== 'touch') return end(e);   // đã nhấc chuột mà không nhận được tín hiệu nhả: thả thanh, không để nó đi theo chuột
         if (!dn.moved && Math.hypot(e.clientX - dn.x, e.clientY - dn.y) < dn.far) return;
         if (!dn.moved) { dn.moved = true; try { el.setPointerCapture(e.pointerId); } catch (er) {} el.classList.add('nt-drag'); el.style.width = dn.w + 'px'; }
         e.preventDefault();
@@ -1372,7 +1374,7 @@
     C + '.review-header{gap:10px;padding:10px 16px!important}' + C + '.review-header h2{flex:1;min-width:0}' + C + '.nt-swap{border:0;border-radius:999px;min-height:40px;padding:0 16px;background:#24242A;color:#fff;font:800 13.5px "Plus Jakarta Sans",system-ui,sans-serif;cursor:pointer}',
     C + '.review-pane{padding:18px 20px 40px!important;flex:1 1 0!important;border:0!important;overscroll-behavior:contain}' + C + '#review-right-wrap{order:1;flex:var(--nt-sp,1) 1 0!important;background:#fff}' + C + '.nt-bar{order:2}' + C + '#review-left{order:3}',
     C + '.review-body.sw #review-right-wrap{order:3}' + C + '.review-body.sw #review-left{order:1}',
-    C + '.nt-bar{flex:none;width:14px;cursor:col-resize;touch-action:none;background:#ECEBF4;display:grid;place-items:center}' + C + '.nt-bar::after{content:"";width:5px;height:64px;border-radius:9px;background:#B4B3C6}',
+    C + '.nt-bar{flex:none;width:14px;cursor:col-resize;touch-action:none;background:#ECEBF4;display:grid;place-items:center}' + C + '.nt-bar::after{content:"";width:5px;height:64px;border-radius:9px;background:#B4B3C6}' + C + '.nt-bar.on::after{background:#6C70DC}',
     C + '.review-pane-title{display:flex;align-items:center;gap:10px}' + C + '.nt-sc{background:#24242A;color:#FFD66B;border-radius:999px;padding:4px 12px;font-size:14px;letter-spacing:0;text-transform:none}',
     C + '.transcript-panel{max-height:none!important;overflow:visible!important}' + C + '.transcript-panel .passage-text{max-height:none!important;overflow:visible!important}',
     C + 'input.nt-ok,' + C + 'select.nt-ok{border-color:#177245!important;background:#E3F5EA!important;color:#0E5231!important}' + C + 'input.nt-no,' + C + 'select.nt-no{border-color:#C0392B!important;background:#FDE9E7!important;color:#A32A1E!important}',
@@ -1394,10 +1396,21 @@
     var sw = document.createElement('button'); sw.type = 'button'; sw.className = 'nt-swap'; sw.textContent = 'Đổi bên'; modal.querySelector('.review-close-btn').before(sw);
     body.classList.toggle('sw', LS('nt-rv-sw') === '1'); sw.onclick = function () { LS('nt-rv-sw', body.classList.toggle('sw') ? '1' : '0'); };
     var ratio = function (r) { r = Math.max(.25, Math.min(.75, r)); wrap.style.setProperty('--nt-sp', (r / (1 - r)).toFixed(3)); return r; }; ratio(parseFloat(LS('nt-rv-r')) || .5);
-    var drag = false, cur = .5;
-    bar.addEventListener('pointerdown', function (e) { drag = true; bar.setPointerCapture(e.pointerId); e.preventDefault(); });
-    bar.addEventListener('pointermove', function (e) { if (!drag) return; var b = body.getBoundingClientRect(), v = getComputedStyle(body).flexDirection === 'column' ? (e.clientY - b.top) / b.height : (e.clientX - b.left) / b.width; cur = ratio(body.classList.contains('sw') ? 1 - v : v); });
-    ['pointerup', 'pointercancel'].forEach(function (k) { bar.addEventListener(k, function () { if (drag) { drag = false; LS('nt-rv-r', cur.toFixed(3)); } }); });
+    /* 24/12: chỉ chạy khi ĐANG GIỮ chuột trái / ngón tay. Bấm chuột phải hay ctrl+bấm trên Mac mở menu và nuốt mất tín hiệu nhả,
+       nên không được tin vào mỗi pointerup: thấy chuột không còn giữ là thả ngay, không thì rê ngang qua là vạch chạy theo. */
+    var dg = null, cur = parseFloat(LS('nt-rv-r')) || .5, isCol = function () { return getComputedStyle(body).flexDirection === 'column'; };
+    var drop = function () { if (!dg) return; dg = null; bar.classList.remove('on'); body.style.userSelect = body.style.webkitUserSelect = ''; LS('nt-rv-r', cur.toFixed(3)); };
+    bar.addEventListener('pointerdown', function (e) {
+      drop(); if (e.button !== 0 || e.ctrlKey) return;
+      var r = bar.getBoundingClientRect(); dg = { id: e.pointerId, off: isCol() ? e.clientY - r.top - r.height / 2 : e.clientX - r.left - r.width / 2 };
+      bar.classList.add('on'); body.style.userSelect = body.style.webkitUserSelect = 'none'; try { bar.setPointerCapture(e.pointerId); } catch (er) {} e.preventDefault();
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!dg || e.pointerId !== dg.id) return; if (e.buttons === 0 && e.pointerType !== 'touch') return drop();
+      var b = body.getBoundingClientRect(), v = isCol() ? (e.clientY - dg.off - b.top) / b.height : (e.clientX - dg.off - b.left) / b.width; cur = ratio(body.classList.contains('sw') ? 1 - v : v);
+    });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (k) { window.addEventListener(k, drop, true); }); bar.addEventListener('lostpointercapture', drop);
+    bar.title = 'Kéo để chia rộng hẹp, bấm đúp để chia đều'; bar.addEventListener('dblclick', function () { cur = ratio(.5); LS('nt-rv-r', '0.5'); });
     /* ghi "Câu n" vào từng ô kết quả (dạng điền ghi chú / bảng xếp các ô liền nhau, không có số thì khó dò) + tô ô trả lời đúng / sai */
     var mk = window.markInputFeedback;
     if (typeof mk === 'function') window.markInputFeedback = function (n) {
@@ -1448,4 +1461,12 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.classList.contains('open') && !/^(INPUT|TEXTAREA)$/.test((e.target || {}).tagName)) window.closeReviewPanel(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install); else install();
+})();
+
+/* ===== 24/12: vạch chia 2 cửa sổ có sẵn trong trang đề Reading: chuột đã nhả mà trang không biết thì thả vạch ra, không để nó chạy theo chuột ===== */
+(function () {
+  if (!/\/reading\//.test(location.pathname)) return;
+  document.addEventListener('mousedown', function (e) { if ((e.button !== 0 || e.ctrlKey) && e.target.closest && e.target.closest('#panel-resizer')) e.stopImmediatePropagation(); }, true);
+  document.addEventListener('mousemove', function (e) { if (e.buttons === 0 && document.querySelector('#panel-resizer.dragging')) document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }, true);
+  window.addEventListener('blur', function () { if (document.querySelector('#panel-resizer.dragging')) document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); });
 })();

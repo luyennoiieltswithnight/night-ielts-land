@@ -70,9 +70,10 @@
   /* Kéo để dời chỗ (iPad: giữ nút rồi kéo). Chỗ đã kéo được nhớ riêng cho từng trang. */
   function drag(b) {
     var st = null;
-    b.addEventListener('pointerdown', function (e) { st = { x: e.clientX, y: e.clientY, r: b.getBoundingClientRect(), moved: false }; try { b.setPointerCapture(e.pointerId); } catch (er) {} });
+    b.addEventListener('pointerdown', function (e) { if (e.button > 0 || e.ctrlKey) return; st = { x: e.clientX, y: e.clientY, r: b.getBoundingClientRect(), moved: false }; try { b.setPointerCapture(e.pointerId); } catch (er) {} });
     b.addEventListener('pointermove', function (e) {
       if (!st) return;
+      if (e.buttons === 0 && e.pointerType !== 'touch') return end();   // đã nhấc chuột: thả nút ra
       var dx = e.clientX - st.x, dy = e.clientY - st.y;
       if (!st.moved && Math.abs(dx) + Math.abs(dy) < 10) return;
       st.moved = true; b.style.opacity = '.85';

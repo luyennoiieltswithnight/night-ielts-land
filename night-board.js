@@ -108,6 +108,7 @@
     });
     board.addEventListener('pointermove', function (e) {
       if (e.pointerId !== pid || !cur) return;
+      if (e.buttons === 0 && e.pointerType !== 'touch') return up(e);   // đã nhấc bút / chuột mà không nhận được tín hiệu: kết thúc nét
       e.preventDefault();
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
       var a = 1 - stab * 0.085;   // làm mượt: điểm vẽ chỉ đi theo ngón tay một phần mỗi lần (0 = bám sát, 10 = rất mượt)
