@@ -285,7 +285,13 @@ onAuthStateChanged(auth, async u => {
   PROXY = ps && ps.exists() ? String(ps.data().aiProxy || '') : '';
   if (!PROXY) { $('view').innerHTML = '<div class="empty">Chưa có link máy chủ AI (Tài khoản → Cài đặt).</div>'; return; }
   tick(true);
-  getDocs(collection(db, 'users')).then(s => { s.forEach(d => { const x = d.data(); USERS[d.id.slice(0, 8)] = { name: x.name || '', email: x.email || '', role: x.role || '', tier: x.tier || '' }; }); if (last) paint(); }).catch(() => {});
+  // 24/12: tên của cả web (3.400 người) lưu trong máy 1 ngày, khỏi đọc lại mỗi lần mở trang. Gặp người mới chưa có tên thì đọc lại, cách nhau ít nhất 1 giờ.
+  const KT = 'nvAiTen'; let cu = null; try { cu = JSON.parse(localStorage.getItem(KT) || 'null'); } catch (e) {}
+  if (cu && cu.U) Object.assign(USERS, cu.U);
+  const daHoi = new Set(), la = () => !!last && (last.recent || []).some(x => x.u && !USERS[x.u] && !daHoi.has(x.u));
+  const docTen = () => { cu = Object.assign(cu || {}, { at: Date.now() }); return getDocs(collection(db, 'users')).then(s => { s.forEach(d => { const x = d.data(); USERS[d.id.slice(0, 8)] = { name: x.name || '', email: x.email || '', role: x.role || '', tier: x.tier || '' }; }); try { localStorage.setItem(KT, JSON.stringify({ at: Date.now(), U: USERS })); } catch (e) {} if (last) { (last.recent || []).forEach(x => { if (x.u && !USERS[x.u]) daHoi.add(x.u); }); paint(); } }).catch(() => {}); };
+  if (!cu || !cu.U || Date.now() - cu.at > 864e5) docTen(); else if (last) paint();
+  setInterval(() => { if (cu && Date.now() - cu.at > 36e5 && la()) docTen(); }, 20000);
 });
 </script>
 <script src="/night-app.js" defer></script>

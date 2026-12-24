@@ -119,6 +119,8 @@
 
   /* ---------------- (1) Dự đoán band ---------------- */
   function goalKey() { return 'nv-goal:' + ST.uid; }
+  /* Đường cũ kéo nguyên mọi bài nói (hàng chục MB, tính tiền theo MB): mỗi máy chỉ được dùng tối đa 1 lần / ngày, còn lại giữ số đang có */
+  function duocNang(k) { try { var t = Number(localStorage.getItem('nvNang_' + k)) || 0; if (Date.now() - t < 864e5) return false; localStorage.setItem('nvNang_' + k, String(Date.now())); } catch (e) {} return true; }
   async function load() {
     var f = ST.fs, uid = ST.uid, out = { listening: null, reading: null, writing: null, speaking: null, n: {} };
     /* 24/12: chỉ đọc điểm và ngày. Trước đây đọc NGUYÊN mọi bài nói (kèm file ghi âm) và mọi bài viết (kèm ảnh đề): người luyện nhiều phải tải
@@ -129,7 +131,7 @@
     var TN = ['createdAt', 'scores.overall', 'kind'];
     var res = await Promise.all([
       nhe('testAttempts', { uid: uid }, ['kind', 'at', 'band', 'total', 'score'], function () { return q('testAttempts', 'uid'); }),
-      nhe('speakingAttempts', { studentId: uid, kind: ['attempt', 'mockTest', 'realScore'] }, TN, function () { return q('speakingAttempts', 'studentId', [f.where('kind', '==', 'attempt')]); })
+      nhe('speakingAttempts', { studentId: uid, kind: ['attempt', 'mockTest', 'realScore'] }, TN, function () { return duocNang('band:' + uid) ? q('speakingAttempts', 'studentId', [f.where('kind', '==', 'attempt')]) : Promise.reject(new Error('Đọc nhẹ lỗi, đã tải nguyên kho trong 24 giờ qua: giữ số cũ')); })
         .then(function (L) { return L && L.length < 12 && P && P.lightDocs ? P.lightDocs('speakingAttempts', { studentId: uid }, TN).then(goi).catch(function () { return L; }) : L; }),   // ít bài: hỏi thêm cả bài rất cũ chưa ghi loại
       nhe('assignments', { studentId: uid }, ['kind', 'ai.overall', 'submittedAt', 'createdAt', 'completedAt', 'completed'], function () { return q('assignments', 'studentId'); }),
       (window.nvHoSoSom ? window.nvHoSoSom(uid) : Promise.resolve(null)).then(function (d) { return d ? { exists: function () { return true; }, data: function () { return d; } } : P.idToken().then(function () { return P.fb(); }).then(function (o) { return window.nvUserDocREST(o.auth.currentUser); }); }).catch(function () { return f.getDoc(f.doc(f.db, 'users', uid)); }).catch(function () { return null; })]);

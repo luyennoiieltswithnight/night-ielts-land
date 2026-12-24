@@ -3792,10 +3792,13 @@ Is it better to read a physical book or an e-book?"></textarea>
       const take = (snap) => { setTimeout(() => { syncDayFromAttempts(); paintGoals(); }, 0); const m = {}; __spMyAttempts = []; snap.forEach(d => { const a = typeof d.data === 'function' ? d.data() : d; if (a.kind && a.kind !== 'attempt') return; if (!a.packageId || !a.questionId) return; (m[a.packageId] = m[a.packageId] || {})[a.questionId] = 1; if (a.scores) __spMyAttempts.push({ q: a.questionId, p: a.packageId, t: Number(a.createdAt) || 0, s: a.scores }); }); __spDoneByPkg = m; paint(); };
       // 16/12: hiện ngay bản lưu trên máy, rồi tải nhẹ (chỉ bộ / câu / thời điểm / điểm) thay vì tải nguyên mọi bài (~70 MB với học sinh làm nhiều)
       const LSK = 'nvSpDone_' + uid;
-      try { const c = JSON.parse(localStorage.getItem(LSK) || 'null'); if (c && Array.isArray(c) && !__spMyAttempts.length) take(c); } catch (e) {}
+      let coLuu = false;
+      try { const c = JSON.parse(localStorage.getItem(LSK) || 'null'); if (c && Array.isArray(c)) { coLuu = c.length > 0; if (!__spMyAttempts.length) take(c); } } catch (e) {}
       const keep = (list) => { try { localStorage.setItem(LSK, JSON.stringify(list.map(a => ({ kind: 'attempt', packageId: a.packageId, questionId: a.questionId, createdAt: a.createdAt, scores: a.scores || null })).slice(-3000))); } catch (e) {} };
-      try { const list = await window.NightPlan.lightAttempts(uid, ['packageId', 'questionId', 'createdAt', 'scores', 'kind'], 'attempt'); take(list); keep(list); }
+      const nhe = () => window.NightPlan.lightAttempts(uid, ['packageId', 'questionId', 'createdAt', 'scores', 'kind'], 'attempt');
+      try { const list = await nhe().catch(() => new Promise(r => setTimeout(r, 2500)).then(nhe)); take(list); keep(list); }
       catch (e0) {
+        if (coLuu) { console.warn('Tải nhẹ tiến độ lỗi, giữ bản lưu trên máy:', e0); return; }   // 24/12: có bản lưu rồi thì không kéo nguyên mọi bài (hàng chục MB, tính tiền theo MB)
         console.warn('Tải nhẹ tiến độ lỗi, dùng cách cũ:', e0);
         try { take(await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid), where('kind', '==', 'attempt')))); }
         catch (e) { try { take(await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid)))); } catch (e2) {} }

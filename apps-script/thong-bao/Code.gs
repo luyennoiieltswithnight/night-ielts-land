@@ -96,14 +96,17 @@ function checkNewAssignments() {
   const docs = runQuery('assignments', [
     ['createdAt', 'GREATER_THAN', last],
     ['createdAt', 'LESS_THAN_OR_EQUAL', now],
-  ], ['studentId', 'title', 'link', 'emailNotify', 'teacherName']).filter(a => a.studentId && a.emailNotify !== false);
+  ], ['studentId', 'title', 'link', 'emailNotify', 'teacherName', 'selfPracticed'])
+    .filter(a => a.studentId && a.emailNotify !== false && a.selfPracticed !== true);   // 24/12: bài học viên tự luyện không phải bài được giao, không báo "bài mới"
   // Giáo viên (gói giáo viên) bấm "Nhắc các em chưa làm" -> tReminds/<id> { tid, tname, studentIds[], title, link }
   let reminds = [];
   try { reminds = runQuery('tReminds', [['createdAt', 'GREATER_THAN', last], ['createdAt', 'LESS_THAN_OR_EQUAL', now]], ['tid', 'tname', 'studentIds', 'title', 'link']); } catch (e) { Logger.log('tReminds: ' + e); }
   if (!docs.length && !reminds.length) return;
 
   const byStudent = groupBy(docs, a => a.studentId);
-  const users = indexBy(listUsers(), u => u.id);
+  // 24/12: chỉ đọc đúng những người cần báo. Trước đây cứ có 1 bài mới là đọc hồ sơ của cả web (3.400 người), mỗi ngày 8–10 lần.
+  const can = Object.keys(byStudent).concat.apply(Object.keys(byStudent), reminds.map(r => (r.studentIds || []).slice(0, 200)));
+  const users = indexBy(usersByIds_(can), u => u.id);
   reminds.forEach(r => (r.studentIds || []).slice(0, 200).forEach(sid => {
     const u = users[sid];
     if (!u || !u.tokens.length || (u.teacherIds || []).indexOf(r.tid) < 0) return;   // chỉ học sinh đang ở lớp của giáo viên đó
@@ -329,6 +332,20 @@ function listUsers() {
   return out;
 }
 
+// Đọc hồ sơ của một số người (mỗi lần tối đa 100 mã)
+function usersByIds_(ids) {
+  const dau = FS.replace(/^https:\/\/[^/]+\/v1\//, '') + '/users/', ds = ids.filter((x, i) => x && ids.indexOf(x) === i), out = [];
+  for (let i = 0; i < ds.length; i += 100) {
+    const res = UrlFetchApp.fetch(FS + ':batchGet', {
+      method: 'post', contentType: 'application/json', headers: authHeaders(), muteHttpExceptions: true,
+      payload: JSON.stringify({ documents: ds.slice(i, i + 100).map(id => dau + id), mask: { fieldPaths: ['role', 'email', 'name', 'fcmTokens', 'teacherIds'] } }),
+    });
+    if (res.getResponseCode() !== 200) throw new Error('Đọc users lỗi: ' + res.getContentText().slice(0, 500));
+    JSON.parse(res.getContentText()).filter(r => r.found).forEach(r => { const u = fromDoc(r.found); u.tokens = Array.isArray(u.fcmTokens) ? u.fcmTokens.filter(Boolean) : []; out.push(u); });
+  }
+  return out;
+}
+
 function removeTokens(u, bad) {
   const keep = u.tokens.filter(t => bad.indexOf(t) === -1);
   UrlFetchApp.fetch(FS + '/users/' + encodeURIComponent(u.id) + '?updateMask.fieldPaths=fcmTokens', {
@@ -463,4 +480,37 @@ function checkinNow() {
   });
   const msg = pick(MSG_CHECKIN);
   listUsers().filter(u => u.role !== 'admin' && u.tokens.length).forEach(u => pushToUser(u, msg[0], msg[1], SITE + '?checkin=1'));
+}
+
+// ===================== GIẢM DUNG LƯỢNG LƯU TRỮ (chạy tay 1 lần, 24/12) =====================
+/* Firestore tự làm mục lục cho MỌI trường. Bài nói nặng 30 KB mà mục lục của nó tới 130 KB, trong khi web không bao giờ
+   tìm theo mấy trường này (chỉ tìm theo studentId, kind, packageId, createdAt). Tắt mục lục thì dữ liệu vẫn y nguyên,
+   chỉ bớt chỗ chứa. Muốn bật lại: gọi giamChiMuc_(true). Trường nào sau này cần tìm / sắp xếp thì đừng để trong danh sách. */
+const BO_MUC_LUC = {
+  speakingAttempts: ['phoneme', 'criteria', 'pronunciation', 'words', 'chunks', 'inventory', 'fluency', 'timing', 'engine', 'edits', 'audioMetrics', 'findings', 'gates', 'polish',
+    'transcript', 'transcriptAlt', 'corrected', 'refinedAnswer', 'whyNotHigher', 'sampleAdequacy', 'meaning', 'data', 'audioBase64', 'items'],
+  srs: ['w'],
+};
+function giamChiMuc() { giamChiMuc_(false); }
+function giamChiMuc_(batLai) {
+  const goc = FS.replace(/\/documents$/, '') + '/collectionGroups/';
+  Object.keys(BO_MUC_LUC).forEach(kho => BO_MUC_LUC[kho].forEach(truong => {
+    let ma = 0, chu = '';
+    for (let lan = 0; lan < 4; lan++) {
+      const r = UrlFetchApp.fetch(goc + kho + '/fields/' + truong + '?updateMask=indexConfig', {
+        method: 'patch', contentType: 'application/json', headers: authHeaders(), muteHttpExceptions: true,
+        payload: JSON.stringify(batLai ? {} : { indexConfig: { indexes: [] } }),
+      });
+      ma = r.getResponseCode(); chu = r.getContentText();
+      if (ma !== 429 && ma !== 503) break;
+      Utilities.sleep(8000);
+    }
+    Logger.log('%s.%s: %s %s', kho, truong, ma, ma === 200 ? 'xong' : chu.slice(0, 200));
+  }));
+}
+function xemChiMuc() {
+  Object.keys(BO_MUC_LUC).forEach(kho => {
+    const r = UrlFetchApp.fetch(FS.replace(/\/documents$/, '') + '/collectionGroups/' + kho + '/fields?filter=' + encodeURIComponent('indexConfig.usesAncestorConfig:false') + '&pageSize=100', { headers: authHeaders(), muteHttpExceptions: true });
+    Logger.log('%s: %s %s', kho, r.getResponseCode(), (JSON.parse(r.getContentText()).fields || []).map(f => f.name.split('/').pop() + '(' + (((f.indexConfig || {}).indexes || []).length) + ')').join(' '));
+  });
 }
