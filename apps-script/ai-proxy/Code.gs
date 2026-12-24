@@ -366,7 +366,9 @@ function doPost(e) {
       if (payload.max_completion_tokens > 6000) payload.max_completion_tokens = 6000;
       if (payload.max_tokens > 6000) payload.max_tokens = 6000;
       delete payload.stream;
-      resp = chat_(payload, skill);
+      // 24/12: admin thử chấm bằng DeepInfra (gpt-oss-120b, rẻ hơn gpt-4.1-mini nhiều lần) để so điểm. Người khác gửi cờ này thì bỏ qua, vẫn chấm như cũ.
+      const thuDi = payload.x_force === 'di'; delete payload.x_force;
+      resp = (thuDi && isAdmin_(user.uid, req.idToken) && diChat_(payload)) || chat_(payload, skill);
     }
     if (!paid) daily_(true);   // 01/12: chỉ đếm lần gọi của tài khoản miễn phí (trước đếm cả Học sinh / Pro -> tối User bị báo "hết lượt hôm nay" oan)
     if (!paid && charged && resp.getResponseCode() !== 200) { if (skill === 'writing') refundWriting_(user.uid); else refundTurn_(user.uid); const rcC = CacheService.getScriptCache(); rcC.remove(skill === 'writing' ? 'tkw_' + user.uid : 'tk_' + user.uid); rcC.remove('tkt_' + user.uid); rcC.put('rc_' + user.uid, skill, 1800); }   // lỗi ngay bước đầu -> trả lại lượt
@@ -456,6 +458,7 @@ function stats_(user, req) {
   }
   try { out.recent = JSON.parse(CacheService.getScriptCache().get('st_recent') || '[]'); } catch (x) { out.recent = []; }
   out.health = oaHealth_();
+  try { out.tts = { tran: ttsTran_(), rieng: !!P.getProperty('TTS_DAILY_CHARS'), dung: parseInt(P.getProperty('ttsc_' + today_()) || '0', 10) }; } catch (x) {}   // 24/12: hạn mức giọng đọc Google miễn phí trong ngày
   try { const C = CacheService.getScriptCache(); out.groqFail = JSON.parse(C.get('gfmap_' + today_()) || '{}'); out.groqMsg = {};
     Object.keys(out.groqFail).forEach(function (c) { out.groqMsg[c] = C.get('gfm_' + c) || ''; }); out.groqKeys = groqKeys_().length; } catch (x) {}
   return out;
@@ -473,6 +476,16 @@ function diStt_(req) {
     try { CacheService.getScriptCache().put('di_err', String(r.getResponseCode()) + ' ' + r.getContentText().slice(0, 300), 21600); } catch (x) {}
   } catch (e) { try { CacheService.getScriptCache().put('di_err', String(e).slice(0, 300), 21600); } catch (x) {} }
   return null;
+}
+/* 24/12: chat qua DeepInfra bằng gpt-oss-120b (model Speaking dùng trước 13/11). CHỈ để admin thử so với gpt-4.1-mini, học viên chưa đi đường này. */
+function diChat_(payload) {
+  const k = diKey_(); if (!k) return null;
+  const p = JSON.parse(JSON.stringify(payload)); p.model = 'openai/gpt-oss-120b';
+  ['reasoning_format', 'include_reasoning', 'service_tier', 'compound_custom', 'documents', 'search_settings', 'citation_options', 'disable_tool_validation', 'x_cheap'].forEach(function (n) { delete p[n]; });
+  if (p.max_completion_tokens && !p.max_tokens) p.max_tokens = p.max_completion_tokens; delete p.max_completion_tokens;
+  if (!p.reasoning_effort) p.reasoning_effort = 'low';
+  PV_ = 'deepinfra/gpt-oss-120b';
+  return UrlFetchApp.fetch('https://api.deepinfra.com/v1/openai/chat/completions', { method: 'post', contentType: 'application/json', payload: JSON.stringify(p), headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
 }
 // 20/12: admin lưu key DeepInfra / bật-tắt dùng DeepInfra từ trang Lượt gọi AI
 function diKeySet_(user, req) {
@@ -686,12 +699,13 @@ function multipart_(fieldList, file) {
 /* ===================== GIỌNG ĐỌC GOOGLE CHIRP 3 HD (09/12) =====================
    Web gửi { kind:'tts', idToken, text, voice } -> trả { audio: base64 MP3 }.
    Cần Script Property TTS_KEY = API key của Google Cloud (project night-ielts-land, chỉ cho Text-to-Speech API).
-   Miễn phí 1 triệu ký tự / tháng -> mặc định giới hạn TTS_DAILY_CHARS (33.000 ký tự / ngày cho cả web) và 150 lần / người / ngày.
+   Miễn phí 1 triệu ký tự / tháng (quá thì 30 USD / 1 triệu) -> mặc định giới hạn TTS_DAILY_CHARS (32.000 ký tự / ngày cho cả web; 24/12: 33.000 thì tháng 31 ngày bị lố) và 150 lần / người / ngày.
    Câu giống nhau (cùng giọng) được lưu 6 tiếng trong bộ nhớ đệm -> không tính tiền lại. */
 const TTS_VOICES = {
   'us-f': 'en-US-Chirp3-HD-Aoede', 'us-m': 'en-US-Chirp3-HD-Charon',
   'gb-f': 'en-GB-Chirp3-HD-Aoede', 'gb-m': 'en-GB-Chirp3-HD-Charon'
 };
+function ttsTran_() { return parseInt(PropertiesService.getScriptProperties().getProperty('TTS_DAILY_CHARS') || '32000', 10); }
 function tts_(user, req) {
   const P = PropertiesService.getScriptProperties(), key = P.getProperty('TTS_KEY');
   if (!key) return { error: 'TTS_OFF' };
@@ -713,7 +727,7 @@ function tts_(user, req) {
     const uk = 'ttsu_' + day + '_' + user.uid, used = parseInt(cache.get(uk) || '0', 10);
     if (used >= parseInt(P.getProperty('TTS_PER_USER') || '150', 10)) return { error: 'TTS_LIMIT' };
     const ck = 'ttsc_' + day, chars = parseInt(P.getProperty(ck) || '0', 10);
-    if (chars + text.length > parseInt(P.getProperty('TTS_DAILY_CHARS') || '33000', 10)) return { error: 'TTS_LIMIT' };
+    if (chars + text.length > ttsTran_()) return { error: 'TTS_LIMIT' };
     cache.put(uk, String(used + 1), 21600);
     P.setProperty(ck, String(chars + text.length));
   } finally { lock.releaseLock(); }

@@ -64,6 +64,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.new td{animation:nw 1.6s ease}@keyframes nw{0%{background:#ECFDF5}100%{background:transparent}}
 .empty{padding:30px;text-align:center;color:var(--mut)}
 .note{font-size:12px;color:var(--mut);line-height:1.55;margin-top:6px}
+.tien{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;align-items:end}.tien .so{font-size:clamp(30px,6vw,42px);font-weight:900;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}@media(max-width:640px){.tien{grid-template-columns:minmax(0,1fr);gap:4px}}
 .alert{border-radius:14px;padding:10px 13px;margin-bottom:12px;font-size:13px;font-weight:700;background:var(--badb);color:var(--bad)}
 </style>
 </head>
@@ -81,6 +82,7 @@ tr.new td{animation:nw 1.6s ease}@keyframes nw{0%{background:#ECFDF5}100%{backgr
       <button data-r="7">7 ngày</button>
       <button data-r="30">30 ngày</button>
     </div>
+    <div id="view"><div class="empty">Đang tải…</div></div>
     <div class="box" id="gkBox" style="margin-bottom:14px">
       <h3>Key Groq miễn phí <small id="gkN"></small></h3>
       <p class="note" style="margin:4px 0 10px">Mỗi key phải tạo từ <b>một tài khoản Groq khác</b> (Gmail khác). Mỗi tài khoản thêm khoảng 100 lượt nghe giọng / ngày cho mỗi model. Key được kiểm tra với Groq rồi mới lưu.</p>
@@ -100,7 +102,6 @@ tr.new td{animation:nw 1.6s ease}@keyframes nw{0%{background:#ECFDF5}100%{backgr
       </div>
       <div id="diMsg" class="note" style="margin-top:8px"></div>
     </div>
-    <div id="view"><div class="empty">Đang tải…</div></div>
   </div>
 </div>
 
@@ -161,7 +162,7 @@ $('diOn').addEventListener('click', async () => {
 setTimeout(() => { if (PROXY) diCall({}).catch(() => {}); }, 4000);
 async function fetchStats() {
   const tok = await auth.currentUser.getIdToken();
-  const days = range === 0 ? 1 : range === 1 ? 2 : range;
+  const days = Math.max(9, range);   // 24/12: luôn lấy ít nhất 9 ngày để so tiền với những ngày trước
   const r = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ kind: 'stats', idToken: tok, days: days, users: range >= 7 }) });
   if (!r.ok) throw new Error('Máy chủ AI trả lỗi ' + r.status);
   const j = await r.json();
@@ -191,6 +192,25 @@ function merge(days) {
   days.forEach(x => { const d = Object.assign({}, x.d); delete d.at; add(m, d); add(users, x.users); add(tts, x.tts); add(refs, x.refs); });
   return { d: m, users, tts, refs };
 }
+/* 24/12: TIỀN AI (ước tính) = lượng dùng × giá niêm yết. GIA: USD cho 1 triệu token [vào, vào phần đề bài lặp lại (cached), ra].
+   GIA_LUOT: USD cho 1 lượt nghe giọng, tính theo bài nói trung bình 40 giây. Groq, Gemini, GPU Hugging Face không tính tiền theo lượt.
+   Nhà cung cấp đổi giá hoặc tỷ giá đổi thì sửa 3 dòng này. */
+const GIA = { 'openai/gpt-4.1-mini': [0.4, 0.1, 1.6], 'deepinfra/gpt-oss-120b': [0.037, 0.037, 0.17] };
+const GIA_LUOT = { 'openai/nghe-giong': 0.004, 'deepinfra/nghe-giong': 0.0002 };
+const TY_GIA = 26800;
+const tienNgay = d => Object.entries((d && d.pv) || {}).reduce((s, [k, v]) => { const g = GIA[k], nho = v.tc || 0; return s + (g ? (((v.tin || 0) - nho) * g[0] + nho * g[1] + (v.tout || 0) * g[2]) / 1e6 : (GIA_LUOT[k] || 0) * (v.n || 0)); }, 0) * TY_GIA;
+const dong = n => n >= 995000 ? (n / 1e6).toFixed(2).replace('.', ',') + ' triệu' : nf(Math.round(n / 1000) * 1000) + 'đ';
+function hopTien(all, sel, lan) {
+  const cong = L => L.reduce((s, x) => s + tienNgay(x.d), 0), co = L => L.filter(x => x.d && x.d.n), t = cong(sel);
+  const truoc = co(range === 0 ? all.slice(1, 8) : range === 1 ? all.slice(2, 9) : sel.slice(1)), tb = truoc.length ? cong(truoc) / truoc.length : 0;
+  let so = tb ? 'Trung bình ' + truoc.length + ' ngày trước: <b>' + dong(tb) + ' / ngày</b>' : '';
+  if (range === 1 && tb) { const l = Math.round((t / tb - 1) * 100); so += l ? ' · hôm qua ' + (l > 0 ? 'cao hơn ' : 'thấp hơn ') + Math.abs(l) + '%' : ' · hôm qua ngang mức đó'; }
+  if (range >= 7) { const gan = co(all.slice(1, 4)), g = gan.length ? cong(gan) / gan.length : 0; so = g ? 'Mấy ngày gần nhất: <b>' + dong(g) + ' / ngày</b>, cỡ <b>' + dong(g * 30) + ' / tháng</b> nếu giữ mức này' : ''; }
+  const L = all.slice(0, Math.max(9, range)).filter((x, i) => i < 9 || (x.d && x.d.n)).reverse(), v = L.map(x => tienNgay(x.d)), mx = Math.max(1, ...v), cuoi = L.length - 1;
+  const bd = '<div class="chart" style="height:130px">' + L.map((x, i) => '<div class="col' + (i === cuoi ? ' now' : '') + '" data-t="' + esc((i === cuoi ? 'Hôm nay tới giờ: ' : ddmm(x.day) + ': ') + dong(v[i])) + '">' + (v[i] ? '<div class="st" style="height:' + Math.max(3, v[i] / mx * 100) + '%"><i style="height:100%;background:' + (i === cuoi ? 'var(--pri)' : 'var(--ink)') + '"></i></div>' : '<div class="z"></div>') + '<small>' + (L.length > 12 && (cuoi - i) % 3 ? '' : ddmm(x.day)) + '</small></div>').join('') + '</div>';
+  return '<div class="box"><h3>Tiền AI <small>ước tính · ' + (range === 0 ? 'hôm nay tới giờ này' : range === 1 ? 'hôm qua' : range + ' ngày qua') + '</small></h3><div class="tien"><div><div class="so" id="tienSo">' + dong(t) + '</div><p class="note" style="font-size:13px">' + so + (lan ? (so ? '<br>' : '') + 'Mỗi lần chấm khoảng ' + nf(Math.round(t / lan / 10) * 10) + 'đ' : '') + '</p></div>' + bd + '</div>' +
+    '<p class="note">Tính theo giá niêm yết nên hoá đơn thật có thể lệch chút. Groq và máy GPU Hugging Face không tính tiền theo lượt. Chưa gồm Firebase: <a href="https://console.firebase.google.com/project/night-ielts-land/usage" target="_blank" rel="noopener" style="color:var(--pri);font-weight:700">xem tiền Firebase</a>.</p></div>';
+}
 const sk0 = { chat: 0, stt: 0, ok: 0, err: 0, tin: 0, tout: 0, ms: 0 };
 function paint() {
   const all = last.days || [];
@@ -206,11 +226,12 @@ function paint() {
   let h = '';
   if (H.state && H.state !== 'ok') h += '<div class="alert"><i class="fa-solid fa-triangle-exclamation"></i> OpenAI đang báo: ' + esc(H.state === 'no_credit' ? 'hết tiền nạp, AI đang chạy bằng Groq / Gemini dự phòng' : H.state) + '</div>';
   h += '<p class="hint">Số liệu ' + label + ' (giờ Việt Nam), đếm ở máy chủ AI nên tính mọi tài khoản dùng AI qua web. Mỗi lần chấm Speaking gồm vài lượt gọi: nghe giọng 1–2 lần + chấm điểm + sửa lỗi; mỗi bài Writing gồm 2–3 lượt. Trang tự cập nhật mỗi ' + (POLL / 1000) + ' giây.</p>';
+  h += hopTien(all, sel, (turn.speaking || 0) + (turn.writing || 0));
   h += '<div class="kpis">' +
     kpi('fa-bolt', 'var(--ink)', 'Tổng lượt gọi', nf(total), nf(api) + ' lượt AI · ' + nf(tts.n || 0) + ' giọng đọc', 'k-total') +
     kpi('fa-microphone', 'var(--sp)', 'Speaking', nf(sp.chat + sp.stt), nf(turn.speaking || 0) + ' lần chấm · ' + nf(sp.stt) + ' nghe giọng · ' + nf(sp.chat) + ' chấm / sửa') +
     kpi('fa-pen-nib', 'var(--wr)', 'Writing', nf(wr.chat + wr.stt), nf(turn.writing || 0) + ' bài chấm · ' + nf(wr.chat) + ' lượt AI') +
-    kpi('fa-volume-high', 'var(--tts)', 'Giọng đọc', nf(tts.n || 0), nf(tts.cached || 0) + ' lấy từ bộ nhớ (không tốn) · ' + kt(tts.ch || 0) + ' ký tự') +
+    kpi('fa-volume-high', 'var(--tts)', 'Giọng đọc', nf(tts.n || 0), nf(tts.cached || 0) + ' lấy từ bộ nhớ (không tốn) · ' + kt(tts.ch || 0) + ' ký tự' + (range === 0 && last.tts && last.tts.tran ? ' · Google đọc miễn phí ' + kt(last.tts.dung) + ' / ' + kt(last.tts.tran) : '')) +
     kpi('fa-triangle-exclamation', err ? 'var(--bad)' : 'var(--ok)', 'Lỗi', nf(err), api ? (err / api * 100).toFixed(1).replace('.', ',') + '% số lượt AI' + ((d.ec && Object.keys(d.ec).length) ? ' · mã ' + Object.entries(d.ec).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0] + '×' + x[1]).join(', ') : '') : 'chưa có lượt nào') +
     kpi('fa-coins', 'var(--pri)', 'Token', kt(tokIn + tokOut), kt(tokIn) + ' vào · ' + kt(tokOut) + ' ra') +
     '</div>';
