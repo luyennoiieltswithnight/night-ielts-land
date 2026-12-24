@@ -4729,8 +4729,24 @@ Is it better to read a physical book or an e-book?"></textarea>
     const isMy = /^my_/.test(packageId || '');
     let fcP = fcPkg(packageId);
     if (isMy) {
-      try { const sn = await cacheFirstDoc(doc(db, 'speakingMine', packageId.slice(3))); if (sn.exists()) fcP = myFromDoc(sn.id, sn.data()); } catch (e) { connErr = true; console.warn(e); }
-      if (!fcP) { showError(connErr ? 'Không mở được bộ câu hỏi này. Bộ của riêng mỗi bạn, chỉ chủ bộ mới luyện được. Kiểm tra lại mạng hoặc tài khoản đang đăng nhập.' : 'Bộ câu hỏi không tồn tại hoặc đã bị xoá.'); return; }
+      // 24/12: hỏi máy chủ bằng fetch (đường nối của thư viện hay kẹt trên Safari). 2,5 giây chưa có trả lời hoặc lỗi mà máy có bản lưu
+      // của chính tài khoản này thì mở bản lưu luôn, không để học viên kẹt ngoài cửa vì mạng.
+      const did = packageId.slice(3); __myUid = uid;
+      const luu = (myLS() || []).find(p => p && p.docId === did && (p.questions || []).length) || null;
+      let loi = null;
+      const hoi = (async () => {
+        try { const g = await NightPlan.lightGet('speakingMine', [did], ['title', 'part', 'questions', 'createdAt']); if (g[did]) return myFromDoc(did, g[did]); return null; }
+        catch (e) { if (e && (e.status === 403 || e.status === 404)) { loi = e; return null; } }
+        const sn = await cacheFirstDoc(doc(db, 'speakingMine', did)); return sn.exists() ? myFromDoc(sn.id, sn.data()) : null;
+      })().catch(e => { loi = e; console.warn('Mở bộ của tôi:', e); return null; });
+      fcP = await (luu ? Promise.race([hoi, new Promise(r => setTimeout(() => r(null), 2500))]) : hoi) || luu;
+      if (!fcP) {
+        const mang = loi && loi.status !== 403 && loi.status !== 404 && !/permission/i.test(loi.code || '');
+        const mail = auth.currentUser && auth.currentUser.email;
+        showError(mang ? 'Mạng đang chậm nên chưa tải được bộ câu hỏi. Bạn tải lại trang giúp mình nhé.'
+          : 'Không thấy bộ câu hỏi này trong tài khoản ' + (mail || 'đang đăng nhập') + '. Có thể bộ đã bị xoá, hoặc bạn tạo bộ bằng Gmail khác. Bạn về trang Speaking, xem mục bộ câu hỏi của mình nhé.');
+        return;
+      }
     }
     if (!fcP) { try { snap = await cacheFirstDoc(doc(db, 'speakingPackages', packageId)); } catch (e) { connErr = true; } }
     if (fcP) {
