@@ -2,7 +2,7 @@
    Đề lấy từ các trang đề đang có (mở trong khung, tự gọi chế độ thi thật của trang đó) nên không phải soạn riêng.
    exams/<ngày> { ten, at, vao, den, phut, thu, bang, thang, soNguoi, xong } · /de/bai { phan:[{k,url,ten,p,tu,den,phut}] } (chỉ mở đúng giờ) · /cho/<uid> giữ chỗ · /kq/<uid> điểm · /bai/<uid> đáp án.
    Đêm đủ 4 kỹ năng (exams.bon = true, mỗi tháng một đêm): sau Listening và Reading thì nộp luôn để xếp hạng, rồi tới Writing Task 2 (khung thi thử của writing.html)
-   và Speaking (khung thi thử của speaking.html, chung một bộ câu hỏi). Hai phần này do AI chấm nên chỉ dành cho Pro, Astra, học sinh; band đọc từ bài đã lưu của chính người thi.
+   và Speaking (khung thi thử của speaking.html, chung một bộ câu hỏi). Hai phần này do AI chấm: Astra và học sinh đêm nào cũng được, Pro thi thử đúng một đêm (nhớ ở errCase/<uid>.demThu = mã đêm), miễn phí thì không; band đọc từ bài đã lưu của chính người thi.
    Xếp hạng, nhắc giờ, báo hạng: máy chủ Thông báo (apps-script/thong-bao, demThi_). Admin cũng chốt tay được ở cuối trang. */
 (async function () {
   'use strict';
@@ -100,6 +100,7 @@
   const KHOA = k => 'nvDemThi:' + k.id + ':' + NK.uid, docDo = k => { try { return JSON.parse(localStorage.getItem(KHOA(k)) || 'null'); } catch (e) { return null; } }, dangDo = k => { const d = docDo(k); return d && !d.nop && gio() < k.den; };
   async function vaoThi() {
     const k = S.nay; if (!S.cho) return giuCho(vaoThi);
+    let demThu = ''; if (k.bon && NK.goi() === 'pro') try { demThu = await NK.fs.getDoc(NK.ref('errCase', NK.uid)).then(d => d.exists() && d.data().demThu || ''); } catch (e) {}
     let de = null; try { de = await NK.fs.getDoc(ref(k.id, 'de', 'bai')).then(d => d.data()); } catch (e) {}
     if (!de || !de.phan) return NK.bao('Chưa mở được đề. Bạn chờ vài giây rồi bấm lại nhé.', true);
     const do_ = docDo(k) || { vao: gio(), i: 0, tl: {}, dung: {}, batDau: 0 }; const P = de.phan, luu = () => { try { localStorage.setItem(KHOA(k), JSON.stringify(do_)); } catch (e) {} }; luu();
@@ -141,11 +142,11 @@
     const khungMoi = (url, css) => new Promise(r => { const f = document.createElement('iframe'); f.allow = 'microphone; autoplay'; f.style.cssText = 'position:absolute;opacity:0'; f.src = url; f.onload = () => { try { const st = f.contentDocument.createElement('style'); st.textContent = '#ni-support-btn,#ni-renew,.npl-ov,.npl-pill,#nv-chat-fab,.xm-fab{display:none!important}' + css; f.contentDocument.head.appendChild(st); } catch (e) {} r(f); }; o.appendChild(f); });
     const hienKhung = f => { const c = NK.$('.giua', o); c && c.remove(); f.style.cssText = ''; }, anKhung = f => { if (f) f.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;pointer-events:none;left:0;bottom:0'; };
     const hong = (t, lai) => { giua('<span data-night="lolang" data-px="6"></span><h2>' + t + '</h2><p>Kiểm tra mạng rồi bấm mở lại. Bài Listening và Reading của bạn đã nộp xong rồi.</p><button class="nk-nut vang" data-ml>Mở lại</button><button class="nk-nut" data-th>Dừng ở đây</button>'); NK.$('[data-ml]', o).onclick = lai; NK.$('[data-th]', o).onclick = () => hetBai(); };
-    const free9 = () => NK.goi() === 'free' && !NK.admin;
+    const goi9 = () => NK.admin ? 'du' : NK.goi(), free9 = () => goi9() === 'free' || (goi9() === 'pro' && !!demThu && demThu !== k.id), tieuThu = () => { if (goi9() !== 'pro' || demThu) return; demThu = k.id; NK.fs.setDoc(NK.ref('errCase', NK.uid), { demThu: k.id }, { merge: true }).catch(() => {}); };
     function nghi() {   // nghỉ giữa giờ rồi tới hai phần AI chấm; tài khoản miễn phí dừng ở đây, mở gói xong vào lại làm tiếp được
       const kq = do_.kq || {}, f = free9(), x = v => v == null ? '–' : v; NK.$('.tren b', o).textContent = 'Nghỉ giữa giờ'; NK.$('.gio2', o).textContent = '--:--'; NK.$('[data-nop]', o).style.display = 'none';
-      giua('<span data-night="' + (f ? 'tuhao' : 'vui') + '" data-px="6"></span><h2>' + x(kq.tong) + ' câu đúng</h2><p>Listening ' + x(kq.l) + ', Reading ' + x(kq.r) + '. Hai phần này đã nộp và được tính hạng.</p>' + (f ? '<p>Writing và Speaking do AI chấm từng bài nên dành cho tài khoản Pro và Astra.</p><button class="nk-nut vang" data-goi style="padding:15px 26px">Mở gói để làm tiếp</button><button class="nk-nut" data-th>Dừng ở đây, xem bảng tạm</button>' : '<p>Uống miếng nước, rồi viết một bài Task 2 trong ' + P[do_.i].phut + ' phút.</p><button class="nk-nut vang" data-tt style="padding:15px 28px;font-size:16px">Tới phần Writing</button><button class="nk-nut" data-th>Nghỉ thêm, vào lại sau</button>'));
-      const tt = NK.$('[data-tt]', o), gg = NK.$('[data-goi]', o); if (tt) tt.onclick = () => mo(do_.i); if (gg) gg.onclick = () => NightPlan.openUpgrade('Đêm nay còn Writing và Speaking, AI chấm và trả band ngay. Dành cho <b>Pro</b> và <b>Astra</b>.', 'astra', true); NK.$('[data-th]', o).onclick = dong9;
+      giua('<span data-night="' + (f ? 'tuhao' : 'vui') + '" data-px="6"></span><h2>' + x(kq.tong) + ' câu đúng</h2><p>Listening ' + x(kq.l) + ', Reading ' + x(kq.r) + '. Hai phần này đã nộp và được tính hạng.</p>' + (f ? '<p>' + (goi9() === 'pro' ? 'Gói Pro đã thi thử đủ 4 kỹ năng một đêm rồi. Lên Astra thì tháng nào bạn cũng có band đủ 4 kỹ năng.' : 'Writing và Speaking do AI chấm từng bài nên dành cho Astra. Gói Pro được thi thử một đêm.') + '</p><button class="nk-nut vang" data-goi style="padding:15px 26px">Mở gói để làm tiếp</button><button class="nk-nut" data-th>Dừng ở đây, xem bảng tạm</button>' : '<p>Uống miếng nước, rồi viết một bài Task 2 trong ' + P[do_.i].phut + ' phút.</p>' + (goi9() === 'pro' ? '<p>Gói Pro được thi thử đủ 4 kỹ năng một đêm, là đêm nay.</p>' : '') + '<button class="nk-nut vang" data-tt style="padding:15px 28px;font-size:16px">Tới phần Writing</button><button class="nk-nut" data-th>Nghỉ thêm, vào lại sau</button>'));
+      const tt = NK.$('[data-tt]', o), gg = NK.$('[data-goi]', o); if (tt) tt.onclick = () => mo(do_.i); if (gg) gg.onclick = () => NightPlan.openUpgrade('Đêm nay còn Writing và Speaking, AI chấm và trả band ngay. <b>Astra</b> thi đủ 4 kỹ năng mỗi tháng.', 'astra', true); NK.$('[data-th]', o).onclick = dong9;
     }
     async function moViet(p, i) {
       if (free9()) return nghi();
@@ -154,7 +155,7 @@
       if (!await cho9(() => w.NVWR && w.realCtx && w.NightPlan && w.NightPlan.me())) return hong('Phần Writing mở hơi chậm', () => moViet(p, i));
       hien('<span data-night="taptrung" data-px="6"></span><h2>Phần ' + (i + 1) + ': Writing Task 2</h2><p>Một bài luận, ít nhất 250 từ, ' + p.phut + ' phút. Hết giờ bài tự nộp. AI chấm trong lúc bạn làm Speaking.</p><button class="nk-nut vang" data-bd style="padding:16px 30px;font-size:16px">Bắt đầu viết</button>');
       NK.$('[data-bd]', o).onclick = () => {
-        if (!do_.batDau) { do_.batDau = gio(); try { localStorage.removeItem(KEY); } catch (e) {} } luu(); let cu = {}; try { cu = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify({ end: Date.now() + Math.max(3e4, cat2() - gio()) + 6e4, a: '', b: cu.b || '' })); } catch (e) {}
+        tieuThu(); if (!do_.batDau) { do_.batDau = gio(); try { localStorage.removeItem(KEY); } catch (e) {} } luu(); let cu = {}; try { cu = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify({ end: Date.now() + Math.max(3e4, cat2() - gio()) + 6e4, a: '', b: cu.b || '' })); } catch (e) {}
         w.confirm = () => true; w.alert = t => NK.bao(String(t)); w.NVWR.openMock(p.de, Object.assign(Object.create(w.realCtx), { onClose: () => {} })); const q = x => w.document.querySelector('#wr-mock ' + x), t2 = q('[data-t="t2"]'); t2 && t2.click(); if (q('h3')) q('h3').textContent = 'Writing Task 2'; if (q('#wmHint')) q('#wmHint').textContent = 'Viết ít nhất 250 từ';
         hienKhung(kv); NK.$('[data-nop]', o).style.display = '';
       };
@@ -171,7 +172,7 @@
       if (kn) kn.remove(); kn = await khungMoi('speaking.html?demthi=1', '#mkOv .mk-btn.ghost{display:none!important}'); const w = kn.contentWindow;
       if (!await cho9(() => w.openMockTest && w.NightPlan && w.NightPlan.me() && w.hasGroqAI())) return hong('Phòng Speaking mở hơi chậm', () => moNoi(p, i));
       w.__mkDe = p.cau; w.confirm = () => true; w.alert = t => NK.bao(String(t), true); w.openMockTest(); if (!await cho9(() => w.document.getElementById('mkOv'), 30)) return hong('Phòng Speaking chưa mở được', () => moNoi(p, i));
-      do_.batDau = do_.batDau || gio(); luu(); hienKhung(kn);
+      tieuThu(); do_.batDau = do_.batDau || gio(); luu(); hienKhung(kn);
       const it = setInterval(() => { if (!o.isConnected) return clearInterval(it); const ov = w.document.getElementById('mkOv'); if (ov && /ĐÃ NỘP BÀI/.test(ov.textContent)) { clearInterval(it); do_.noi = gio(); do_.batDau = 0; luu(); anKhung(kn); hetBai(); } }, 700);
     }
     function hetBai() {   // xong cả đêm 4 kỹ năng

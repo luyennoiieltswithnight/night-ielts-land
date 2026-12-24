@@ -742,11 +742,11 @@ function tts_(user, req) {
    gmcau : trả câu đồng ý có 4 từ ngẫu nhiên + phiếu ký 15 phút (để chắc là người thật đang đọc, không phải file có sẵn)
    gmtao : nghe lại bản ghi, đúng câu mới tạo giọng; trả phiếu giọng ký tên, chỉ dùng được cho đúng tài khoản này
    gmdoc : đọc 1 đoạn tiếng Anh bằng giọng đó · gmxoa : xoá hẳn giọng khỏi DeepInfra
-   Ai dùng được: admin luôn được. Khi admin bật công tắc publicSettings/main.moi.giongminh: Astra / Học sinh dùng đủ, tài khoản khác nghe thử 2 đoạn. */
-const GM_DAY = 25, GM_CHARS = 900;
+   Ai dùng được: admin luôn được. Khi admin bật công tắc publicSettings/main.moi.giongminh: Astra / Học sinh dùng đủ, Pro và gói lẻ nghe thử 10 câu, miễn phí 2 câu. Một câu trả lời dài cắt nhiều đoạn (cùng mã req.luot) chỉ tính 1 lượt. */
+const GM_DAY = 25, GM_CHARS = 900, GM_THU = { pro: 10, thu: 2 };
 const GM_TU = 'river yellow ticket garden winter pocket window dragon kitchen silver monkey bridge orange letter planet summer market camera forest button doctor island mirror purple rocket basket candle hammer jacket lemon'.split(' ');
 function gm_(user, req) {
-  const quyen = gmDuoc_(user, req);   // 'du' = Astra / Học sinh / admin, 'thu' = được nghe thử, '' = chưa mở
+  const quyen = gmDuoc_(user, req);   // 'du' = Astra / Học sinh / admin, 'pro' = Pro hoặc gói lẻ (thử 10 câu), 'thu' = miễn phí (thử 2 câu), '' = chưa mở
   if (!quyen) return { error: 'PRO_ONLY' };
   if (!diKey_()) return { error: 'Tính năng này đang bảo trì, bạn quay lại sau nhé.' };
   const C = CacheService.getScriptCache();
@@ -764,14 +764,15 @@ function gm_(user, req) {
   // giọng đã xoá thì DeepInfra không báo lỗi mà tự đọc bằng giọng mặc định -> phải hỏi trước xem giọng còn không (nhớ 6 tiếng)
   if (!C.get('gmv_' + v.v)) { const q = gmGoi_('get', 'v1/voices/' + encodeURIComponent(v.v)); if (q.getResponseCode() !== 200) return { error: 'GIONG_HET', detail: String(q.getResponseCode()) }; C.put('gmv_' + v.v, '1', 21600); }
   const nk = 'gmn_' + today_() + '_' + user.uid, n = Number(C.get(nk) || 0);
-  if (n >= GM_DAY) return { error: 'Hôm nay bạn đã nghe đủ ' + GM_DAY + ' đoạn. Mai quay lại nhé.' };
+  const luot = String(req.luot || '').replace(/\W/g, '').slice(0, 20), lk = 'gml_' + user.uid + '_' + luot, da = luot ? Number(C.get(lk) || 0) : 0, moi = !da || da >= 8;
+  if (moi && n >= GM_DAY) return { error: 'Hôm nay bạn đã nghe đủ ' + GM_DAY + ' câu. Mai quay lại nhé.' };
   const P = PropertiesService.getScriptProperties(), dk = 'gmc_' + today_(), chu = Number(P.getProperty(dk) || 0);
   if (chu + text.length > Number(P.getProperty('GM_DAILY_CHARS') || 200000)) return { error: 'Hôm nay nhiều người dùng quá nên máy đọc nghỉ rồi. Mai bạn quay lại nhé.' };   // trần cả web: khoảng 5 nghìn đồng / ngày
-  if (quyen === 'thu' && !featTake_(user.uid, 'gm', false, 2)) return { error: 'HET_THU' };
+  if (moi && quyen !== 'du' && !featTake_(user.uid, 'gm', false, GM_THU[quyen])) return { error: 'HET_THU', goi: quyen };
   P.setProperty(dk, String(chu + text.length));
   const r = gmGoi_('post', 'v1/inference/ResembleAI/chatterbox-multilingual', { text: text, voice_id: v.v, language: 'en', response_format: 'mp3', exaggeration: Math.min(.8, Math.max(.2, Number(req.cam) || .45)), cfg: Math.min(.8, Math.max(.2, Number(req.nhip) || .5)), temperature: .7 });
   if (r.getResponseCode() !== 200) { C.put('gm_err', r.getResponseCode() + ' ' + r.getContentText().slice(0, 300), 21600); return { error: r.getResponseCode() === 404 ? 'GIONG_HET' : 'Máy đọc đang bận, bạn thử lại sau 1 phút nhé.', detail: isAdmin_(user.uid, req.idToken) ? r.getContentText().slice(0, 300) : '' }; }
-  C.put(nk, String(n + 1), 21600);
+  if (luot) C.put(lk, String(moi ? 1 : da + 1), 3600); if (moi) C.put(nk, String(n + 1), 21600);
   stat_({ k: 'tts', u: user.uid, ok: true, ch: text.length });
   const j = JSON.parse(r.getContentText());
   return { audio: String(j.audio || '').replace(/^data:[^,]*,/, ''), chu: text };
@@ -782,7 +783,7 @@ function gmTao_(user, req, C, quyen) {
   if (!req.file || !req.file.b64 || req.file.b64.length > 8000000) return { error: 'Bản ghi âm chưa dùng được. Bạn ghi lại nhé.' };
   const nk = 'gmt_' + today_() + '_' + user.uid, n = Number(C.get(nk) || 0);
   if (n >= 8) return { error: 'Hôm nay bạn đã ghi giọng 8 lần rồi. Mai thử lại nhé.' };
-  if (quyen === 'thu' && !featTake_(user.uid, 'gt', false, 4)) return { error: 'HET_THU' };
+  if (quyen !== 'du' && !featTake_(user.uid, 'gt', false, 4)) return { error: 'HET_THU', goi: quyen };
   C.put(nk, String(n + 1), 21600);
   const g = stt_({ idToken: req.idToken, fields: [['model', 'whisper-large-v3'], ['language', 'en'], ['temperature', '0'], ['response_format', 'verbose_json']], file: req.file });
   if (!g || g.getResponseCode() !== 200) return { error: 'Máy nghe đang bận, bạn thử lại sau 1 phút nhé.' };
@@ -815,16 +816,17 @@ function gmMo_(t, uid) {
 function gmDuoc_(user, req) {
   if (isAdmin_(user.uid, req.idToken)) return 'du';
   if (!moiMo_('giongminh')) return '';
-  const c = CacheService.getScriptCache(), k = 'du_' + user.uid, hit = c.get(k); if (hit) return hit === '1' ? 'du' : 'thu';
-  let ok = false;
+  const c = CacheService.getScriptCache(), k = 'gmq_' + user.uid, hit = c.get(k); if (hit) return hit;
+  let ok = false, pro = false;
   try {
     const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + user.uid + '?mask.fieldPaths=role&mask.fieldPaths=tier&mask.fieldPaths=proUntil&mask.fieldPaths=viaT', { headers: { Authorization: 'Bearer ' + req.idToken }, muteHttpExceptions: true });
     const f = JSON.parse(r.getContentText()).fields || {}, so = function (x) { return Number(x && (x.integerValue || x.doubleValue) || 0); }, role = f.role && f.role.stringValue, tier = f.tier && f.tier.stringValue;
     const vt = f.viaT && f.viaT.mapValue && f.viaT.mapValue.fields || {};
     ok = role === 'student' || (tier === 'astra' && so(f.proUntil) > Date.now()) || (so(vt.until) > Date.now() && vt.tier && vt.tier.stringValue === 'astra');
+    pro = so(f.proUntil) > Date.now() || so(vt.until) > Date.now();
   } catch (e) {}
-  c.put(k, ok ? '1' : '0', ok ? 600 : 30);
-  return ok ? 'du' : 'thu';
+  const q = ok ? 'du' : pro ? 'pro' : 'thu'; c.put(k, q, ok ? 600 : 30);
+  return q;
 }
 /* Công tắc tính năng mới: publicSettings/main.moi (admin bật tắt ngay trên web), máy chủ nhớ 3 phút. */
 function moiMo_(ten) {

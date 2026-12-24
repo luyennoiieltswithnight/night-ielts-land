@@ -11,7 +11,9 @@
   const rut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, s.lastIndexOf(' ', n)) + '…' : s; };
 
   function tinh() {
-    const tu = S.tat ? 0 : Date.now() - 30 * DAY, L = S.A.filter(a => a.createdAt >= tu), n = L.length, k = Math.max(2, Math.min(5, Math.floor(n / 2))), D = L.slice(0, k), E = L.slice(-k), du = n >= 4;
+    const tu = S.tat ? 0 : Date.now() - 30 * DAY, L = S.A.filter(a => a.createdAt >= tu), n = L.length;
+    /* so một phần ba đầu với một phần ba cuối (tối thiểu 4, tối đa 15 câu): từng câu lệch nhau cỡ nửa band nên so ít câu quá là thấy lên xuống giả */
+    const C = L.filter(a => chu(a) >= 8 && diem(a)), m = C.length, k = m >= 12 ? Math.min(15, Math.floor(m / 3)) : 4, D = C.slice(0, k), E = C.slice(-k), du = m >= 8; let lyDo = '';
     const ngay = new Set(L.map(a => NK.ngay(a.createdAt))); (S.hs.studyDays || []).forEach(d => { if (Date.parse(d + 'T12:00:00+07:00') >= tu) ngay.add(d); }); S.thi.concat(S.viet).forEach(t => { if (t.at >= tu) ngay.add(NK.ngay(t.at)); });
     const len = [];
     if (du) {
@@ -20,10 +22,12 @@
       const lo = X => X.reduce((s, a) => s + loiCua(a), 0) / Math.max(1, X.reduce((s, a) => s + chu(a), 0)) * 100, w = X => tb(X.map(a => a.fluency && a.fluency.wordsPerMinute || 0).filter(Boolean)), dai = X => tb(X.map(chu));
       let x = lo(D), y = lo(E); len.push({ t: 'Lỗi trên 100 từ', x: f1(x), y: f1(y), tang: x ? (x - y) / x * 2.4 : 0, tot: x - y > .4 });
       x = w(D); y = w(E); if (x && y) len.push({ t: 'Tốc độ nói (từ mỗi phút)', x: Math.round(x), y: Math.round(y), tang: (y - x) / x * 3, tot: y - x >= 6 && y < 190 });
-      x = dai(D); y = dai(E); len.push({ t: 'Độ dài câu trả lời (từ)', x: Math.round(x), y: Math.round(y), tang: (y - x) / x * 2, tot: y - x >= 8 });
+      const l0 = x = lo(D), l1 = y = lo(E); x = dai(D); y = dai(E); len.push({ t: 'Độ dài câu trả lời (từ)', x: Math.round(x), y: Math.round(y), tang: (y - x) / x * 2, tot: y - x >= 8 });
+      const kho = X => X.filter(a => /_p23_|-p[23]/.test(a.packageId || '')).length / k;
+      lyDo = y < x * .8 ? 'Mấy câu gần đây bạn trả lời ngắn hơn: trung bình ' + Math.round(y) + ' từ, lúc đầu là ' + Math.round(x) + ' từ. Nói dài thêm vài câu là lấy lại được.' : kho(E) - kho(D) > .3 ? 'Gần đây bạn chuyển sang nói Part 2 và Part 3 nhiều hơn. Phần này khó hơn Part 1 nên điểm thấp hơn là bình thường.' : l1 - l0 > .6 ? 'Lỗi trên 100 từ tăng từ ' + f1(l0) + ' lên ' + f1(l1) + '. Vào Bệnh án chữa lỗi nặng nhất trước.' : 'Từng câu trả lời hay lệch nhau cỡ nửa band. Chọn câu bị điểm thấp rồi nói lại thêm một lần nhé.';
     }
     len.sort((a, b) => b.tang - a.tang);
-    return { L, n, du, ngay: ngay.size, phut: L.reduce((s, a) => s + giay(a), 0) / 60, tu: L.reduce((s, a) => s + chu(a), 0), b0: du ? tb(D.map(diem)) : 0, b1: du ? tb(E.map(diem)) : 0, cao: n ? Math.max(...L.map(diem)) : 0, len, moc: tu };
+    return { L, n, k, m, du, lyDo, tbinh: m ? tb(C.map(diem)) : 0, ngay: ngay.size, phut: L.reduce((s, a) => s + giay(a), 0) / 60, tu: L.reduce((s, a) => s + chu(a), 0), b0: du ? tb(D.map(diem)) : 0, b1: du ? tb(E.map(diem)) : 0, cao: n ? Math.max(...L.map(diem)) : 0, len, moc: tu };
   }
   /* cặp bài để nghe: cùng một câu nói lại và điểm cao hơn; không có thì câu đầu tiên và câu tốt nhất gần đây */
   function cap() {
@@ -47,13 +51,14 @@
     if (S.ho) h.push('<div class="nk-vien" style="margin-bottom:12px">Đang xem của ' + esc(me.name || me.email || 'học sinh') + '</div>');
     const dai = S.A.length && Date.now() - S.A[0].createdAt > 34 * DAY;
     h.push('<section class="mot"><img src="' + NK.hinh('kaidan_woman_noboru') + '" alt="">' + (dai ? '<div class="doi"><button data-tat="0" class="' + (S.tat ? '' : 'on') + '">30 ngày qua</button><button data-tat="1" class="' + (S.tat ? 'on' : '') + '">Từ ngày đầu</button></div>' : '') +
-      '<h2>' + (T.n === 0 ? '30 ngày qua hơi vắng' : T.du && tang >= .15 ? 'Lên ' + f1(tang) + ' band rồi đó, ' + esc(ten) : T.n < 4 ? 'Mới bắt đầu thôi, ' + esc(ten) : 'Bạn đã học ' + T.ngay + ' ngày, ' + esc(ten)) + '</h2><p>' + (T.n === 0 ? 'Chưa có bài Speaking nào được chấm trong 30 ngày này. Bài cũ và tiến độ vẫn còn nguyên.' : S.tat ? 'Tính từ bài đầu tiên ngày ' + ngayVN(S.A[0].createdAt) + ' tới hôm nay.' : 'Tính từ ngày ' + ngayVN(T.moc) + ' tới hôm nay.') + '</p>' +
+      '<h2>' + (T.n === 0 ? '30 ngày qua hơi vắng' : T.du && tang >= .3 ? 'Lên ' + f1(tang) + ' band rồi đó, ' + esc(ten) : T.n < 4 ? 'Mới bắt đầu thôi, ' + esc(ten) : 'Bạn đã học ' + T.ngay + ' ngày, ' + esc(ten)) + '</h2><p>' + (T.n === 0 ? 'Chưa có bài Speaking nào được chấm trong 30 ngày này. Bài cũ và tiến độ vẫn còn nguyên.' : S.tat ? 'Tính từ bài đầu tiên ngày ' + ngayVN(S.A[0].createdAt) + ' tới hôm nay.' : 'Tính từ ngày ' + ngayVN(T.moc) + ' tới hôm nay.') + '</p>' +
       (T.n ? '<div class="dem"><div><b data-so="' + Math.max(1, Math.round(T.phut)) + '">0</b><span>phút nói</span></div><div><b data-so="' + T.tu + '">0</b><span>từ tiếng Anh</span></div><div><b data-so="' + T.n + '">0</b><span>câu trả lời</span></div><div><b data-so="' + T.ngay + '">0</b><span>ngày có học</span></div></div>' : '') + '</section>');
     if (T.du) {
       const tot = T.len.filter(x => x.tot).slice(0, 4), hang = tot.length ? tot : T.len.slice(0, 3);
-      h.push('<div class="hai"><div class="o1"><h3>Band Speaking trung bình</h3><p>' + Math.max(2, Math.min(5, Math.floor(T.n / 2))) + ' bài đầu so với ' + Math.max(2, Math.min(5, Math.floor(T.n / 2))) + ' bài gần nhất, cao nhất ' + f1(T.cao) + '</p><div class="lon"><s>' + f1(T.b0) + '</s><b>' + f1(T.b1) + '</b><i class="' + (tang >= .05 ? '' : 'x') + '">' + (tang >= .05 ? '+' + f1(tang) : tang <= -.05 ? f1(tang).replace('-', '−') : 'đi ngang') + '</i></div>' + duong(T.L) + '</div>' +
-        '<div class="o1"><h3>' + (tot.length ? 'Lên rõ nhất' : 'Từng phần') + '</h3><p>' + (tot.length ? (tang < .1 ? 'Band chưa nhúc nhích, nhưng những thứ này đã đổi.' : 'Mấy thứ kéo band của bạn lên.') : 'Chưa có phần nào đổi rõ. Thường là do nói câu mới mà lỗi cũ còn nguyên.') + '</p><ul class="len">' + hang.map(x => '<li>' + x.t + '<span><em>' + x.x + '</em>' + x.y + '</span></li>').join('') + '</ul></div></div>');
+      h.push('<div class="hai"><div class="o1"><h3>Band Speaking trung bình</h3><p>' + T.k + ' câu đầu so với ' + T.k + ' câu gần nhất, cao nhất ' + f1(T.cao) + '</p><div class="lon"><s>' + f1(T.b0) + '</s><b>' + f1(T.b1) + '</b><i class="' + (tang >= .3 ? '' : 'x') + '">' + (tang >= .3 ? '+' + f1(tang) : tang <= -.3 ? f1(tang).replace('-', '−') : 'gần như không đổi') + '</i></div>' + duong(T.L) + (tang <= -.3 ? '<p>' + esc(T.lyDo) + '</p>' : '') + '</div>' +
+        '<div class="o1"><h3>' + (tot.length ? 'Lên rõ nhất' : 'Từng phần') + '</h3><p>' + (tot.length ? (tang >= .3 ? 'Mấy thứ kéo band của bạn lên.' : tang <= -.3 ? 'Band gần đây thấp hơn, nhưng mấy thứ này đã khá lên.' : 'Band chưa đổi rõ, nhưng mấy thứ này đã khá lên.') : 'Chưa có phần nào đổi rõ. Thường là do nói câu mới mà lỗi cũ còn nguyên.') + '</p><ul class="len">' + hang.map(x => '<li>' + x.t + '<span><em>' + x.x + '</em>' + x.y + '</span></li>').join('') + '</ul></div></div>');
     }
+    if (!T.du && T.m >= 2) h.push('<div class="hai" style="grid-template-columns:1fr"><div class="o1"><h3>Band Speaking trung bình</h3><p>' + T.m + ' câu trả lời, cao nhất ' + f1(T.cao) + '</p><div class="lon"><b>' + f1(T.tbinh) + '</b></div><p>Nói thêm ' + (8 - T.m) + ' câu nữa là so được lúc đầu với bây giờ.</p></div></div>');
     const c = cap(); S.cap = c;
     if (c) h.push('<div class="nk-h2">Nghe lại chính mình <small>' + (c[2] ? 'cùng một câu hỏi' : 'câu đầu tiên và câu tốt nhất') + '</small></div>' + (c[2] ? '<p class="nk-mo" style="margin:-4px 0 12px;font-weight:600">' + esc(c[0].questionText || '') + '</p>' : '') + '<div class="nghe2">' + the(c[0], c[2] ? 'Lần đầu' : 'Câu đầu tiên', false) + the(c[1], c[2] ? 'Lần sau' : 'Câu tốt nhất', true) + '</div>');
     const khac = []; const vt = S.viet.filter(v => v.at >= T.moc && v.b), th = S.thi.filter(t => t.at >= T.moc && Number(t.band) > 0);
@@ -102,7 +107,7 @@
     const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2A2357'); g.addColorStop(.62, '#40308A'); g.addColorStop(1, '#8A4A35'); x.fillStyle = g; x.fillRect(0, 0, W, H);
     const chuV = (t, px, py, co, mau, w, max) => { x.font = (w || 800) + ' ' + co + 'px "Plus Jakarta Sans",system-ui,sans-serif'; x.fillStyle = mau; if (max) while (x.measureText(t).width > max && co > 20) { co -= 2; x.font = (w || 800) + ' ' + co + 'px "Plus Jakarta Sans",system-ui,sans-serif'; } x.fillText(t, px, py); return x.measureText(t).width; };
     chuV('Night IELTS', 80, 130, 40, '#FFD36B'); chuV(S.tat ? 'Từ ngày đầu của tôi' : '30 ngày của tôi', 80, 240, 84, '#fff', 800, 920);
-    let y = 430; if (T.du) { chuV('Band Speaking', 80, y, 38, '#C9C3EE', 700); const w = chuV(f1(T.b0), 80, y + 150, 120, '#A79BFF'); chuV('→', 80 + w + 36, y + 142, 90, '#FFD36B', 700); chuV(f1(T.b1), 80 + w + 170, y + 160, 200, '#fff'); y += 300; }
+    let y = 430; if (T.cao && !(T.du && T.b1 - T.b0 >= .3)) { chuV('Band Speaking cao nhất', 80, y, 38, '#C9C3EE', 700); chuV(f1(T.cao), 80, y + 160, 200, '#fff'); y += 300; } else if (T.du) { chuV('Band Speaking', 80, y, 38, '#C9C3EE', 700); const w = chuV(f1(T.b0), 80, y + 150, 120, '#A79BFF'); chuV('→', 80 + w + 36, y + 142, 90, '#FFD36B', 700); chuV(f1(T.b1), 80 + w + 170, y + 160, 200, '#fff'); y += 300; }
     [[Math.max(1, Math.round(T.phut)), 'phút nói'], [T.tu, 'từ tiếng Anh'], [T.ngay, 'ngày có học']].forEach((o, i) => { const px = 80 + (i % 2) * 460, py = y + Math.floor(i / 2) * 190; chuV(so(o[0]), px, py + 60, 92, '#fff'); chuV(o[1], px, py + 108, 34, '#C9C3EE', 700); });
     const nai = NightPet.face('tuhao', 12); x.imageSmoothingEnabled = false; const nh = 330, nw = nai.width * nh / nai.height; x.drawImage(nai, W - nw - 60, H - nh - 60, nw, nh); chuV('nightielts.id.vn', 80, H - 80, 38, '#FFD36B', 700);
     const bl = await new Promise(r => c.toBlob(r, 'image/png')), file = new File([bl], 'night-ielts-30-ngay.png', { type: 'image/png' });

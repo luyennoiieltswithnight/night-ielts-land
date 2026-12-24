@@ -6,24 +6,26 @@
   const esc = NK.esc, than = NK.$('#than'), S = { giong: null, bai: [], nguon: 'bai', chon: null, cap: 'sua', mau: false };
   const REC = 'https://nightruan31-night-pron.hf.space', chu = s => String(s || '').toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9']+/g, '');
   const LOI = { GIONG_HET: 'Giọng của bạn không còn trên máy đọc. Bạn ghi lại giọng nhé.', HET_THU: '' };
-  const nangCap = t => NightPlan.openUpgrade(t || 'Bạn đã nghe thử xong. Lên <b>Astra</b> để nghe mọi câu đã sửa bằng giọng của mình.', 'astra');
+  const nangCap = t => NightPlan.openUpgrade(t || (NK.goi() === 'free' ? 'Bạn đã nghe thử xong.' : 'Bạn đã nghe hết 10 câu thử của gói đang dùng.') + ' Lên <b>Astra</b> để ngày nào cũng nghe câu đã sửa bằng giọng của mình.', 'astra');
   function bao(e) { const m = e && (e.j && e.j.error || e.message) || ''; if (e && e.code === 'HET' || m === 'HET_THU') return nangCap(); NK.bao(LOI[m] || (/^[A-Z_]+$/.test(m) ? 'Chưa làm được, bạn thử lại sau 1 phút nhé.' : m) + (NK.admin && e.j && e.j.detail ? ' (' + String(e.j.detail).slice(0, 120) + ')' : ''), true); }
 
   /* ---------- trang ---------- */
   function ve() {
     const h = [];
-    if (!S.giong) h.push('<section class="dau3"><div><h2>Nghe câu của bạn hay hơn, bằng chính giọng bạn</h2><p>Bạn đọc một câu khoảng 20 giây. Từ đó mọi câu Speaking đã sửa đều nghe được bằng giọng của bạn, có chạy chữ để nói theo.</p><button class="nk-nut dam" data-k="ghi">' + NK.IC.mic + 'Ghi giọng của tôi</button></div><img src="' + NK.hinh('music_recording_singer_woman_5761') + '" alt=""></section>' +
-      '<div class="hop">' + NK.IC.ok + '<div>Giọng chỉ dùng để đọc câu của bạn và chỉ mình bạn nghe được. Phải đọc trực tiếp, không nhận file có sẵn. Xoá lúc nào cũng được.</div></div>');
+    if (!S.giong) h.push('<section class="dau3"><div><h2>Nghe chính bạn nói câu tiếng Anh đúng</h2><p>Bạn nói một câu còn sai. Web sửa lại, rồi nói câu đã sửa bằng giọng của bạn để bạn nghe và nói theo.</p><button class="nk-nut dam" data-k="ghi">' + NK.IC.mic + 'Bắt đầu, đọc mẫu 20 giây</button></div><img src="' + NK.hinh('music_recording_singer_woman_5761') + '" alt=""></section>' +
+      '<div class="vd3"><div><small>' + NK.IC.mic + 'Bạn nói</small><p>Yesterday I <s>go</s> to the beach with my <s>friend</s>. It <s>very fun</s>.</p></div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><div class="sau"><small>' + NK.IC.loa + 'Web nói lại bằng giọng của bạn</small><p>Yesterday I <b>went</b> to the beach with my <b>friends</b>. It <b>was so much fun</b>.</p></div></div>' +
+      '<div class="nk-h2">Làm thế nào</div><div class="buoc3">' + [['music_recording_singer_woman_5761', '1. Cho web nghe giọng bạn', 'Đọc to một đoạn tiếng Anh có sẵn, khoảng 20 giây. Chỉ làm một lần.'], ['teacher_tensaku_woman', '2. Chọn câu muốn nghe', 'Câu Speaking bạn đã nói trên web, hoặc nói tiếng Việt để web đổi sang tiếng Anh.'], ['music_norinori_woman_7646', '3. Nghe rồi nói theo', 'Câu đúng phát ra bằng giọng của bạn, chữ chạy theo từng từ.']].map(x => '<div><img src="' + NK.hinh(x[0]) + '" alt=""><b>' + x[1] + '</b><p>' + x[2] + '</p></div>').join('') + '</div>' +
+      '<div class="hop">' + NK.IC.ok + '<div>Giọng của bạn chỉ dùng để đọc câu của bạn, và chỉ mình bạn nghe được. Bạn xoá lúc nào cũng được.</div></div>');
     else {
-      h.push('<div class="nguon">' + [['bai', 'Câu tôi đã nói'], ['viet', 'Nói tiếng Việt'], ['go', 'Gõ một câu']].map(x => '<button data-ng="' + x[0] + '" class="' + (S.nguon === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div><div id="ng"></div><div id="san"></div><div class="chan">Giọng ghi ngày ' + NK.ngay(S.giong.at).split('-').reverse().join('/') + '<button class="nk-nut nho" data-k="ghi">Ghi lại giọng</button><button class="nk-nut nho" data-k="xoa">' + NK.IC.xoa + 'Xoá giọng của tôi</button></div>');
+      h.push('<div class="nk-h2" style="margin-top:4px">Bạn muốn nghe câu nào bằng giọng của mình?</div><div class="nguon" style="margin-top:0">' + [['bai', 'Câu tôi đã nói'], ['viet', 'Nói tiếng Việt'], ['go', 'Gõ câu tiếng Anh']].map(x => '<button data-ng="' + x[0] + '" class="' + (S.nguon === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div><div id="ng"></div><div id="san"></div><div class="chan">Giọng ghi ngày ' + NK.ngay(S.giong.at).split('-').reverse().join('/') + (NK.goi() === 'du' ? '' : '<span>' + (NK.goi() === 'free' ? 'Tài khoản miễn phí nghe thử 2 câu.' : 'Gói của bạn nghe thử 10 câu.') + ' Astra nghe 25 câu mỗi ngày.</span>') + '<button class="nk-nut nho" data-k="ghi">Ghi lại giọng</button><button class="nk-nut nho" data-k="xoa">' + NK.IC.xoa + 'Xoá giọng của tôi</button></div>');
     }
     than.innerHTML = h.join(''); NightPet.mount(than); if (S.giong) nguon();
   }
   function nguon() {
     const o = NK.$('#ng'); if (!o) return;
-    if (S.nguon === 'bai') o.innerHTML = S.bai.length ? '<div class="dsc">' + S.bai.slice(0, 9).map((a, i) => '<button data-bai="' + i + '"><b>' + Number(a.scores.overall).toFixed(1) + '</b><span>' + esc(String(a.questionText || 'Câu Speaking').slice(0, 90)) + '<small>ngày ' + NK.ngay(a.createdAt).split('-').reverse().slice(0, 2).join('/') + '</small></span></button>').join('') + '</div>' : '<div class="nk-cho" style="padding:30px">Bạn chưa có câu Speaking nào được chấm.<a class="nk-nut dam" href="speaking.html">Nói một câu</a></div>';
-    if (S.nguon === 'viet') { o.innerHTML = '<div class="khung3"><b style="font-size:17px">Nói tiếng Việt, nghe mình nói tiếng Anh</b><p class="nk-mo" style="margin:4px 0 0;font-weight:600">Nói điều bạn muốn nói bằng tiếng Việt, khoảng 30 giây. Web đổi sang tiếng Anh dễ rồi đọc bằng giọng của bạn.</p></div>'; const g = NK.ghi({ toida: 45, toithieu: 3, nhac: 'Bấm rồi nói tiếng Việt', xong: async b => { cho(o, 'Đang đổi sang tiếng Anh'); try { const r = await NK.nghe(b, 'vi'); if (r.text.length < 8) throw new Error('Nghe chưa rõ, bạn nói lại nhé.'); const k = await NK.chat('Bạn đổi lời nói tiếng Việt của học viên sang tiếng Anh nói tự nhiên, dễ đọc, trình độ B1: câu ngắn, từ thông dụng, ngôi thứ nhất, giữ đúng ý, không thêm chi tiết. Tối đa 70 chữ. Trả về đúng 1 JSON {"en":"..."}', r.text.slice(0, 1200), { toida: 300 }); nguon(); mo({ de: 'Bạn nói: ' + r.text, sua: k.en }); } catch (e) { nguon(); bao(e); } } }); NK.$('.khung3', o).appendChild(g); }
-    if (S.nguon === 'go') { o.innerHTML = '<div class="khung3"><label for="gmGo" style="font-weight:800;font-size:16px">Câu tiếng Anh bạn muốn nghe</label><textarea class="nk-o" id="gmGo" maxlength="700" style="margin-top:8px;min-height:96px" placeholder="I grew up in a small town by the sea."></textarea><button class="nk-nut dam" data-k="docgo" style="margin-top:10px">' + NK.IC.phat + 'Đọc bằng giọng tôi</button></div>'; }
+    if (S.nguon === 'bai') o.innerHTML = S.bai.length ? '<p class="chi3">Đây là những câu Speaking bạn đã nói. Bấm một câu, web đọc bản đã sửa bằng giọng của bạn.</p><div class="dsc">' + S.bai.slice(0, 9).map((a, i) => '<button data-bai="' + i + '"><b>' + Number(a.scores.overall).toFixed(1) + '</b><span>' + esc(String(a.questionText || 'Câu Speaking').slice(0, 90)) + '<small>ngày ' + NK.ngay(a.createdAt).split('-').reverse().slice(0, 2).join('/') + '</small></span></button>').join('') + '</div>' : '<div class="nk-cho" style="padding:30px">Bạn chưa có câu Speaking nào được chấm.<a class="nk-nut dam" href="speaking.html">Nói một câu</a></div>';
+    if (S.nguon === 'viet') { o.innerHTML = '<div class="khung3"><b style="font-size:17px">Nói tiếng Việt, nghe mình nói tiếng Anh</b><p class="nk-mo" style="margin:4px 0 0;font-weight:600">Nói ý của bạn bằng tiếng Việt, khoảng 30 giây. Web viết thành tiếng Anh dễ nói, rồi đọc lên bằng giọng của bạn.</p></div>'; const g = NK.ghi({ toida: 45, toithieu: 3, nhac: 'Bấm rồi nói tiếng Việt', xong: async b => { cho(o, 'Đang đổi sang tiếng Anh'); try { const r = await NK.nghe(b, 'vi'); if (r.text.length < 8) throw new Error('Nghe chưa rõ, bạn nói lại nhé.'); const k = await NK.chat('Bạn đổi lời nói tiếng Việt của học viên sang tiếng Anh nói tự nhiên, dễ đọc, trình độ B1: câu ngắn, từ thông dụng, ngôi thứ nhất, giữ đúng ý, không thêm chi tiết. Tối đa 70 chữ. Trả về đúng 1 JSON {"en":"..."}', r.text.slice(0, 1200), { toida: 300 }); nguon(); mo({ de: 'Bạn nói: ' + r.text, sua: k.en }); } catch (e) { nguon(); bao(e); } } }); NK.$('.khung3', o).appendChild(g); }
+    if (S.nguon === 'go') { o.innerHTML = '<div class="khung3"><label for="gmGo" style="font-weight:800;font-size:16px">Gõ câu tiếng Anh, web đọc câu đó bằng giọng của bạn</label><textarea class="nk-o" id="gmGo" maxlength="700" style="margin-top:8px;min-height:96px" placeholder="I grew up in a small town by the sea."></textarea><button class="nk-nut dam" data-k="docgo" style="margin-top:10px">' + NK.IC.phat + 'Đọc bằng giọng tôi</button></div>'; }
   }
   const cho = (o, t) => { o.innerHTML = '<div class="nk-cho" style="padding:34px"><div class="nk-xoay"></div>' + t + '</div>'; };
   than.addEventListener('click', e => {
@@ -39,18 +41,18 @@
     const lay = async bao0 => {
       try { P = await NK.may({ kind: 'gmcau' }, 40); } catch (e) { m.dong(); return bao(e); }
       let c = esc(P.cau); P.tu.forEach(t => { c = c.replace(new RegExp('\\b' + t + '\\b'), '<mark>' + t + '</mark>'); });
-      o.innerHTML = '<h2>Đọc to câu này</h2>' + (bao0 ? '<div class="nk-vien" style="background:#FDEBED;color:#8E2A36;font-size:13.5px;padding:9px 14px;line-height:1.45">' + esc(bao0) + '</div>' : '<p class="nk-mo" style="font-weight:600;margin:0">Đọc bình thường như đang nói chuyện, ở chỗ yên. Đây cũng là lời bạn đồng ý cho web dùng giọng.</p>') + '<div class="docto">' + c + '</div>';
-      g = NK.ghi({ toida: 45, toithieu: 9, tho: true, nhac: 'Bấm rồi đọc hết câu', xong: gui }); o.appendChild(g);
+      o.innerHTML = '<h2>Đọc to đoạn này để web nhớ giọng bạn</h2>' + (bao0 ? '<div class="nk-vien" style="background:#FDEBED;color:#8E2A36;font-size:13.5px;padding:9px 14px;line-height:1.45">' + esc(bao0) + '</div>' : '<p class="nk-mo" style="font-weight:600;margin:0">Ngồi chỗ yên, đọc như đang nói chuyện. Đoạn này cũng là lời bạn đồng ý cho web dùng giọng.</p>') + '<div class="docto">' + c + '</div>';
+      g = NK.ghi({ toida: 45, toithieu: 9, tho: true, nhac: 'Bấm rồi đọc hết đoạn', xong: gui }); o.appendChild(g);
       const v = document.createElement('p'); v.className = 'nk-mo'; v.style.cssText = 'font-size:13px;font-weight:600;text-align:center;margin:6px 0 0'; v.textContent = 'Nghĩa: tôi đồng ý cho Night IELTS dùng giọng của tôi để đọc câu đã sửa của tôi, chỉ mình tôi nghe, tôi xoá được bất cứ lúc nào.'; o.appendChild(v);
     };
     async function gui(b) {
-      g = null; cho(o, 'Đang tạo giọng, khoảng 10 giây');
+      g = null; cho(o, 'Web đang học giọng của bạn, khoảng 10 giây');
       try {
-        const w = await NK.wav(b, 24000); if (w.giay < 8) return lay('Bản ghi hơi ngắn. Bạn đọc hết câu nhé.'); if (w.to < .03) return lay('Tiếng nhỏ quá. Bạn nói gần micro hơn nhé.');
+        const w = await NK.wav(b, 24000); if (w.giay < 8) return lay('Bản ghi hơi ngắn. Bạn đọc hết đoạn nhé.'); if (w.to < .03) return lay('Tiếng nhỏ quá. Bạn nói gần micro hơn nhé.');
         const r = await NK.may({ kind: 'gmtao', phieu: P.phieu, giong: S.giong && S.giong.giong || '', file: { name: 'giong.wav', type: 'audio/wav', b64: await NK.b64(w.blob) } }, 90);
         S.giong = { giong: r.giong, at: Date.now(), dongY: P.cau, uid: NK.uid }; try { await NK.fs.setDoc(NK.ref('myVoice', NK.uid), S.giong); } catch (e) { NK.bao('Giọng đã tạo nhưng chưa lưu được, đóng trang là mất.', true); }
         NK.phao(); m.dong(); ve(); if (S.bai[0]) mo({ de: S.bai[0].questionText, goc: S.bai[0].transcript, sua: S.bai[0].corrected || S.bai[0].refinedAnswer, nang: S.bai[0].refinedAnswer, a: S.bai[0] }); else { S.nguon = 'viet'; ve(); }
-      } catch (e) { if (e.j && e.j.error === 'NGHE_KHAC') return lay('Máy nghe được: “' + String(e.j.nghe || '').slice(0, 120) + '”. Chưa đúng câu trên màn hình, bạn đọc lại chậm hơn nhé.'); m.dong(); bao(e); }
+      } catch (e) { if (e.j && e.j.error === 'NGHE_KHAC') return lay('Máy nghe được: “' + String(e.j.nghe || '').slice(0, 120) + '”. Chưa đúng đoạn trên màn hình, bạn đọc lại chậm hơn nhé.'); m.dong(); bao(e); }
     }
     lay();
   }
@@ -67,21 +69,21 @@
   let phien = 0;
   function mo(x) {
     if (!x.sua) return NK.bao('Câu này chưa có bản sửa.'); S.chon = x; S.cap = 'sua'; dung();
-    const o = NK.$('#san'); o.innerHTML = '<section class="san">' + (x.de ? '<p class="de">' + esc(x.de) + '</p>' : '') + (x.nang && x.nang !== x.sua ? '<div class="nguon" style="margin:0 0 12px"><button data-cap="sua" class="on" style="background:rgba(255,255,255,.14);color:#fff">Đã sửa lỗi</button><button data-cap="nang" style="background:rgba(255,255,255,.14);color:#fff">Bản nâng band</button></div>' : '') + '<div class="loi3" id="loi"></div><div class="dk" id="dk"></div><div id="theo"></div></section>'; o.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const o = NK.$('#san'); o.innerHTML = '<section class="san">' + (x.de ? '<p class="de">' + esc(x.de) + '</p>' : '') + (x.goc ? '<p class="goc3"><b>Bạn đã nói:</b> “' + esc(x.goc.length > 170 ? x.goc.slice(0, x.goc.lastIndexOf(' ', 170)) + '…' : x.goc) + '”</p>' : '') + '<p class="nhan3">' + NK.IC.loa + (x.goc ? 'Câu đã sửa, đọc bằng giọng của bạn' : 'Đọc bằng giọng của bạn') + '</p>' + (x.nang && x.nang !== x.sua ? '<div class="nguon" style="margin:0 0 12px"><button data-cap="sua" class="on" style="background:rgba(255,255,255,.14);color:#fff">Chỉ sửa lỗi</button><button data-cap="nang" style="background:rgba(255,255,255,.14);color:#fff">Viết lại cho band cao hơn</button></div>' : '') + '<div class="loi3" id="loi"></div><div class="dk" id="dk"></div><div id="theo"></div></section>'; o.scrollIntoView({ behavior: 'smooth', block: 'start' });
     NK.$$('[data-cap]', o).forEach(b => { const to = () => NK.$$('[data-cap]', o).forEach(z => { const k = z.dataset.cap === S.cap; z.style.background = k ? '#fff' : 'rgba(255,255,255,.14)'; z.style.color = k ? '#24242A' : '#fff'; }); to(); b.onclick = () => { S.cap = b.dataset.cap; to(); nap(); }; }); nap();
   }
-  let au = null, D = [], hien = 0, raf = 0, toc = 1;
+  let au = null, D = [], hien = 0, raf = 0, toc = 1; const DADOC = {};   // đoạn đã đọc trong lần mở trang này
   const dung = () => { phien++; cancelAnimationFrame(raf); if (au) { au.pause(); au = null; } };
   async function nap() {
-    dung(); const p = phien, x = S.chon, L = chia(S.cap === 'nang' ? x.nang : x.sua); hien = 0; D = L.map(t => ({ t, tu: t.split(' ') }));
+    dung(); S.luot = Math.random().toString(36).slice(2, 12); const p = phien, x = S.chon, L = chia(S.cap === 'nang' ? x.nang : x.sua); hien = 0; D = L.map(t => ({ t, tu: t.split(' ') }));
     NK.$('#loi').innerHTML = D.map((d, i) => '<span class="c cho" data-c="' + i + '">' + d.tu.map((w, j) => '<i data-w="' + i + ',' + j + '">' + esc(w) + '</i>').join(' ') + '</span> ').join(''); NK.$('#theo').innerHTML = ''; dk('cho');
     try {
       await tai(0, p); if (p !== phien) return; dk('phat'); phat(0, 0); (async () => { for (let i = 1; i < D.length; i++) { if (p !== phien) return; try { await tai(i, p); } catch (e) { if (p === phien) { D.length = i; bao(e); } return; } } })();
     } catch (e) { if (p !== phien) return; NK.$('#san').innerHTML = ''; if (e.j && e.j.error === 'GIONG_HET') { S.giong = null; NK.fs.deleteDoc(NK.ref('myVoice', NK.uid)).catch(() => {}); ve(); } bao(e); }
   }
   async function tai(i, p) {
-    const d = D[i], r = await NK.may({ kind: 'gmdoc', giong: S.giong.giong, text: d.t }, 90); if (p !== phien) return;
-    const bl = new Blob([Uint8Array.from(atob(r.audio), c => c.charCodeAt(0))], { type: 'audio/mpeg' }); d.url = URL.createObjectURL(bl);
+    const d = D[i], cu = DADOC[S.giong.at + d.t], r = cu ? null : await NK.may({ kind: 'gmdoc', giong: S.giong.giong, text: d.t, luot: S.luot }, 90); if (p !== phien) return;
+    const bl = cu || (DADOC[S.giong.at + d.t] = new Blob([Uint8Array.from(atob(r.audio), c => c.charCodeAt(0))], { type: 'audio/mpeg' })); d.url = URL.createObjectURL(bl);
     d.dai = await new Promise(k => { const a = new Audio(d.url); a.onloadedmetadata = () => k(a.duration); a.onerror = () => k(d.t.length / 15); setTimeout(() => k(d.t.length / 15), 4000); }); uoc(d);
     const s = NK.$('[data-c="' + i + '"]'); s && s.classList.remove('cho');
     NK.nghe(bl, 'en', { tu: 1 }).then(k => khop(d, k.words)).catch(() => {});   // có mốc từng chữ thì chạy chữ khớp hẳn, chưa có thì chạy theo ước lượng
@@ -102,7 +104,7 @@
   }
   function dk(tt) {
     const o = NK.$('#dk'); if (!o || o.dataset.tt === tt + toc) return; o.dataset.tt = tt + toc;
-    o.innerHTML = tt === 'cho' ? '<span class="nk-xoay" style="border-color:rgba(255,255,255,.2);border-top-color:#FFD36B"></span><span style="font-weight:700;color:#BDB8E4">Đang đọc bằng giọng của bạn, khoảng 7 giây</span>' : '<button class="nk-nut vang" data-d="' + (tt === 'phat' ? 'nghi' : 'lai') + '">' + (tt === 'phat' ? NK.IC.ngung + 'Dừng' : NK.IC.phat + (tt === 'nghi' ? 'Nghe tiếp' : 'Nghe lại')) + '</button><button class="nk-nut" data-d="toc">' + (toc === 1 ? 'Chậm lại' : 'Tốc độ thường') + '</button><button class="nk-nut" data-d="theo">' + NK.IC.mic + 'Nói theo</button>' + (S.chon.a && (S.chon.a.audioHf) ? '<button class="nk-nut" data-d="goc">' + NK.IC.loa + 'Bản tôi nói lúc đầu</button>' : '');
+    o.innerHTML = tt === 'cho' ? '<span class="nk-xoay" style="border-color:rgba(255,255,255,.2);border-top-color:#FFD36B"></span><span style="font-weight:700;color:#BDB8E4">Đang chuẩn bị giọng của bạn, khoảng 7 giây</span>' : '<button class="nk-nut vang" data-d="' + (tt === 'phat' ? 'nghi' : 'lai') + '">' + (tt === 'phat' ? NK.IC.ngung + 'Dừng' : NK.IC.phat + (tt === 'nghi' ? 'Nghe tiếp' : 'Nghe lại')) + '</button><button class="nk-nut" data-d="toc">' + (toc === 1 ? 'Chậm lại' : 'Tốc độ thường') + '</button><button class="nk-nut" data-d="theo">' + NK.IC.mic + 'Nói theo</button>' + (S.chon.a && (S.chon.a.audioHf) ? '<button class="nk-nut" data-d="goc">' + NK.IC.loa + 'Nghe câu gốc tôi nói</button>' : '');
   }
   than.addEventListener('click', async e => {
     const w = e.target.closest('#loi [data-w]'); if (w) { const [i, j] = w.dataset.w.split(',').map(Number); if (D[i] && D[i].url) phat(i, j); return; }

@@ -299,7 +299,7 @@
   function payCode(uid, plan, months) { return (plan ? 'NIGHT' + (plan === 'astra' ? 'A' : 'P') + (months || 1) : 'NIGHTPRO') + ' ' + String(uid || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase(); }
   /* ---------- Gói: Pro (AI chấm Speaking + Writing) · Astra (AI + mọi khoá học) ---------- */
   var PLAN_DEF = {
-    pro: { name: 'Pro', icon: '⭐', prices: { 1: 59000, 3: 155000, 6: 275000 }, perks: ['AI chấm chữa <b>Speaking</b> và <b>Writing</b> không giới hạn', 'Gợi ý AI khi viết, sửa lỗi, phân tích band chi tiết', 'Luyện phát âm từng âm + Vườn từ vựng không giới hạn', '<span style="color:#9F1239">Không gồm khoá học</span>'] },
+    pro: { name: 'Pro', icon: '⭐', prices: { 1: 59000, 3: 155000, 6: 275000 }, perks: ['AI chấm chữa <b>Speaking</b> và <b>Writing</b> không giới hạn', 'Gợi ý AI khi viết, sửa lỗi, phân tích band chi tiết', '<b>Vườn từ vựng</b> không giới hạn: lưu từ, web nhắc ôn đúng lúc sắp quên', 'Luyện phát âm từng âm không giới hạn', '<span style="color:#9F1239">Không gồm khoá học</span>'] },
     astra: { name: 'Astra', icon: '🌟', prices: { 1: 79000, 3: 199000, 6: 359000 }, perks: ['<b>Tất cả quyền lợi gói Pro</b> (AI chấm Speaking, Writing không giới hạn)', 'Mở <b>cả 5 khoá học</b>: Giao tiếp, Speaking 6.0, Writing 6.0→8.0, 25 Chuyên đề, Tiếng Trung', 'Chép chính tả Listening bằng audio gốc'] },
     /* 14/12: gói lẻ 1 kỹ năng — chỉ bán theo tháng, chỉ mở AI của kỹ năng đó (phần còn lại như tài khoản miễn phí) */
     speaking: { name: 'Speaking', icon: '', prices: { 1: 39000 }, perks: ['AI chấm chữa <b>Speaking</b> — <b>25 lượt / ngày</b>', '<span style="color:#9F1239">Không gồm Writing, luyện phát âm từng âm, Vườn từ vựng, khoá học</span>'] },
@@ -312,11 +312,16 @@
     if (k === 'astra') {
       if (m.chuyen) t.push('<b>Kho chuyện</b> không giới hạn: kể chuyện thật của bạn, web gắn vào từng đề Part 2');
       if (m.benhan) t.push('<b>Bệnh án lỗi</b> đầy đủ cho cả 4 kỹ năng, luyện không giới hạn');
-      if (m.giongminh) t.push('<b>Nghe chính mình</b>: câu đã sửa, đọc bằng giọng của bạn');
+      if (m.khoy) t.push('<b>Kho ý Writing</b>: đủ 12 nhóm ý cho 140 đề Task 2');
+      if (m.giongminh) t.push('<b>Nghe chính mình</b>: bạn nói, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn');
       if (m.demthi) t.push('<b>Đêm thi 4 kỹ năng</b> mỗi tháng, AI chấm Writing và Speaking');
       L.splice(2, 0, t.join('</li><li>'));
     }
-    if (k === 'pro' && (m.chuyen || m.benhan)) L.splice(L.length - 1, 0, [m.chuyen ? 'Kho chuyện: 3 chuyện' : '', m.benhan ? 'Bệnh án lỗi đầy đủ' : ''].filter(Boolean).join(', '));
+    if (k === 'pro') {   // Bệnh án dùng đủ, mấy món còn lại dùng thử
+      if (m.benhan) L.splice(L.length - 1, 0, 'Bệnh án lỗi đầy đủ');
+      var thu = [m.chuyen ? '3 chuyện trong Kho chuyện' : '', m.khoy ? '3 nhóm ý Writing' : '', m.giongminh ? 'nghe 10 câu đúng bằng giọng của bạn' : '', m.demthi ? '1 đêm thi đủ 4 kỹ năng' : ''].filter(Boolean);
+      if (thu.length) L.splice(L.length - 1, 0, 'Dùng thử: ' + thu.join(', '));
+    }
     return L.filter(Boolean);
   }
   function monthsOf(plan) { return SKILL_PLANS[plan] ? [1] : MONTHS; }
@@ -343,6 +348,10 @@
       ['Chép chính tả Listening (audio gốc)', n, n, n, n, y],
       (settings && settings.moi || {}).chuyen ? ['Kho chuyện: chuyện thật gắn vào đề Part 2', '1 chuyện', '1 chuyện', '3 chuyện', '3 chuyện', y + ' không giới hạn'] : null,
       (settings && settings.moi || {}).benhan ? ['Bệnh án lỗi: chữa lỗi nói, viết, bẫy đọc, nghe', '1 lỗi, 1 bẫy', '1 lỗi, 1 bẫy', y, y, y] : null,
+      (settings && settings.moi || {}).khoy ? ['Kho ý cho Writing Task 2', '1 nhóm', '1 nhóm', '3 nhóm', '3 nhóm', y + ' đủ 12 nhóm'] : null,
+      (settings && settings.moi || {}).giongminh ? ['Nghe chính mình: web nói câu đã sửa bằng giọng của bạn', 'thử 2 câu', 'thử 2 câu', 'thử 10 câu', 'thử 10 câu', y + ' 25 câu / ngày'] : null,
+      (settings && settings.moi || {}).demthi ? ['Đêm thi Listening + Reading mỗi Chủ nhật', y, y, y, y, y] : null,
+      (settings && settings.moi || {}).demthi ? ['Đêm thi đủ 4 kỹ năng mỗi tháng', n, n, 'thử 1 đêm', 'thử 1 đêm', y] : null,
       ['Giá', '0đ', money(coursePrice()) + ' / khoá', money(planPrice('speaking', 1)) + ' / tháng / kỹ năng', money(planPrice('pro', 1)) + ' / tháng', money(planPrice('astra', 1)) + ' / tháng']
     ];
     return '<details class="npl-cmp" open><summary>📊 So sánh nhanh các gói</summary><div style="overflow-x:auto"><table><thead><tr><th></th><th>Miễn phí</th><th>Mua lẻ 1 khoá</th><th>Gói Speaking / Writing</th><th>⭐ Pro</th><th>🌟 Astra</th></tr></thead><tbody>' +

@@ -4,7 +4,7 @@
   'use strict';
   var dang = '', kho = null, esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   function deNay() { var m = /^real_(.+)_t2$/.exec(new URLSearchParams(location.search).get('real') || ''); return m ? m[1] : ''; }
-  function nhom() { return window.NV_Y ? Promise.resolve() : new Promise(function (r, x) { var s = document.createElement('script'); s.src = 'kho-y.js?v=1'; s.onload = r; s.onerror = x; document.head.appendChild(s); }); }
+  function nhom() { return window.NV_Y ? Promise.resolve() : new Promise(function (r, x) { var s = document.createElement('script'); s.src = 'kho-y.js?v=2'; s.onload = r; s.onerror = x; document.head.appendChild(s); }); }
   function y(P) {   // ý đã lưu của tài khoản này, đọc một lần
     return kho || (kho = P.fb().then(function (o) { return o.fs.getDocs(o.fs.query(o.fs.collection(o.db, 'stories'), o.fs.where('uid', '==', P.me().uid), o.fs.where('kieu', '==', 'y'))); }).then(function (s) { var r = {}; s.forEach(function (d) { var x = d.data(); if (x.nhom) r[x.nhom] = x; }); return r; }).catch(function (e) { kho = null; throw e; }));
   }
