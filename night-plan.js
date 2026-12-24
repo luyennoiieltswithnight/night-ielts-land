@@ -62,18 +62,103 @@
     if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; for (var k in f) o[k] = fsVal(f[k]); return o; }
     return null;
   }
+  /* ---------- 24/12: MỞ TRANG NHANH ----------
+     Đọc sớm: mã đăng nhập Firebase Auth cất sẵn trong máy (IndexedDB) đã đủ để hỏi máy chủ, nên hồ sơ và cài đặt được hỏi NGAY khi file này chạy,
+     không đợi thư viện dựng xong rồi mới hỏi (nhanh hơn 0,5–1 giây). Vẫn là dữ liệu mới từ máy chủ, vẫn qua luật bảo mật.
+     Đổi tài khoản, mã bị huỷ hay lỗi gì thì đi đường thường như trước. Nhiều chỗ cùng hỏi hồ sơ trong vài giây thì dùng chung một lần đọc. */
+  var DOCS = 'https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents';
+  var hoSo = null;   // lần đọc hồ sơ gần nhất { uid, luc, p, som, hong }
+  function goi(url, opt, ms) {   // fetch có hạn giờ, quá giờ thì huỷ
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, o = Object.assign({}, opt || {}), t; if (ctl) o.signal = ctl.signal;
+    return new Promise(function (ok, hong) {
+      t = setTimeout(function () { hong(new Error('rest timeout')); if (ctl) ctl.abort(); }, ms);
+      _fetch(url, o).then(function (r) { if (!r.ok) { var e = new Error('rest ' + r.status); e.status = r.status; throw e; } return r.json(); }).then(ok, hong);
+    }).then(function (j) { clearTimeout(t); return j; }, function (e) { clearTimeout(t); throw e; });
+  }
+  function goiBen(url, opt, ms, lai) {   // sau `lai` giây chưa thấy trả lời (mạng kẹt) thì gọi thêm lần nữa, bên nào về trước thì dùng
+    return new Promise(function (ok, hong) {
+      var xong = false, con = 1, hai = false;
+      var duoc = function (v) { xong = true; ok(v); };
+      var thu = function () { if (xong || hai) return; hai = true; con++; goi(url, opt, ms).then(duoc, loi); };
+      var loi = function (e) { con--; if (xong) return; if (!hai && !(e.status >= 400 && e.status < 500)) return thu(); if (con <= 0) { xong = true; hong(e); } };
+      goi(url, opt, ms).then(duoc, loi);
+      setTimeout(thu, lai || 1500);
+    });
+  }
+  function docHoSo(uid, tk, ms) {
+    return goiBen(DOCS + '/users/' + encodeURIComponent(uid), { headers: { Authorization: 'Bearer ' + tk }, cache: 'no-store' }, ms)
+      .then(function (j) { return { exists: function () { return true; }, data: function () { return fsVal({ mapValue: { fields: j.fields || {} } }); } }; },
+        function (e) { if (e.status === 404) return { exists: function () { return false; }, data: function () { return undefined; } }; throw e; });
+  }
+  function maDaLuu() {   // { uid, tk, het, rt } của lần đăng nhập trước, không có thì null
+    return new Promise(function (r) {
+      setTimeout(function () { r(null); }, 700);
+      try {
+        var q = indexedDB.open('firebaseLocalStorageDb');
+        q.onupgradeneeded = function () { try { q.transaction.abort(); } catch (e) {} };   // máy chưa từng đăng nhập: không tạo kho rỗng
+        q.onerror = function (e) { try { e.preventDefault(); } catch (x) {} r(null); };
+        q.onsuccess = function () {
+          var d = q.result;
+          try {
+            if (!d.objectStoreNames.contains('firebaseLocalStorage')) { d.close(); return r(null); }
+            var g = d.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').get('firebase:authUser:' + FB_CONFIG.apiKey + ':[DEFAULT]');
+            g.onsuccess = function () { var v = g.result && g.result.value, x = (v && v.stsTokenManager) || {}; d.close(); r(v && v.uid && (x.accessToken || x.refreshToken) ? { uid: v.uid, tk: x.accessToken || '', het: Number(x.expirationTime) || 0, rt: x.refreshToken || '' } : null); };
+            g.onerror = function () { d.close(); r(null); };
+          } catch (e) { try { d.close(); } catch (x) {} r(null); }
+        };
+      } catch (e) { r(null); }
+    });
+  }
+  var som = maDaLuu().then(function (x) {
+    if (!x || LITE) return x;
+    if (!(x.tk && x.het > Date.now() + 90000)) {   // mã quá 1 tiếng: đổi mã mới (đúng cách thư viện Firebase vẫn làm), chạy song song với thư viện
+      x.tk = ''; if (!x.rt) return null;
+      x.doi = goi('https://securetoken.googleapis.com/v1/token?key=' + FB_CONFIG.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(x.rt) }, 5000)
+        .then(function (j) { if (!j.id_token || (j.user_id && j.user_id !== x.uid)) throw new Error('token'); x.tk = j.id_token; x.het = Date.now() + (Number(j.expires_in) || 3600) * 1000; return x.tk; });
+      x.doi.catch(function () { x.doi = null; });
+    }
+    var h = hoSo = { uid: x.uid, luc: Date.now(), som: 1, p: (x.doi || Promise.resolve(x.tk)).then(function (tk) { return docHoSo(x.uid, tk, 3500); }) };
+    h.p.catch(function () { h.hong = 1; });
+    return x;
+  });
+  function hoiHoSo(user, ms) {
+    var moi = function () {
+      if (hoSo && hoSo.uid === user.uid && !hoSo.som && !hoSo.hong && Date.now() - hoSo.luc < 3000) return hoSo.p;
+      var n = hoSo = { uid: user.uid, luc: Date.now(), p: null };
+      n.p = user.getIdToken().then(function (tk) { return docHoSo(user.uid, tk, ms); }); n.p.catch(function () { n.hong = 1; });
+      return n.p;
+    };
+    var h = hoSo;
+    if (!(h && h.uid === user.uid && !h.hong && Date.now() - h.luc < (h.som ? 8000 : 3000))) return moi();
+    return new Promise(function (ok, hong) {
+      var da = false, thu = function () { if (da) return; da = true; moi().then(ok, hong); };
+      h.p.then(function (v) { da = true; ok(v); }, thu);
+      setTimeout(thu, 1500);
+    });
+  }
   window.nvUserDocREST = function (user, ms) {
-    return Promise.race([
-      user.getIdToken().then(function (tk) {
-        return fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents/users/' + encodeURIComponent(user.uid), { headers: { Authorization: 'Bearer ' + tk }, cache: 'no-store' });
-      }).then(function (r) {
-        if (r.status === 404) return { exists: function () { return false; }, data: function () { return undefined; } };
-        if (!r.ok) throw new Error('rest ' + r.status);
-        return r.json().then(function (j) { var d = fsVal({ mapValue: { fields: j.fields || {} } }); return { exists: function () { return true; }, data: function () { return d; } }; });
-      }),
-      new Promise(function (_, j) { setTimeout(function () { j(new Error('rest timeout')); }, ms || 5000); })
-    ]);
+    ms = ms || 5000;
+    return Promise.race([som.then(function () { return hoiHoSo(user, ms); }), new Promise(function (_, j) { setTimeout(function () { j(new Error('rest timeout')); }, ms); })]);
   };
+  /* hồ sơ đọc sớm của đúng tài khoản này (trang chủ dùng để bỏ màn chào sớm); không có thì null */
+  window.nvHoSoSom = function (uid) { return som.then(function () { var h = hoSo; return h && h.uid === uid ? h.p.then(function (s) { return s.exists() ? s.data() : null; }) : null; }).catch(function () { return null; }); };
+  /* Cài đặt chung: tài liệu công khai, đọc bằng fetch (trước đây đi qua thư viện, mất thêm gần 1 giây ở mọi trang) */
+  var caiDatP = null, caiDatLuc = 0;
+  function docCaiDat() {
+    if (caiDatP && Date.now() - caiDatLuc < 8000) return caiDatP;
+    caiDatLuc = Date.now();
+    caiDatP = goiBen(DOCS + '/publicSettings/main', { cache: 'no-store' }, 4000).then(function (j) { return fsVal({ mapValue: { fields: j.fields || {} } }); });
+    caiDatP.catch(function () { caiDatP = null; });
+    return caiDatP;
+  }
+  if (!LITE) docCaiDat().catch(function () {});
+  /* Ảnh QR riêng của giáo viên nằm ở publicSettings/qr, chỉ tải khi ảnh VietQR (tự điền số tiền) không hiện được */
+  function qrRieng(img) {
+    img.onerror = null;
+    var nhan = function (u) { if (u) img.src = u; else img.style.display = 'none'; };
+    if (settings && settings.qr) return nhan(settings.qr);
+    goi(DOCS + '/publicSettings/qr', {}, 12000).then(function (j) { nhan((fsVal({ mapValue: { fields: j.fields || {} } }) || {}).anh); }).catch(function () { nhan(''); });
+  }
   /* ---------- Firebase ---------- */
   var fbP = null;
   function fb() {
@@ -122,9 +207,11 @@
   function boot() {
     if (initP) return initP;
     initP = fb().then(function (o) {
-      var setP = o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'main')).then(function (s) {
-        settings = s.exists() ? s.data() : {}; settings.moi = Object.assign({}, MOI_SAN, settings.moi || {}); lsSet(LS_SET, settings); showSupportBtn();
-      }).catch(function () {});
+      var nhanCD = function (d) { settings = d || {}; settings.moi = Object.assign({}, MOI_SAN, settings.moi || {}); lsSet(LS_SET, settings); showSupportBtn(); };
+      var setP = docCaiDat().then(nhanCD, function () {
+        var cu = o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'main')).then(function (s) { nhanCD(s.exists() ? s.data() : {}); }).catch(function () {});
+        return settings && settings.aiProxy ? null : cu;   // có bản lưu trên máy thì vào trang luôn, bản mới tới sau
+      });
       var meP = new Promise(function (res) {
         var unsub = o.authM.onAuthStateChanged(o.auth, function (user) {
           unsub();
@@ -291,6 +378,7 @@
     for (var i = 0; i < BANKS.length; i++) if (new RegExp(BANKS[i][0]).test(n)) return BANKS[i][1];
     return '';
   }
+  function anhQR(dq) { return '<img src="' + (dq ? esc(dq) : 'data:,') + '" alt="QR chuyển khoản" onerror="NightPlan.qrRieng(this)">'; }
   function vietQR(st, amount, info) {
     var bin = bankBin(st.bank), acc = String(st.acc || '').replace(/\s/g, '');
     if (!bin || !acc) return '';
@@ -510,7 +598,7 @@
           var hasBank = settings.acc || settings.qr, dq = vietQR(settings, price, code);
           box.innerHTML = hd + status + '<div class="npl-plans">' + cards + '</div>' + nudge + compareHtml() + '<div class="npl-ms' + (SKILL_PLANS[plan] ? ' one' : '') + '">' + chips + '</div>' +
             '<div class="npl-price">' + oldP(price, plan) + '<b>' + money(price) + '</b>' + (plan === 'astra' ? offTag() : '') + '<span>' + months + ' tháng' + (months > 1 ? ' · ≈ ' + money(per) + '/tháng' + (save ? ' · tiết kiệm ' + save + '%' : '') : '') + '</span></div>' +
-            (hasBank ? '<div class="npl-pay">' + (dq ? '<img src="' + esc(dq) + '" alt="QR chuyển khoản"' + (settings.qr ? ' onerror="this.onerror=null;this.src=\'' + esc(settings.qr) + '\'"' : '') + '>' : (settings.qr ? '<img src="' + esc(settings.qr) + '" alt="QR chuyển khoản">' : '')) +
+            (hasBank ? '<div class="npl-pay">' + anhQR(dq) +
               '<div class="npl-kv"><div><span>Ngân hàng</span><b>' + esc(settings.bank || '') + '</b></div>' +
               '<div><span>Số tài khoản</span><b>' + esc(settings.acc || '') + (settings.acc ? copyBtn(settings.acc) : '') + '</b></div>' +
               '<div><span>Chủ tài khoản</span><b>' + esc(settings.holder || '') + '</b></div>' +
@@ -693,7 +781,7 @@
           '<p class="npl-note" style="margin:6px 0 0">Ai trả tiền qua SePay, được giáo viên duyệt / đổi sang Pro · Astra, hoặc tài khoản Pro chưa có key mở web → máy chủ tự lấy 1 key trống ghi vào tài khoản. Kho hết key thì tài khoản vẫn dùng AI qua máy chủ chung như trước.</p></div>' +
           '<label class="npl-f"><span>Số Zalo nhận góp ý / khiếu nại (hiện nút 💬 ở góc trái dưới mọi trang)</span><input class="npl-inp" id="npl-zalo" value="' + esc(s.zalo || '') + '" placeholder="vd: 0912345678 — để trống = ẩn nút"></label>' +
           '<div class="npl-f"><span>Thông tin chuyển khoản hiện cho người mua Pro</span><div class="npl-ok" style="background:#F8F8FB;color:#24242A">' +
-          (s.acc ? esc(s.bank || '') + ' · <b>' + esc(s.acc) + '</b> · ' + esc(s.holder || '') + (s.qr ? ' · có ảnh QR' : '') + (s.acc ? (bankBin(s.bank) ? '<br><span style="color:#047857;font-size:12px">✅ QR tự điền số tiền + nội dung: đang bật</span>' : '<br><span style="color:#E11D48;font-size:12px">⚠️ Không nhận ra tên ngân hàng "' + esc(s.bank || '') + '" để tạo QR tự điền — sửa tên ngân hàng trong Học Phí (vd: Vietcombank, MB Bank, Techcombank)</span>') : '') : 'Chưa có') +
+          (s.acc ? esc(s.bank || '') + ' · <b>' + esc(s.acc) + '</b> · ' + esc(s.holder || '') + (s.qr || s.coQr ? ' · có ảnh QR' : '') + (s.acc ? (bankBin(s.bank) ? '<br><span style="color:#047857;font-size:12px">✅ QR tự điền số tiền + nội dung: đang bật</span>' : '<br><span style="color:#E11D48;font-size:12px">⚠️ Không nhận ra tên ngân hàng "' + esc(s.bank || '') + '" để tạo QR tự điền — sửa tên ngân hàng trong Học Phí (vd: Vietcombank, MB Bank, Techcombank)</span>') : '') : 'Chưa có') +
           '<br><span style="color:#6B6B78;font-size:12px">Lấy tự động từ mục <b>Học Phí → Thông tin chuyển khoản</b> mỗi lần giáo viên bấm Lưu ở đây.</span></div></div>' +
           '<button class="npl-btn" id="npl-save">Lưu cài đặt</button> <span id="npl-msg" class="npl-note"></span>';
         body.querySelector('#npl-save').onclick = function () {
@@ -701,8 +789,9 @@
           o.fs.getDoc(o.fs.doc(o.db, 'tuitionSettings', 'main')).catch(function () { return null; }).then(function (ts) {
             var t = ts && ts.exists() ? ts.data() : {};
             var plans = {}; ['pro', 'astra', 'speaking', 'writing'].forEach(function (k) { plans[k] = {}; monthsOf(k).forEach(function (m) { plans[k][m] = Number(body.querySelector('[data-pp="' + k + m + '"]').value) || PLAN_DEF[k].prices[m]; }); });
-            var rec = { plans: plans, price: plans.astra[1], aiProxy: body.querySelector('#npl-proxy').value.trim(), payServer: body.querySelector('#npl-pay').value.trim(), zalo: body.querySelector('#npl-zalo').value.replace(/[^0-9]/g, ''), bank: t.bank || s.bank || '', acc: t.acc || s.acc || '', holder: t.holder || s.holder || '', qr: t.qr || s.qr || '', updatedAt: Date.now() };
-            return o.fs.setDoc(o.fs.doc(o.db, 'publicSettings', 'main'), rec, { merge: true }).then(function () { settings = Object.assign({}, settings, rec); lsSet(LS_SET, rec); showSupportBtn(); paint(); body.querySelector('#npl-msg').textContent = '✅ Đã lưu'; });
+            var rec = { plans: plans, price: plans.astra[1], aiProxy: body.querySelector('#npl-proxy').value.trim(), payServer: body.querySelector('#npl-pay').value.trim(), zalo: body.querySelector('#npl-zalo').value.replace(/[^0-9]/g, ''), bank: t.bank || s.bank || '', acc: t.acc || s.acc || '', holder: t.holder || s.holder || '', coQr: !!(t.qr || s.qr || s.coQr), updatedAt: Date.now() };
+            var anh = t.qr || s.qr || '', luuQr = anh ? o.fs.setDoc(o.fs.doc(o.db, 'publicSettings', 'qr'), { anh: anh, at: Date.now() }) : Promise.resolve();   // 24/12: ảnh QR nặng 100 KB nằm riêng
+            return luuQr.then(function () { return o.fs.setDoc(o.fs.doc(o.db, 'publicSettings', 'main'), rec, { merge: true }); }).then(function () { settings = Object.assign({}, settings, rec); lsSet(LS_SET, rec); showSupportBtn(); paint(); body.querySelector('#npl-msg').textContent = '✅ Đã lưu'; });
           }).catch(function (e) { btn.disabled = false; body.querySelector('#npl-msg').textContent = 'Lỗi: ' + (e.code || e.message); });
         };
         body.querySelectorAll('[data-pv]').forEach(function (b) {
@@ -854,19 +943,42 @@
     if ('mapValue' in x) { var o = {}, f = x.mapValue.fields || {}; for (var k in f) o[k] = fsVal(f[k]); return o; }
     return null;
   }
-  function lightAttempts(uid, fields, kind) {
-    fields = fields || ['packageId', 'questionId', 'createdAt', 'scores', 'kind'];
-    return idToken().then(function (tok) {
-      var filters = [{ fieldFilter: { field: { fieldPath: 'studentId' }, op: 'EQUAL', value: { stringValue: uid } } }];
-      if (kind) filters.push({ fieldFilter: { field: { fieldPath: 'kind' }, op: 'EQUAL', value: { stringValue: kind } } });
-      var body = { structuredQuery: { from: [{ collectionId: 'speakingAttempts' }], select: { fields: fields.map(function (f) { return { fieldPath: f }; }) },
-        where: filters.length > 1 ? { compositeFilter: { op: 'AND', filters: filters } } : filters[0] } };
-      var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : 0;
-      return _fetch('https://firestore.googleapis.com/v1/projects/night-ielts-land/databases/(default)/documents:runQuery', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined })
-        .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('FS_' + r.status); return r.json(); })
-        .then(function (j) { if (!Array.isArray(j)) throw new Error('FS_BAD'); return j.filter(function (x) { return x && x.document; }).map(function (x) { var o = fsVal({ mapValue: { fields: x.document.fields || {} } }) || {}; o.id = x.document.name.split('/').pop(); return o; }); });
+  /* 24/12: đọc NHẸ một danh sách bất kỳ: chỉ lấy các trường cần dùng. Bài Writing nặng 50–70 KB (đề có ảnh, bài chấm), bài Speaking cũ kèm ghi âm 200 KB,
+     nên trang nào chỉ cần điểm / ngày / trạng thái thì đọc bằng hàm này, đừng getDocs cả kho.
+     loc = { trường: giá trị } (mảng = một trong các giá trị; thêm '>' sau tên trường = lớn hơn). Trả về [{ id, ...trường }]. */
+  function tokenNhanh() {
+    return som.then(function (x) {
+      if (x && x.tk && x.het > Date.now() + 60000) return x.tk;
+      if (!(x && x.doi)) return idToken();
+      return new Promise(function (ok, hong) { var n = 2, loi = function (e) { if (!--n) hong(e); }; x.doi.then(ok, loi); idToken().then(ok, loi); });   // mã đang đổi: ai xong trước dùng trước
     });
   }
+  function gt(v) { return typeof v === 'number' ? (v % 1 ? { doubleValue: v } : { integerValue: String(v) }) : typeof v === 'boolean' ? { booleanValue: v } : { stringValue: String(v) }; }
+  function gonDoc(d) { var o = fsVal({ mapValue: { fields: d.fields || {} } }) || {}; o.id = d.name.split('/').pop(); return o; }
+  function hoiNhe(duoi, body) {
+    var hoi = function (tok) { return goiBen(DOCS + duoi, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) }, 30000, 8000); };
+    return tokenNhanh().then(hoi).catch(function (e) { if (e.status === 401 || e.status === 403) return idToken().then(hoi); throw e; })
+      .then(function (j) { if (!Array.isArray(j)) throw new Error('FS_BAD'); return j; });
+  }
+  function lightDocs(kho, loc, truong, toi) {
+    var L = Object.keys(loc || {}).filter(function (k) { return loc[k] != null; }).map(function (k) {
+      var v = loc[k], hon = k.slice(-1) === '>', ten = hon ? k.slice(0, -1) : k;
+      return { fieldFilter: { field: { fieldPath: ten }, op: hon ? 'GREATER_THAN' : Array.isArray(v) ? 'IN' : 'EQUAL', value: Array.isArray(v) ? { arrayValue: { values: v.map(gt) } } : gt(v) } };
+    });
+    var q = { from: [{ collectionId: kho }], select: { fields: truong.map(function (f) { return { fieldPath: f }; }) } };
+    if (L.length) q.where = L.length > 1 ? { compositeFilter: { op: 'AND', filters: L } } : L[0];
+    if (toi) q.limit = toi;
+    return hoiNhe(':runQuery', { structuredQuery: q }).then(function (j) { return j.filter(function (x) { return x && x.document; }).map(function (x) { return gonDoc(x.document); }); });
+  }
+  /* đọc nhẹ nhiều tài liệu theo id (vd. tên của một loạt học viên) → { id: {...} }, id không tồn tại thì không có trong kết quả */
+  function lightGet(kho, ids, truong) {
+    var ra = {}, dau = DOCS.slice(DOCS.indexOf('projects/')) + '/' + kho + '/', doan = [];
+    for (var i = 0; i < ids.length; i += 200) doan.push(ids.slice(i, i + 200));
+    return Promise.all(doan.map(function (d) {
+      return hoiNhe(':batchGet', { documents: d.map(function (id) { return dau + id; }), mask: { fieldPaths: truong } }).then(function (j) { j.forEach(function (x) { if (x && x.found) { var o = gonDoc(x.found); ra[o.id] = o; } }); });
+    })).then(function () { return ra; });
+  }
+  function lightAttempts(uid, fields, kind) { return lightDocs('speakingAttempts', { studentId: uid, kind: kind || null }, fields || ['packageId', 'questionId', 'createdAt', 'scores', 'kind']); }
   var __chargeP = null;
   function groqFetch(url, init, skill) {
     if (!ONE_KEY && hasRealKey(init)) return _fetch(url, init);
@@ -978,7 +1090,7 @@
   }
   function payBlock(price, code) {
     var dq = vietQR(settings, price, code);
-    return '<div class="npl-pay">' + (dq ? '<img src="' + esc(dq) + '" alt="QR chuyển khoản">' : (settings.qr ? '<img src="' + esc(settings.qr) + '" alt="QR chuyển khoản">' : '')) +
+    return '<div class="npl-pay">' + anhQR(dq) +
       '<div class="npl-kv"><div><span>Ngân hàng</span><b>' + esc(settings.bank || '') + '</b></div>' +
       '<div><span>Số tài khoản</span><b>' + esc(settings.acc || '') + (settings.acc ? copyBtn(settings.acc) : '') + '</b></div>' +
       '<div><span>Chủ tài khoản</span><b>' + esc(settings.holder || '') + '</b></div>' +
@@ -1180,7 +1292,7 @@
     FREE_LESSONS: FREE_LESSONS, init: boot, role: role, effRole: effRole, me: function () { return me; }, settings: function () { return settings; },
     freeOK: freeOK, proxyOK: function () { var r = role(); return r === 'pro' || (ONE_KEY && (r === 'admin' || r === 'student')); }, courseAccess: courseAccess, lessonFree: lessonFree,
     openUpgrade: openUpgrade, openAdmin: openAdmin, skillPlan: function (u) { return skillPlan(u); }, pendingCount: pendingCount, isTeacher: function (u) { return isTeacher(u || me); }, classOnly: function () { return classOnly(); }, tierOf: tierOf, payApi: payApi, fb: fb, TEACHER_PRICES: TEACHER_PRICES, teacherPrice: teacherPrice, openTeacherBuy: openTeacherBuy, money: function (n) { return money(n); },
-    groqFetch: groqFetch, tts: tts, idToken: idToken, lightAttempts: lightAttempts, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
+    groqFetch: groqFetch, tts: tts, idToken: idToken, lightAttempts: lightAttempts, lightDocs: lightDocs, lightGet: lightGet, qrRieng: qrRieng, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
   };
   /* Nút "Góp ý · Khiếu nại" -> mở Zalo của giáo viên (số nhập trong 👑 Tài khoản → Cài đặt) */
   function zaloNum() { var z = String((settings && settings.zalo) || '').replace(/[^0-9]/g, ''); return z.length >= 9 ? z : ''; }

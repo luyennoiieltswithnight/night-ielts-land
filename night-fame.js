@@ -48,7 +48,7 @@
       var user = o.auth.currentUser || o.user;
       if (!user) { meP = null; return null; }
       o.user = user;
-      return o.fs.getDoc(o.fs.doc(o.db, 'users', o.user.uid)).then(function (s) {
+      return (window.nvUserDocREST ? window.nvUserDocREST(o.user) : Promise.reject()).catch(function () { return o.fs.getDoc(o.fs.doc(o.db, 'users', o.user.uid)); }).then(function (s) {
         var d = s.exists() ? s.data() : {};
         return { uid: o.user.uid, name: o.user.displayName || d.name || '', photo: o.user.photoURL || d.photo || '', role: d.role || 'user', o: o };
       }).catch(function () { return { uid: o.user.uid, name: o.user.displayName || '', photo: o.user.photoURL || '', role: 'user', o: o }; });
@@ -721,7 +721,7 @@
       var o = u.o, isT = u.role === 'admin';
       Promise.all([
         isT ? Promise.resolve({}) : o.fs.getDoc(o.fs.doc(o.db, 'fame', u.uid)).then(function (s) { return s.exists() ? s.data() : {}; }).catch(function () { return {}; }),
-        o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'main')).then(function (s) { return s.exists() ? s.data() : {}; }).catch(function () { return {}; }),
+        (window.NightPlan ? window.NightPlan.init().then(function () { return window.NightPlan.settings() || {}; }) : o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'main')).then(function (s) { return s.exists() ? s.data() : {}; })).catch(function () { return {}; }),
         o.fs.getDoc(o.fs.doc(o.db, 'checkins', u.uid + '_' + dayKey())).then(function (s) { return s.exists(); }).catch(function () { return false; }),
         moment(o)
       ]).then(function (r) {

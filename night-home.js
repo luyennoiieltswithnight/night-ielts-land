@@ -121,8 +121,18 @@
   function goalKey() { return 'nv-goal:' + ST.uid; }
   async function load() {
     var f = ST.fs, uid = ST.uid, out = { listening: null, reading: null, writing: null, speaking: null, n: {} };
-    var q = function (col, field) { return f.getDocs(f.query(f.collection(f.db, col), f.where(field, '==', uid))).catch(function () { return null; }); };
-    var res = await Promise.all([q('testAttempts', 'uid'), q('speakingAttempts', 'studentId'), q('assignments', 'studentId'), f.getDoc(f.doc(f.db, 'users', uid)).catch(function () { return null; })]);
+    /* 24/12: chỉ đọc điểm và ngày. Trước đây đọc NGUYÊN mọi bài nói (kèm file ghi âm) và mọi bài viết (kèm ảnh đề): người luyện nhiều phải tải
+       10–300 MB mỗi lần mở trang chủ, mọi thứ khác trên trang phải xếp hàng chờ. Đường cũ chỉ còn để dự phòng (và bỏ qua mảnh ghi âm). */
+    var P = window.NightPlan, goi = function (L) { return L.map(function (x) { return { data: function () { return x; } }; }); };
+    var q = function (col, field, them) { return f.getDocs(f.query.apply(null, [f.collection(f.db, col), f.where(field, '==', uid)].concat(them || []))).catch(function () { return null; }); };
+    var nhe = function (col, loc, truong, cu) { return P && P.lightDocs ? P.lightDocs(col, loc, truong).then(goi).catch(function (e) { console.warn('Đọc nhẹ lỗi:', col, e); return cu(); }) : cu(); };
+    var TN = ['createdAt', 'scores.overall', 'kind'];
+    var res = await Promise.all([
+      nhe('testAttempts', { uid: uid }, ['kind', 'at', 'band', 'total', 'score'], function () { return q('testAttempts', 'uid'); }),
+      nhe('speakingAttempts', { studentId: uid, kind: ['attempt', 'mockTest', 'realScore'] }, TN, function () { return q('speakingAttempts', 'studentId', [f.where('kind', '==', 'attempt')]); })
+        .then(function (L) { return L && L.length < 12 && P && P.lightDocs ? P.lightDocs('speakingAttempts', { studentId: uid }, TN).then(goi).catch(function () { return L; }) : L; }),   // ít bài: hỏi thêm cả bài rất cũ chưa ghi loại
+      nhe('assignments', { studentId: uid }, ['kind', 'ai.overall', 'submittedAt', 'createdAt', 'completedAt', 'completed'], function () { return q('assignments', 'studentId'); }),
+      (window.nvHoSoSom ? window.nvHoSoSom(uid) : Promise.resolve(null)).then(function (d) { return d ? { exists: function () { return true; }, data: function () { return d; } } : P.idToken().then(function () { return P.fb(); }).then(function (o) { return window.nvUserDocREST(o.auth.currentUser); }); }).catch(function () { return f.getDoc(f.doc(f.db, 'users', uid)); }).catch(function () { return null; })]);
     var cut = Date.now() - 120 * 864e5;
     /* Reading / Listening: trung bình tối đa 3 lần nộp cả đề gần nhất; chưa nộp cả đề thì ước tính từ các phần đã chấm */
     var tests = { listening: { full: [], part: [] }, reading: { full: [], part: [] } };
@@ -236,8 +246,11 @@
       css(); promo(); giftPromo();
       if (ST.uid === uid && ST.data) return render();
       ST.uid = uid; ST.fs = fs; ST.data = null; ST.goal = LS('nv-goal:' + uid); ST.editing = false;
+      var KHOA = 'nv-band2:' + uid, cu = LS(KHOA), dau = '';   // 24/12: hiện ngay số liệu lần mở trước, có số mới thì vẽ lại
+      if (cu && cu.data && cu.data.n && cu.data.hist) { ST.data = cu.data; ST.goal = ST.goal || cu.goal || null; dau = JSON.stringify([ST.data, ST.goal]); }
       render();
-      load().then(render).catch(function (e) { console.warn('NightHome', e); ST.data = { n: {} }; render(); });
+      load().then(function () { if (ST.uid !== uid) return; var moi = JSON.stringify([ST.data, ST.goal]); LS(KHOA, { data: ST.data, goal: ST.goal }); if (moi !== dau) render(); })
+        .catch(function (e) { console.warn('NightHome', e); if (!ST.data) { ST.data = { n: {} }; render(); } });
     },
     promo: function () { css(); promo(); giftPromo(); },
     unmount: function () { ST.uid = null; ST.data = null; ['nv-band', 'nv-progress'].forEach(function (id) { var el = document.getElementById(id); if (el) el.innerHTML = ''; }); }

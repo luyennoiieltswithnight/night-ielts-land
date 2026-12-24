@@ -34,12 +34,19 @@ self.addEventListener('fetch', (e) => {
   if (!same && !NV_CDN.test(url)) return;
   if (NV_SKIP.test(url)) return;
   const immutable = !same || /[?&]v=/.test(url) || /\/khoahoc\/img\//.test(url);
-  // 23/12: JS / CSS của chính web: vẫn mở ngay từ máy, nhưng luôn hỏi lại mạng ở nền -> lỡ sửa file mà quên đổi ?v= thì lần tải sau vẫn có bản mới
+  // JS / CSS của chính web: mở ngay từ máy. Vẫn hỏi lại mạng ở nền để lỡ sửa file mà quên đổi ?v= thì lần sau có bản mới, nhưng:
+  // 24/12: mỗi file chỉ hỏi lại 30 phút một lần và chờ trang tải xong đã. Trước đó MỌI lần mở trang đều hỏi lại MỌI file; cứ có bản web mới là
+  // GitHub coi tất cả là file mới, máy học viên tải lại hết, giành mạng với chính trang đang mở.
   if (same && /\.(js|css)\?/.test(url)) {
     e.respondWith(caches.open(NV_CACHE).then((c) => c.match(req).then((hit) => {
-      const net = fetch(url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => { if (res && res.ok) return c.put(req, res.clone()).catch(() => {}).then(() => res); return res; });
-      if (!hit) return net;
-      e.waitUntil(net.catch(() => {}));
+      const luu = (res) => {
+        if (!res || !res.ok) return res;
+        const h = new Headers(res.headers); h.set('x-nv-luc', String(Date.now())); h.delete('content-encoding'); h.delete('content-length');
+        return res.clone().blob().then((b) => c.put(req, new Response(b, { status: 200, headers: h }))).catch(() => {}).then(() => res);
+      };
+      const mang = () => fetch(url, { cache: 'no-cache', credentials: 'same-origin' });
+      if (!hit) return mang().then((res) => { e.waitUntil(Promise.resolve(luu(res)).catch(() => {})); return res; });
+      if (!(Date.now() - Number(hit.headers.get('x-nv-luc') || 0) < 30 * 60e3)) e.waitUntil(new Promise((r) => setTimeout(r, 5000)).then(mang).then(luu).catch(() => {}));
       return hit;
     })));
     return;

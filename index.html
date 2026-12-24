@@ -585,14 +585,14 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261224e"></script>
-<script src="night-class.js?v=20261213a" defer></script>
-<script src="night-home.js?v=1d"></script>
+<script src="night-plan.js?v=20261224f"></script>
+<script src="night-class.js?v=20261224a" defer></script>
+<script src="night-home.js?v=1e"></script>
 <script src="night-wall.js?v=5"></script>
 <script src="night-costs.js?v=3"></script>
 <script src="night-incidents.js?v=1"></script>
 <script src="night-moi.js?v=8"></script>
-<script src="night-fame.js?v=20261212fs"></script>
+<script src="night-fame.js?v=20261224a"></script>
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 </head>
 <body class="text-gray-700 antialiased font-sans pb-12">
@@ -2711,6 +2711,23 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             catch (e) { if (!shown) throw e; console.warn('Không cập nhật được từ máy chủ:', e); }
         }
 
+        // 24/12: như swrDocs nhưng CHỈ tải các trường cần dùng. Một bài Writing nặng 50–70 KB (đề có ảnh, bài AI chấm),
+        // tài khoản giáo viên trước đây kéo cả kho (36 MB) mỗi lần mở trang chủ chỉ để đếm chấm đỏ. Đọc nhẹ lỗi thì quay về cách cũ.
+        // khoa = tên bản lưu nhỏ trong máy (localStorage) để mở trang là hiện ngay; để trống = không lưu.
+        const BAI_NHE = ['studentId', 'kind', 'title', 'packageTitle', 'packageId', 'link', 'status', 'completed', 'completedVia', 'completedAt', 'submittedAt', 'lastPlayedAt', 'gradedAt', 'updatedAt', 'createdAt', 'expiresAt', 'deadlineAt',
+            'percent', 'vocabList', 'completedIndices', 'doneCount', 'totalCount', 'scoreText', 'teacherSeenSubmission', 'studentSeenGraded', 'notifiedAt', 'reminderCount', 'ai.overall'];
+        async function swrNhe(khoa, kho, loc, truong, q, onData) {
+            const goi = L => ({ empty: !L.length, forEach: f => L.forEach(x => f({ id: x.id, data: () => x })) });
+            if (!(window.NightPlan && NightPlan.lightDocs)) return swrDocs(q, onData);
+            if (khoa) try { const c = JSON.parse(localStorage.getItem(khoa) || 'null'); if (Array.isArray(c) && c.length) onData(goi(c), true); } catch (e) {}
+            let L;
+            try { L = await NightPlan.lightDocs(kho, loc, truong); }
+            catch (e) { console.warn('Đọc nhẹ lỗi, dùng cách cũ:', e); return swrDocs(q, onData); }
+            if (khoa) try { const t = JSON.stringify(L); if (t.length < 400000) localStorage.setItem(khoa, t); else localStorage.removeItem(khoa); } catch (e) {}
+            await authReady;
+            onData(goi(L), false);
+        }
+
         // Bridge cho các <script> cổ điển phía trên (ví dụ confirmDeleteTest, dùng để
         // xoá bài trực tiếp trên GitHub) dùng được Firestore — vốn chỉ import được ở
         // đây (script type="module").
@@ -2961,7 +2978,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             const q = query(collection(db, "assignments"), where("studentId", "==", uid));
             let lastSig = '';
             let serverRows = null;
-            await swrDocs(q, (snap, fromCache) => {
+            await swrNhe('nv-bai:' + uid, 'assignments', { studentId: uid }, BAI_NHE, q, (snap, fromCache) => {
                 const now = Date.now();
                 const rows = [];
                 snap.forEach(docSnap => {
@@ -3025,7 +3042,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             await authReady;
             try {
                 const q = query(collection(db, "assignments"), where("studentId", "==", uid), where("kind", "==", "writing"));
-                const snap = await getDocs(q);
+                let snap; try { snap = (await NightPlan.lightDocs('assignments', { studentId: uid, kind: 'writing' }, ['status', 'studentSeenGraded', 'createdAt', 'expiresAt'])).map(x => ({ data: () => x })); } catch (e0) { snap = await getDocs(q); }   // 24/12: đọc nhẹ
                 let count = 0;
                 const now = Date.now();
                 snap.forEach(d => {
@@ -3517,12 +3534,12 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             pb.classList.toggle('hidden', !showPro); pb.classList.toggle('flex', showPro);
             if (role === 'admin') setTimeout(window.refreshPlanBadge, 1500);
             if (window.NightFame) NightFame.mount(document.getElementById('night-fame-strip'));
-            window.__planReady = (showPro && window.NightPlan) ? NightPlan.init().then(me => {
-                const r = NightPlan.role();
-                const sk = NightPlan.skillPlan && NightPlan.skillPlan(me);
-                document.getElementById('user-pro-label').textContent = (r === 'pro' || sk) && me ? NightPlan.planName(me) + ' đến ' + new Date(me.role === 'pro' ? me.proUntil : (me.viaT && me.viaT.until) || me.proUntil).toLocaleDateString('vi-VN') : 'Nâng cấp';
-                document.getElementById('user-role').textContent = r === 'pro' ? (NightPlan.tierOf(me) === 'pro' ? 'Pro' : 'Astra') : sk ? NightPlan.planName(me) : 'Thành viên';
-            }).catch(() => {}) : Promise.resolve();
+            window.__planReady = (showPro && window.NightPlan) ? NightPlan.init().then(veNhanGoi).catch(() => {}) : Promise.resolve();
+        }
+        function veNhanGoi(me) {
+            const r = NightPlan.effRole(me), sk = me && NightPlan.skillPlan && NightPlan.skillPlan(me);
+            document.getElementById('user-pro-label').textContent = (r === 'pro' || sk) && me ? NightPlan.planName(me) + ' đến ' + new Date(me.role === 'pro' ? me.proUntil : (me.viaT && me.viaT.until) || me.proUntil).toLocaleDateString('vi-VN') : 'Nâng cấp';
+            document.getElementById('user-role').textContent = r === 'pro' ? (NightPlan.tierOf(me) === 'pro' ? 'Pro' : 'Astra') : sk ? NightPlan.planName(me) : 'Thành viên';
         }
         function showStudentButtons(uid, docUrl, hwDocUrl) {
             ['student-progress-btn', 'student-mywords-btn'].forEach(id => { const el = document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex'); });
@@ -3609,6 +3626,14 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
         let __sess = null;
         try { __sess = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); } catch (e) {}
         if (__sess && __sess.uid) applySignedIn(__sess);
+        // 24/12: hồ sơ mới nhất từ máy chủ thường về trước cả lúc Google đăng nhập xong (night-plan.js đọc sớm). Khớp với phiên đang hiện thì
+        // điền nhãn gói rồi bỏ màn chào luôn. Đổi gói / đổi quyền / gói qua lớp giáo viên thì giữ màn chào, đi đường thường bên dưới.
+        if (__sess && __sess.uid && window.nvHoSoSom) nvHoSoSom(__sess.uid).then(d => {
+            const k = x => [x.role || 'user', x.tier || '', Number(x.proUntil) || 0].join('|');
+            if (!d || d.viaT || d.tPlan || __uiUid !== __sess.uid || k(d) !== k(__sess)) return;
+            if (d.role !== 'admin' && d.role !== 'student') veNhanGoi(d);
+            window.__bootDone();
+        }).catch(() => {});
 
         onAuthStateChanged(auth, async (user) => {
             if (!user) {
@@ -3961,6 +3986,11 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             const ids = [...new Set(__progAssign.map(d => d.data.studentId).filter(id => id && !__progStudents[id] && !__progTried.has(id)))];
             if (!ids.length) return;
             ids.forEach(id => __progTried.add(id));
+            // 24/12: hỏi tên cả loạt bằng 1 lần đọc nhẹ (trước đây mỗi người 1 lần đọc nguyên hồ sơ)
+            if (window.NightPlan && NightPlan.lightGet) return NightPlan.lightGet('users', ids, ['name', 'email', 'orderName', 'docUrl', 'hwDocUrl', 'teacherSeenAt']).then(m => {
+                ids.forEach(id => { __progExtra[id] = m[id] || { name: 'Tài khoản đã xoá' }; });
+                Object.assign(__progStudents, __progExtra); __progSig = ''; window.__progRebuild && window.__progRebuild();
+            }).catch(e => console.warn('Không đọc được tên học viên:', e));
             Promise.all(ids.map(id => getDoc(doc(db, 'users', id)).then(s => { __progExtra[id] = s.exists() ? s.data() : { name: 'Tài khoản đã xoá' }; }).catch(() => { __progExtra[id] = { name: 'Học sinh (không đọc được tên)' }; })))
                 .then(() => { Object.assign(__progStudents, __progExtra); __progSig = ''; window.__progRebuild && window.__progRebuild(); });
         }
@@ -4031,10 +4061,10 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 const sig = JSON.stringify(rows.map(r => [r.id, r.isDone, r.isNew, r.percent, r.status, r.doneCount])) + JSON.stringify(students.map(s => [s.studentId, s.docUrl]));
                 if (sig !== __progSig) { __progSig = sig; if (onUpdate) onUpdate(); }
             };
-            const pS = swrDocs(query(collection(db, "users"), where('role', 'in', ['student', 'pro'])), snap => {
+            const pS = swrNhe('', 'users', { role: ['student', 'pro'] }, ['name', 'email', 'orderName', 'docUrl', 'hwDocUrl', 'teacherSeenAt', 'role'], query(collection(db, "users"), where('role', 'in', ['student', 'pro'])), snap => {
                 const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); Object.assign(m, __progExtra); __progStudents = m; build(); fillMissingStudents();
             });
-            const pA = swrDocs(collection(db, "assignments"), (snap, fromCache) => {
+            const pA = swrNhe('', 'assignments', {}, BAI_NHE, collection(db, "assignments"), (snap, fromCache) => {
                 const list = [], now = Date.now();
                 snap.forEach(d => {
                     const a = d.data();
