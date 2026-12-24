@@ -1,0 +1,31 @@
+# Tách ảnh đề Writing (giáo viên thay trong "Sửa đề") ra file tĩnh để trang Writing mở nhanh. Xem tools/writing-img/lay.py
+name: Ảnh đề Writing
+on:
+  schedule:
+    - cron: '20 18 * * *'   # 1:20 sáng VN
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/writing-img/**']
+permissions:
+  contents: write
+concurrency:
+  group: writing-img
+  cancel-in-progress: false
+jobs:
+  lay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/writing-img
+            writing-img
+      - run: python3 tools/writing-img/lay.py
+      - run: |
+          git config user.name "Night IELTS"; git config user.email "luyennoiieltswithnight@users.noreply.github.com"
+          git add --sparse writing-img
+          git diff --cached --quiet && echo "Không có gì thay đổi" && exit 0
+          git commit -q -m "Ảnh đề Writing: cập nhật file ảnh"
+          git pull --rebase -q && git push -q
