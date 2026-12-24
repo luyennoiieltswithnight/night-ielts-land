@@ -60,11 +60,45 @@
     });
   };
 
+  /* ---------- đọc nhanh (24/12) ----------
+     Thư viện Firestore đầy đủ phải mở một đường nối riêng rồi mới đọc được: mất 0,6–0,9 giây đầu, mạng chập chờn thì kẹt tới 10 giây.
+     Đọc một lần (getDoc, getDocs, đếm) đi bằng bản "lite", mỗi lần đọc là một lệnh fetch thường. Ghi và nghe trực tiếp vẫn dùng bản đầy đủ.
+     Bản lite lỗi hoặc 6 giây chưa xong thì tự quay về bản đầy đủ. Các trang vẫn gọi NK.fs như cũ, chỉ dùng where / orderBy / limit trong câu hỏi. */
+  function docNhanh(f, L) {
+    var F = f.fs, G, db; if (!L) return F;
+    try { db = L.getFirestore(f.auth.app); } catch (e) { return F; }
+    G = Object.assign({}, F);
+    ['where', 'orderBy', 'limit'].forEach(function (k) { G[k] = function () { return { ten: k, a: [].slice.call(arguments) }; }; });
+    G.query = function (kho) { return { kho: kho, c: [].slice.call(arguments, 1) }; };
+    var dung = function (M, d, q) {
+      var goc = q.kho || q, k = M === F ? goc : M.collection(d, goc.path);
+      return q.kho ? M.query.apply(null, [k].concat(q.c.map(function (x) { return M[x.ten].apply(null, x.a); }))) : k;
+    };
+    var thu = function (nhe, du) {
+      return new Promise(function (ok, hong) {
+        var xong = false, quay = function (e) {
+          if (xong) return; xong = true;
+          if (e && /permission-denied|failed-precondition|invalid-argument/.test(e.code || '')) return hong(e);   // luật không cho / câu hỏi sai: đọc lại cũng vậy
+          if (e) console.warn('Đọc nhanh lỗi, dùng thư viện đầy đủ:', e.code || e.message);
+          du().then(ok, hong);
+        };
+        Promise.resolve().then(nhe).then(function (v) { if (!xong) { xong = true; ok(v); } }, quay);
+        setTimeout(quay, 6000);
+      });
+    };
+    G.getDoc = G.getDocFromServer = function (r) { return thu(function () { return L.getDoc(L.doc(db, r.path)); }, function () { return F.getDoc(r); }); };
+    G.getDocs = G.getDocsFromServer = function (q) { return thu(function () { return L.getDocs(dung(L, db, q)); }, function () { return F.getDocs(dung(F, f.db, q)); }); };
+    if (F.getCountFromServer) G.getCountFromServer = function (q) { return thu(function () { return L.getCount(dung(L, db, q)); }, function () { return F.getCountFromServer(dung(F, f.db, q)); }); };
+    G.onSnapshot = function () { var a = [].slice.call(arguments); if (a[0] && a[0].kho) a[0] = dung(F, f.db, a[0]); return F.onSnapshot.apply(null, a); };
+    return G;
+  }
+
   /* ---------- đăng nhập + quyền ---------- */
   function the(nd) { var h = NK.$('#nk-cho') || NK.$('.nk-than'); if (h) h.innerHTML = '<div class="nk-cho">' + nd + '</div>'; if (window.NightPet) NightPet.mount(h); }
   NK.mo = async function (o) {
     o = o || {};
-    var f = await NightPlan.fb(); NK.f = f; NK.fs = f.fs; NK.db = f.db; NK.auth = f.auth;
+    var hoSo = NightPlan.init(), lite = import(V + 'firestore-lite.js').catch(function () { return null; });   // hỏi hồ sơ, cài đặt và nạp thư viện cùng lúc, khỏi chờ nhau
+    var f = await NightPlan.fb(); NK.f = f; NK.db = f.db; NK.auth = f.auth; NK.fs = docNhanh(f, await lite);
     try { if (window.NightLogin) NightLogin.complete(f.auth, f.authM); } catch (e) {}
     await new Promise(function (r) { var u = f.authM.onAuthStateChanged(f.auth, function () { r(); setTimeout(function () { u && u(); }, 0); }); });
     if (!f.auth.currentUser) {
@@ -74,7 +108,7 @@
       f.authM.onAuthStateChanged(f.auth, function (u) { if (u) location.reload(); });
       return new Promise(function () {});
     }
-    var me = await NightPlan.init();
+    var me = await hoSo;
     NK.uid = f.auth.currentUser.uid; NK.me = me || { uid: NK.uid, role: 'user' }; NK.vai = NightPlan.role(); NK.admin = NK.me.role === 'admin';
     var cai = (NightPlan.settings() || {}).moi || {}, bat = o.co ? !!cai[o.co] : !o.thu, nh = NK.$('.nk-thu');
     if (nh) { if (!NK.admin) nh.remove(); else { nh.textContent = bat ? 'Đang mở cho học viên' : 'Đang thử, chỉ admin thấy'; nh.classList.add('hien'); } }

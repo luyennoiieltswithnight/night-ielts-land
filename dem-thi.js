@@ -25,11 +25,19 @@
     S.toi = toi; S.ky = toi.filter(k => !k.thu); S.qua = qua;
     const p = new URLSearchParams(location.search), id = p.get('id'); S.xem = id ? toi.concat(qua).find(k => k.id === id) || await F.getDoc(ref(id)).then(d => d.exists() ? Object.assign({ id: d.id }, d.data()) : null).catch(() => null) : null;
     S.nay = S.xem && S.xem.den > now ? S.xem : (S.ky[0] || null); S.truoc = S.xem && S.xem.den <= now ? S.xem : qua.find(k => !k.thu && k.den <= now) || null;
-    if (S.nay) { const [c, k, L] = await Promise.all([F.getDoc(ref(S.nay.id, 'cho', NK.uid)).catch(() => null), F.getDoc(ref(S.nay.id, 'kq', NK.uid)).catch(() => null), docs(F.query(NK.kho('exams', S.nay.id, 'cho'), F.orderBy('at', 'desc'), F.limit(6))).then(L => L.reverse()).catch(() => [])]); S.cho = c && c.exists() ? c.data() : null; S.kq = k && k.exists() ? k.data() : null; S.chodoi = L; } else { S.cho = S.kq = null; S.chodoi = []; }
-    S.dk = {}; S.so = {};   // mình đã đăng ký đêm nào, mỗi đêm bao nhiêu bạn (đếm trên máy chủ, không tải cả danh sách)
+    S.dk = {}; S.so = {}; S.cho = S.kq = null; S.chodoi = [];   // dk = mình đã đăng ký đêm nào, so = mỗi đêm bao nhiêu bạn (đếm trên máy chủ, không tải cả danh sách)
+    const mot = r => F.getDoc(r).then(d => d.exists() ? d.data() : null).catch(() => null);
     const dem1 = id => (F.getCountFromServer ? F.getCountFromServer(NK.kho('exams', id, 'cho')).then(r => r.data().count) : docs(NK.kho('exams', id, 'cho')).then(L => L.length)).catch(() => null);
-    await Promise.all(S.toi.slice(0, 6).map(async e => { const [c, n] = await Promise.all([S.nay && e.id === S.nay.id ? S.cho : F.getDoc(ref(e.id, 'cho', NK.uid)).then(d => d.exists() ? d.data() : null).catch(() => null), dem1(e.id)]); if (c) S.dk[e.id] = c; S.so[e.id] = n; }));
-    if (S.truoc) { S.kqTruoc = await F.getDoc(ref(S.truoc.id, 'kq', NK.uid)).then(d => d.exists() ? d.data() : null).catch(() => null); if (!S.truoc.bang) S.truoc.tamBang = await tamXep(S.truoc.id); if (S.kqTruoc) S.baiTruoc = await F.getDoc(ref(S.truoc.id, 'bai', NK.uid)).then(d => d.exists() ? d.data() : null).catch(() => null); }
+    const cacDem = S.toi.slice(0, 6), viec = cacDem.map(async e => { const [c, n] = await Promise.all([mot(ref(e.id, 'cho', NK.uid)), dem1(e.id)]); if (c) S.dk[e.id] = c; S.so[e.id] = n; });   // 24/12: hỏi hết một lượt thay vì lần lượt
+    if (S.nay) viec.push((async () => {
+      const [k, L] = await Promise.all([mot(ref(S.nay.id, 'kq', NK.uid)), docs(F.query(NK.kho('exams', S.nay.id, 'cho'), F.orderBy('at', 'desc'), F.limit(6))).then(L => L.reverse()).catch(() => [])]); S.kq = k; S.chodoi = L;
+      if (!cacDem.some(e => e.id === S.nay.id)) { const c = await mot(ref(S.nay.id, 'cho', NK.uid)); if (c) S.dk[S.nay.id] = c; }
+    })());
+    if (S.truoc) viec.push((async () => {
+      const [kq, tam] = await Promise.all([mot(ref(S.truoc.id, 'kq', NK.uid)), S.truoc.bang ? null : tamXep(S.truoc.id)]); S.kqTruoc = kq; if (tam) S.truoc.tamBang = tam;
+      if (kq) S.baiTruoc = await mot(ref(S.truoc.id, 'bai', NK.uid));
+    })());
+    await Promise.all(viec); if (S.nay) S.cho = S.dk[S.nay.id] || null;
     if (S.kq && S.nay) S.tam = await tamXep(S.nay.id); else S.tam = null;
     if (S.truoc && S.baiTruoc && !S.truoc.thu) ghiLichSu(S.truoc, S.baiTruoc).catch(e => console.warn(e));
   }
@@ -287,6 +295,6 @@
     NK.bang('<h2>Câu nhiều bạn sai nhất</h2><p class="nk-mo" style="font-weight:600">' + B.length + ' bài nộp. Dùng để chữa trực tiếp sau giờ thi.</p>' + de.phan.filter(p => p.k === 'listening' || p.k === 'reading').map(p => { const L = []; for (let n = p.tu; n <= p.den; n++) { const K = p.k[0] + n, s = B.filter(b => b.dung && b.dung[K] === 0), C2 = {}; s.forEach(b => { const t = (b.tl && b.tl[K]) || 'bỏ trống'; C2[t] = (C2[t] || 0) + 1; }); L.push([n, s.length, Object.entries(C2).sort((a, b) => b[1] - a[1])[0]]); } return '<h3>' + (p.k === 'listening' ? 'Listening' : 'Reading') + '</h3>' + L.sort((a, b) => b[1] - a[1]).slice(0, 8).filter(x => x[1]).map(x => '<div class="saic"><span style="width:58px">Câu ' + x[0] + '</span><i style="width:' + Math.round(x[1] / B.length * 38) + '%"></i>' + Math.round(x[1] / B.length * 100) + '%<span class="nk-mo" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">hay chọn: ' + esc(x[2] ? x[2][0] : '') + '</span></div>').join('') + '<a class="nk-nut nho" style="margin-top:10px" target="_blank" rel="noopener" href="' + esc(p.url) + (p.k === 'reading' ? '?p=' + p.p : '') + '">Mở đề để chữa</a>'; }).join(''), { rong: true });
   }
 
-  try { await NK.mo({ ten: 'Đêm thi Chủ nhật', co: 'demthi' }); await doGio(); await doc(); ve(); window.__DT = { S, chot }; if (new URLSearchParams(location.search).get('id') && S.nay && S.nay.thu && S.nay.id === new URLSearchParams(location.search).get('id')) scrollTo(0, 0); }
+  try { await Promise.all([NK.mo({ ten: 'Đêm thi Chủ nhật', co: 'demthi' }), doGio()]); await doc(); ve(); window.__DT = { S, chot }; if (new URLSearchParams(location.search).get('id') && S.nay && S.nay.thu && S.nay.id === new URLSearchParams(location.search).get('id')) scrollTo(0, 0); }
   catch (e) { console.error(e); than.innerHTML = '<div class="nk-cho"><span data-night="lolang" data-px="5"></span>Chưa mở được phòng thi. Kiểm tra mạng rồi tải lại trang nhé.<button class="nk-nut dam" onclick="location.reload()">Tải lại</button></div>'; NightPet.mount(than); }
 })();
