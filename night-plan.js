@@ -319,10 +319,15 @@
     }
     if (k === 'pro') {   // Bệnh án dùng đủ, mấy món còn lại dùng thử
       if (m.benhan) L.splice(L.length - 1, 0, 'Bệnh án lỗi đầy đủ');
-      var thu = [m.chuyen ? '3 chuyện trong Kho chuyện' : '', m.khoy ? '3 nhóm ý Writing' : '', m.giongminh ? 'nghe 10 câu đúng bằng giọng của bạn' : '', m.demthi ? '1 đêm thi đủ 4 kỹ năng' : ''].filter(Boolean);
+      var thu = [m.chuyen ? '3 chuyện trong Kho chuyện' : '', m.khoy ? '3 nhóm ý Writing' : '', m.giongminh ? 'nghe 10 câu đã sửa bằng giọng của bạn' : '', m.demthi ? '1 đêm thi đủ 4 kỹ năng' : ''].filter(Boolean);
       if (thu.length) L.splice(L.length - 1, 0, 'Dùng thử: ' + thu.join(', '));
     }
     return L.filter(Boolean);
+  }
+  /* mấy món Pro mới chỉ được dùng thử, lên Astra là dùng đủ */
+  function themAstra() {
+    var m = (settings && settings.moi) || {}, t = [m.chuyen ? 'Kho chuyện không giới hạn' : '', m.khoy ? 'đủ 12 nhóm ý Writing' : '', m.giongminh ? 'nghe câu đã sửa bằng giọng của bạn mỗi ngày' : '', m.demthi ? 'đêm thi đủ 4 kỹ năng mỗi tháng' : ''].filter(Boolean);
+    return t.length ? ', ' + t.join(', ') : ' + chép chính tả Listening';
   }
   function monthsOf(plan) { return SKILL_PLANS[plan] ? [1] : MONTHS; }
   /* đổi gói công bằng: thời gian còn lại của gói cũ quy ra tiền theo giá 1 tháng rồi đổi sang gói mới */
@@ -499,7 +504,7 @@
           }).join('');
           var sw = planPrice('speaking', 1) + planPrice('writing', 1), ast = planPrice('astra', 1), pp1 = planPrice('pro', 1);
           var nudge = SKILL_PLANS[plan] ? '<div class="npl-nudge"><span>Mua lẻ cả Speaking + Writing = <b>' + money(sw) + '</b>/tháng. ' + (ast - sw > 0 ? 'Thêm <b>' + money(ast - sw) + '</b>' : 'Cùng giá đó') + ' là có <b>Astra</b>: cả hai kỹ năng + 5 khoá học + chép chính tả.</span><button type="button" data-plan="astra">Chọn Astra</button></div>'
-            : plan === 'pro' ? '<div class="npl-nudge"><span>Thêm <b>' + money(ast - pp1) + '</b>/tháng là có <b>Astra</b>: mở thêm cả 5 khoá học + chép chính tả Listening.</span><button type="button" data-plan="astra">Chọn Astra</button></div>' : '';
+            : plan === 'pro' ? '<div class="npl-nudge"><span>Thêm <b>' + money(ast - pp1) + '</b>/tháng là có <b>Astra</b>: mở thêm cả 5 khoá học' + themAstra() + '.</span><button type="button" data-plan="astra">Chọn Astra</button></div>' : '';
           var chips = monthsOf(plan).map(function (m) {
             var pr = planPrice(plan, m), bs = planPrice(plan, 1) * m, sv = bs > pr ? Math.round((1 - pr / bs) * 100) : 0;
             return '<button type="button" class="npl-m' + (months === m ? ' on' : '') + '" data-m="' + m + '">' + (m === 3 ? '<span class="npl-hot">Phổ biến</span>' : '') + '<b>' + m + ' tháng</b>' + oldP(pr, plan) + '<span>' + money(pr) + '</span>' + (sv ? '<small>tiết kiệm ' + sv + '%</small>' : '<small>&nbsp;</small>') + '</button>';
