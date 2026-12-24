@@ -47,7 +47,7 @@
     if (S.ho) h.push('<div class="nk-vien" style="margin-bottom:12px">Đang xem của ' + esc(me.name || me.email || 'học sinh') + '</div>');
     const dai = S.A.length && Date.now() - S.A[0].createdAt > 34 * DAY;
     h.push('<section class="mot"><img src="' + NK.hinh('kaidan_woman_noboru') + '" alt="">' + (dai ? '<div class="doi"><button data-tat="0" class="' + (S.tat ? '' : 'on') + '">30 ngày qua</button><button data-tat="1" class="' + (S.tat ? 'on' : '') + '">Từ ngày đầu</button></div>' : '') +
-      '<h2>' + (T.n === 0 ? '30 ngày qua hơi vắng' : T.du && tang >= .15 ? 'Lên ' + f1(tang) + ' band rồi đó, ' + esc(ten) : T.n < 4 ? 'Mới bắt đầu thôi, ' + esc(ten) : 'Bạn đã nói tiếng Anh ' + T.ngay + ' ngày, ' + esc(ten)) + '</h2><p>' + (T.n === 0 ? 'Chưa có bài Speaking nào được chấm trong 30 ngày này. Bài cũ và tiến độ vẫn còn nguyên.' : S.tat ? 'Tính từ bài đầu tiên ngày ' + ngayVN(S.A[0].createdAt) + ' tới hôm nay.' : 'Tính từ ngày ' + ngayVN(T.moc) + ' tới hôm nay.') + '</p>' +
+      '<h2>' + (T.n === 0 ? '30 ngày qua hơi vắng' : T.du && tang >= .15 ? 'Lên ' + f1(tang) + ' band rồi đó, ' + esc(ten) : T.n < 4 ? 'Mới bắt đầu thôi, ' + esc(ten) : 'Bạn đã học ' + T.ngay + ' ngày, ' + esc(ten)) + '</h2><p>' + (T.n === 0 ? 'Chưa có bài Speaking nào được chấm trong 30 ngày này. Bài cũ và tiến độ vẫn còn nguyên.' : S.tat ? 'Tính từ bài đầu tiên ngày ' + ngayVN(S.A[0].createdAt) + ' tới hôm nay.' : 'Tính từ ngày ' + ngayVN(T.moc) + ' tới hôm nay.') + '</p>' +
       (T.n ? '<div class="dem"><div><b data-so="' + Math.max(1, Math.round(T.phut)) + '">0</b><span>phút nói</span></div><div><b data-so="' + T.tu + '">0</b><span>từ tiếng Anh</span></div><div><b data-so="' + T.n + '">0</b><span>câu trả lời</span></div><div><b data-so="' + T.ngay + '">0</b><span>ngày có học</span></div></div>' : '') + '</section>');
     if (T.du) {
       const tot = T.len.filter(x => x.tot).slice(0, 4), hang = tot.length ? tot : T.len.slice(0, 3);
@@ -123,7 +123,7 @@
     const [A, hs, thi, viet, st] = await Promise.all([NightPlan.lightAttempts(S.uid, ['createdAt', 'scores', 'edits', 'transcript', 'questionText', 'packageId', 'questionId', 'audioMetrics', 'fluency.words', 'fluency.wordsPerMinute', 'audioHf', 'audioChunkCount', 'audioMime'], 'attempt'),
       NK.fs.getDoc(NK.ref('users', S.uid)).then(d => d.exists() ? d.data() : {}).catch(() => ({})), lay('testAttempts', [W('uid', '==', S.uid)]), lay('assignments', [W('studentId', '==', S.uid), W('kind', '==', 'writing')]), S.ho ? [] : lay('stories', [W('uid', '==', S.uid)])]);
     S.A = A.filter(a => a.createdAt && diem(a)).sort((a, b) => a.createdAt - b.createdAt); S.hs = hs; S.thi = thi; S.viet = viet.filter(v => v.ai && v.ai.overall).map(v => ({ at: Number(v.submittedAt) || Number(v.ai.gradedAt) || 0, b: Number(v.ai.overall) }));
-    if (st.length) { const o = new Set(); st.forEach(s => (s.maps && s.maps.fc2026q3 || []).forEach(m => o.add(m.i))); S.kho = { phu: o.size, n: st.length }; }
+    const st2 = st.filter(s => s.kieu !== 'y'); if (st2.length) { const o = new Set(); st2.forEach(s => (s.maps && s.maps.fc2026q3 || []).forEach(m => o.add(m.i))); S.kho = { phu: o.size, n: st2.length }; }
     ve(); window.__NL = { anh, S };
   } catch (e) { console.error(e); than.innerHTML = '<div class="nk-cho"><span data-night="lolang" data-px="5"></span>Chưa mở được trang này. Kiểm tra mạng rồi tải lại nhé.<button class="nk-nut dam" onclick="location.reload()">Tải lại</button></div>'; NightPet.mount(than); }
 })();

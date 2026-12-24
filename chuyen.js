@@ -8,7 +8,7 @@
   const DE = F.p2.map((x, i) => { const k = NHAN[i] || []; return { i: i, en: x.t, vi: k[0] || x.t.replace(/^Describe (an?|the|your)?\s*/i, ''), n: k[1] || 't', img: k[2] || 'book_2458', card: x.card, cue: x.cue || [], ex: x.ex || '', q: x.q || [] }; });
   const N = DE.length, NHOM = { n: 'Người', c: 'Nơi chốn', t: 'Trải nghiệm', d: 'Đồ vật, ý tưởng' }, MAU = ['#E8E9FD', '#FFF0D9', '#E1F4EC', '#FDE9EF', '#E3F1FB', '#F3E9FB'];
   const S = { chuyen: [], best: {}, homnay: {}, moc: 6, ngay: '', loc: 'tat', mau: false, moi: {} };
-  const than = $('#than');
+  const than = $('#than'); let khung = than;
   const goiId = i => BO + '_p23_' + ('0' + (i + 1)).slice(-2);
   const bia = c => NK.hinh((BIA[c.bia] || BIA.sach)[0]);
   const viet = n => n.charAt(0).toUpperCase() + n.slice(1);
@@ -54,7 +54,7 @@
       g.slice(0, S.chuyen.length ? 3 : 8).map(x => '<button class="sach goi" data-loai="' + x.g.k + '"><div class="bia"><img src="' + NK.hinh(x.g.img) + '" alt=""></div><div class="nd"><b>' + esc(x.g.t) + '</b><small>Gợi ý, thường mở ' + x.n + ' đề</small></div></button>').join('') + '</div>';
     h += '<div class="nk-h2" id="bando">' + N + ' đề Part 2 <small>' + esc(F.name) + ', ' + esc(F.range) + '</small></div><div class="loc">' +
       [['tat', 'Tất cả', N], ['noi', 'Nói được', o.noi], ['co', 'Có chuyện, chưa nói', o.co], ['trong', 'Còn trống', o.trong], ['n', NHOM.n], ['c', NHOM.c], ['t', NHOM.t], ['d', NHOM.d]].map(x => '<button data-loc="' + x[0] + '" class="' + (S.loc === x[0] ? 'on' : '') + '">' + x[1] + (x[2] != null ? '<em>' + x[2] + '</em>' : '') + '</button>').join('') + '</div><div class="do" id="do"></div>';
-    than.innerHTML = h; veDo();
+    khung.innerHTML = h; veDo();
   }
   function oDe(i, moi) { const d = DE[i], s = tt(i), c = cua(i); return '<button class="o ' + s + ' ' + d.n + (moi ? ' moi' : '') + '" data-de="' + i + '"' + (moi ? ' style="animation-delay:' + moi + 'ms"' : '') + '><img src="' + NK.hinh(d.img) + '" alt="" loading="lazy">' + (s === 'noi' ? '<span class="nhan">' + S.best[i].toFixed(1) + '</span>' : c.length > 1 ? '<span class="nhan" title="' + c.length + ' chuyện dùng được cho đề này">' + c.length + '</span>' : '') + '<span>' + esc(d.vi) + '</span></button>'; }
   function veDo() {
@@ -226,9 +226,14 @@
     const [hs, st, at] = await Promise.all([NK.hoSo(),
       NK.fs.getDocs(NK.fs.query(NK.kho('stories'), NK.fs.where('uid', '==', NK.uid))).then(s => { const a = []; s.forEach(d => a.push(Object.assign({ id: d.id }, d.data()))); return a.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0)); }).catch(e => { console.warn(e); return []; }),
       NightPlan.lightAttempts(NK.uid, ['packageId', 'questionId', 'createdAt', 'scores'], 'attempt').catch(() => [])]);
-    S.chuyen = st; const il = hs.ielts || {}; S.ngay = il.date || ''; const g = Number(il.goal); S.moc = g >= 4.5 && g <= 9 ? g : 6;
+    S.chuyen = st.filter(c => c.kieu !== 'y'); const il = hs.ielts || {}; S.ngay = il.date || ''; const g = Number(il.goal); S.moc = g >= 4.5 && g <= 9 ? g : 6;
     const nay = NK.ngay(); at.forEach(a => { const m = String(a.packageId || '').match(new RegExp('^' + BO + '_p23_(\\d+)$')), o = a.scores && Number(a.scores.overall); if (!m || a.questionId !== 'q0' || !o) return; const i = +m[1] - 1; if (!DE[i]) return; S.best[i] = Math.max(S.best[i] || 0, o); if (NK.ngay(a.createdAt) === nay) S.homnay[i] = Math.max(S.homnay[i] || 0, o); });
-    const p = new URLSearchParams(location.search); if (p.get('mau') === '1') await mau(true); else ve();
+    const p = new URLSearchParams(location.search), mY = (NightPlan.settings().moi || {}).khoy, mC = (NightPlan.settings().moi || {}).chuyen;
+    if (window.NV_Y && (mY || NK.admin)) {   // tab thứ hai: Kho ý cho Writing Task 2
+      NV_Y.nap(st.filter(c => c.kieu === 'y')); than.innerHTML = '<div class="tab3" role="tablist"><button role="tab" data-tb="c">Chuyện cho Speaking</button><button role="tab" data-tb="y">Ý cho Writing</button></div><div id="kC"></div><div id="kY" hidden></div>'; khung = $('#kC');
+      const sang = t => { NK.$$('.tab3 button').forEach(b => { b.classList.toggle('on', b.dataset.tb === t); b.setAttribute('aria-selected', b.dataset.tb === t); }); $('#kC').hidden = t !== 'c'; $('#kY').hidden = t !== 'y'; const nh = $('.nk-thu'); if (nh && NK.admin) nh.textContent = (t === 'y' ? mY : mC) ? 'Đang mở cho học viên' : 'Đang thử, chỉ admin thấy'; if (t === 'y') NV_Y.mo($('#kY')); }; $('.tab3').onclick = e => { const b = e.target.closest('[data-tb]'); if (b) sang(b.dataset.tb); }; sang(p.get('tab') === 'y' ? 'y' : 'c');
+    }
+    if (p.get('mau') === '1') await mau(true); else ve();
     if (p.get('de')) moDe(Number(p.get('de')));
   } catch (e) { console.error(e); than.innerHTML = '<div class="nk-cho"><span data-night="lolang" data-px="5"></span>Chưa mở được kho chuyện. Kiểm tra mạng rồi tải lại trang nhé.<button class="nk-nut dam" onclick="location.reload()">Tải lại</button></div>'; NightPet.mount(than); }
 })();

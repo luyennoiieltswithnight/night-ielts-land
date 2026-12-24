@@ -8,6 +8,7 @@
   var MON = [
     { k: 'thutruoc', t: 'Cho thử trước rồi mới hiện giá', d: 'Khách chưa có bài nào được chấm mà mở bảng giá thì được mời thử 1 câu trước.', link: 'speaking.html?packageId=fc2026q3_p1_01&q=0&xemthu=1' },
     { k: 'chuyen', t: 'Kho chuyện', d: 'Kể chuyện thật, web chỉ ra trả lời được đề Part 2 nào.', link: 'chuyen.html' },
+    { k: 'khoy', t: 'Kho ý cho Writing', d: '140 đề Task 2 thi thật gom vào 12 nhóm. Mỗi nhóm học viên có sẵn 3 ý và 1 ví dụ của mình. Nằm trong Kho chuyện.', link: 'chuyen.html?tab=y' },
     { k: 'benhan', t: 'Bệnh án lỗi', d: 'Lỗi hay mắc khi nói, viết và bẫy hay dính khi đọc, nghe. Chữa bằng chính câu của mình.', link: 'benh-an.html' },
     { k: 'nhinlai', t: '30 ngày qua bạn lên được gì', d: 'Hiện cho người sắp hết gói hoặc vừa hết gói.', link: 'nhin-lai.html' },
     { k: 'demthi', t: 'Đêm thi Chủ nhật', d: 'Cả web làm chung một đề, có bảng xếp hạng. Mở là có thông báo ra điện thoại học viên khi tới lịch.', link: 'dem-thi.html' },
