@@ -371,7 +371,7 @@ function demThiMo_() { const c = fsGetFields_('publicSettings/main'); return !!(
 function gioVN_(ms) { const h = Utilities.formatDate(new Date(ms), 'Asia/Ho_Chi_Minh', 'H:mm'); return h.replace(/:00$/, 'h').replace(':', 'h'); }
 function demThiKe_(tu, den) {
   if (!demThiMo_()) return null;
-  return runQuery('exams', [['at', 'GREATER_THAN', tu], ['at', 'LESS_THAN_OR_EQUAL', den]], ['at', 'ten', 'thu', 'phut']).filter(k => !k.thu)[0] || null;
+  return runQuery('exams', [['at', 'GREATER_THAN', tu], ['at', 'LESS_THAN_OR_EQUAL', den]], ['at', 'ten', 'thu', 'phut', 'loi']).filter(k => !k.thu)[0] || null;
 }
 function demThi_() {
   const now = Date.now(), P = PropertiesService.getScriptProperties();
