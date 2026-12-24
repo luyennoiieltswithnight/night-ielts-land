@@ -585,7 +585,7 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261224g"></script>
+<script src="night-plan.js?v=20261224h"></script>
 <script src="night-class.js?v=20261224a" defer></script>
 <script src="night-home.js?v=1e"></script>
 <script src="night-wall.js?v=5"></script>
@@ -2716,12 +2716,12 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
         // khoa = tên bản lưu nhỏ trong máy (localStorage) để mở trang là hiện ngay; để trống = không lưu.
         const BAI_NHE = ['studentId', 'kind', 'title', 'packageTitle', 'packageId', 'link', 'status', 'completed', 'completedVia', 'completedAt', 'submittedAt', 'lastPlayedAt', 'gradedAt', 'updatedAt', 'createdAt', 'expiresAt', 'deadlineAt',
             'percent', 'vocabList', 'completedIndices', 'doneCount', 'totalCount', 'scoreText', 'teacherSeenSubmission', 'studentSeenGraded', 'notifiedAt', 'reminderCount', 'ai.overall'];
-        async function swrNhe(khoa, kho, loc, truong, q, onData) {
+        async function swrNhe(khoa, kho, loc, truong, q, onData, hoi) {   // hoi (tuỳ chọn): hàm tự đọc, thay cho lightDocs
             const goi = L => ({ empty: !L.length, forEach: f => L.forEach(x => f({ id: x.id, data: () => x })) });
             if (!(window.NightPlan && NightPlan.lightDocs)) return swrDocs(q, onData);
             if (khoa) try { const c = JSON.parse(localStorage.getItem(khoa) || 'null'); if (Array.isArray(c) && c.length) onData(goi(c), true); } catch (e) {}
             let L;
-            try { L = await NightPlan.lightDocs(kho, loc, truong); }
+            try { L = await (hoi ? hoi() : NightPlan.lightDocs(kho, loc, truong)); }
             catch (e) { console.warn('Đọc nhẹ lỗi, dùng cách cũ:', e); return swrDocs(q, onData); }
             if (khoa) try { const t = JSON.stringify(L); if (t.length < 400000) localStorage.setItem(khoa, t); else localStorage.removeItem(khoa); } catch (e) {}
             await authReady;
@@ -2833,6 +2833,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
         function logProgressEntry(uid, assignmentId, entry, completedAtMs) {
             const now = Date.now();
             const at = completedAtMs || now;
+            __nkGhi++;
             return setDoc(doc(db, 'progressLog', uid + '_' + assignmentId), Object.assign({
                 studentId: uid,
                 assignmentId: assignmentId,
@@ -3077,11 +3078,20 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
         // tự dọn các dòng đã quá 1 năm trước khi hiển thị.
         // ==========================================
         const KIND_ICON = { writing: '✍️', reading: '📖', listening: '🎧', assigned: '📂', vocab: '🔤' };
+        // 24/12: nhật ký làm bài đọc nhẹ; nhiều chỗ hỏi trong 15 giây thì dùng chung một lần đọc (trước đây trang chủ học viên đọc cả kho này 3 lần).
+        const NHAT_KY = ['studentId', 'assignmentId', 'kind', 'title', 'resultText', 'completedAt', 'expiresAt', 'practice', 'summary'];
+        let __nhatKy = null, __nkGhi = 0;   // __nkGhi: số dòng vừa ghi thêm trong lần mở trang này
+        function docNhatKy(uid, moi) {
+            if (!moi && __nhatKy && __nhatKy.uid === uid && Date.now() - __nhatKy.luc < 15000) return __nhatKy.p;
+            const h = __nhatKy = { uid: uid, luc: Date.now(), p: NightPlan.lightDocs('progressLog', { studentId: uid }, NHAT_KY) };
+            h.p.catch(() => { if (__nhatKy === h) __nhatKy = null; });
+            return h.p;
+        }
         // onUpdate (tuỳ chọn): gọi ngay với bản lưu trên máy, rồi gọi lại với bản mới từ máy chủ
         async function loadStudentProgressLog(uid, onUpdate) {
             const q = query(collection(db, 'progressLog'), where('studentId', '==', uid));
             let result = [];
-            await swrDocs(q, (snap, fromCache) => {
+            await swrNhe(uid === window.__currentUid ? 'nv-nk:' + uid : '', 'progressLog', null, null, q, (snap, fromCache) => {
                 const now = Date.now();
                 const entries = [];
                 snap.forEach(d => {
@@ -3096,16 +3106,19 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                 entries.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
                 result = entries;
                 if (onUpdate) onUpdate(entries, fromCache);
-            });
+            }, () => docNhatKy(uid));
             return result;
         }
         let __myLogCache = null;
         async function getMyProgressLog(uid, fresh) {
             if (__myLogCache && !fresh) return __myLogCache;
-            await authReady;
-            const snap = await getDocs(query(collection(db, 'progressLog'), where('studentId', '==', uid)));
-            const out = [];
-            snap.forEach(d => out.push(Object.assign({ __id: d.id }, d.data())));
+            let out = [];
+            try { out = (await docNhatKy(uid)).map(x => Object.assign({ __id: x.id }, x)); }
+            catch (e) {
+                await authReady;
+                const snap = await getDocs(query(collection(db, 'progressLog'), where('studentId', '==', uid)));
+                snap.forEach(d => out.push(Object.assign({ __id: d.id }, d.data())));
+            }
             __myLogCache = out;
             return out;
         }
@@ -3322,7 +3335,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                         expiresAt: a.createdAt + PROGRESS_LOG_TTL_MS
                     }).catch(() => {}));
                 });
-                await Promise.all(writes);
+                await Promise.all(writes); __nkGhi += writes.length;
                 try { localStorage.setItem(flag, '1'); } catch (e) {}
             } catch (e) { console.warn('Không bù được lịch sử Speaking:', e); }
         }
@@ -3358,7 +3371,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
                     completedAt: at, expiresAt: at + PROGRESS_LOG_TTL_MS
                 }).catch(() => {}));
             });
-            await Promise.all(writes);
+            await Promise.all(writes); __nkGhi += writes.length;
             try { localStorage.setItem(flag, '1'); } catch (e) {}
         }
 
@@ -3380,8 +3393,8 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             await heatP;
             await backfillSpeakingPractice(uid);
             await backfillLocalTestHistory(uid);
-            // có thể vừa ghi thêm dòng mới (bài vừa xong, bù dữ liệu) -> vẽ lại bảng từ máy chủ
-            try { const sn = await getDocs(query(collection(db, 'progressLog'), where('studentId', '==', uid))); const e = []; sn.forEach(d => e.push(d.data())); e.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)); paintHeat(e); } catch (e) {}
+            // vừa ghi thêm dòng mới (bài vừa xong, bù dữ liệu) -> đọc lại và vẽ lại bảng
+            if (__nkGhi) try { const e = (await docNhatKy(uid, true)).slice(); e.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)); paintHeat(e); } catch (e) {}
         }
 
         function renderStudentProgressList(entries) {

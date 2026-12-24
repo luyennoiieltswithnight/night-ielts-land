@@ -648,7 +648,8 @@
     });
     function load() {
       return Promise.all([
-        o.fs.getDocs(o.fs.collection(o.db, 'users')).then(function (s) { users = []; s.forEach(function (d) { var u = d.data(); u.uid = d.id; users.push(u); }); }),
+        lightDocs('users', {}, ['name', 'email', 'photo', 'orderName', 'role', 'tier', 'proUntil', 'createdAt', 'groqKey', 'viaT', 'tPlan', 'buys', 'docUrl', 'hwDocUrl', 'courses']).then(function (L) { users = L.map(function (u) { u.uid = u.id; return u; }); })   // 24/12: hơn 3.400 tài khoản, chỉ lấy phần bảng này dùng
+          .catch(function () { return o.fs.getDocs(o.fs.collection(o.db, 'users')).then(function (s) { users = []; s.forEach(function (d) { var u = d.data(); u.uid = d.id; users.push(u); }); }); }),
         o.fs.getDocs(o.fs.query(o.fs.collection(o.db, 'proRequests'), o.fs.where('status', '==', 'pending'))).then(function (s) { reqs = []; s.forEach(function (d) { var r = d.data(); r.uid = d.id; reqs.push(r); }); reqs.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); }); })
       ]);
     }

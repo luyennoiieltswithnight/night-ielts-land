@@ -1163,10 +1163,13 @@ function intro() {
   const puffs = side => Array.from({ length: 9 }, (_, i) => { const sz = 22 + (i * 7) % 16; return `<b style="width:${sz}vh;height:${sz}vh;top:${i * 12 - 4}vh;${side}:${-sz / 2 + 2 + (i % 3) * 2}vh"></b>`; }).join('');
   g.innerHTML = `<div class="half L"><div class="core"></div>${puffs('right')}</div><div class="half R"><div class="core"></div>${puffs('left')}</div>`;
   document.body.appendChild(g);
+  // 24/12: hôm nay đã xem màn mở đầu rồi thì lần sau chỉ chờ dữ liệu, khỏi chạy đủ 2,7 giây
+  let lau = 2700; try { const h = today(); if (localStorage.getItem('vuon-intro') === h) lau = 450; localStorage.setItem('vuon-intro', h); } catch (e) {}
+  if (lau < 1000) d.querySelector('.prog i').style.transitionDuration = '.45s';
   requestAnimationFrame(() => requestAnimationFrame(() => { d.querySelector('.prog i').style.width = '100%'; }));
   const t0 = Date.now();
-  const ready = () => { if (Date.now() - t0 < 2700 || (S.user && S.ok && !S.data)) return setTimeout(ready, 150); d.classList.add('ready'); };
-  setTimeout(ready, 2700);
+  const ready = () => { if (Date.now() - t0 < lau || (S.user && S.ok && !S.data)) return setTimeout(ready, 100); d.classList.add('ready'); };
+  setTimeout(ready, lau);
   const enter = () => {
     if (!d.classList.contains('ready') || g.classList.contains('close')) return;
     if (window.NVMusic && NVMusic.on()) NVMusic.start(); /* lần chạm này mở khoá âm thanh trên iPhone/iPad */
