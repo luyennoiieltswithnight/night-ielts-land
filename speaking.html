@@ -669,13 +669,13 @@ html,body{background-color:#B9BCF4!important;background-image:repeating-linear-g
 #studentHomeView .ni-panel-label:before{content:"";width:12px;height:12px;border-radius:999px;background:var(--peach);flex:none}
 @media (prefers-reduced-motion:reduce){.ni-shell *,.ni-shell *:before,.ni-shell *:after,.ni-header:before{animation:none!important;transition:none!important}}
 </style>
-<script src="night-plan.js?v=20261224b"></script>
+<script src="night-plan.js?v=20261224g"></script>
 <script>window.NV_TTS_DEFAULT = 'us-f';</script>
 <script src="/tts-pref.js?v=14"></script>
 <script src="/karaoke.js?v=1"></script>
 <script>function nvKara(id,b){var el=document.getElementById(id);if(!el)return;if(!window.NightKara)return speakText(el.textContent);var R=NightKara.attach(el,b);if(R&&b)b.click();}</script>
 <script src="pron-detail.js?v=10"></script>
-<script src="night-fame.js?v=20261212fs"></script>
+<script src="night-fame.js?v=20261224a"></script>
 </head>
 <body class="antialiased" style="font-family:'Plus Jakarta Sans',sans-serif;">
 
@@ -2638,6 +2638,11 @@ Is it better to read a physical book or an e-book?"></textarea>
     try { const sn = await withTimeout(getDocs(q), 20000, NET_SLOW_MSG); onData(sn, false); }
     catch (e) { if (!shown) throw e; console.warn('Không cập nhật được từ máy chủ:', e); }
   }
+  // 24/12: danh sách học sinh để giao bài: chỉ cần tên + Gmail
+  async function swrHs(onData) {
+    try { const L = await NightPlan.lightDocs('users', { role: ['student', 'pro'] }, ['name', 'email']); onData({ forEach: f => L.forEach(x => f({ id: x.id, data: () => x })) }); }
+    catch (e) { console.warn('Đọc nhẹ lỗi, dùng cách cũ:', e); return swrDocs(query(collection(db, 'users'), where('role', 'in', ['student', 'pro'])), onData); }
+  }
   async function cacheFirstDoc(ref) {
     if (!IS_APPLE_MOBILE) { try { const c = await withTimeout(getDocFromCache(ref), 1000); if (c.exists()) return c; } catch (e) {} }
     await authReady;
@@ -3429,7 +3434,7 @@ Is it better to read a physical book or an e-book?"></textarea>
 
     const studentSelect = document.getElementById('spStudentSelect');
     const classSelect = document.getElementById('spClassSelect');
-    const p1 = swrDocs(query(collection(db, 'users'), where('role', 'in', ['student', 'pro'])), snap => {
+    const p1 = swrHs(snap => {
       const keep = studentSelect.value;
       let opts = '<option value="">-- Chọn học sinh --</option>';
       snap.forEach(d => { const stu = d.data(); if (stu.name) __names[d.id] = stu.name; opts += '<option value="' + d.id + '">' + escapeHtml(stu.name || '') + ' (' + escapeHtml(stu.email || '') + ')</option>'; });
@@ -3547,11 +3552,21 @@ Is it better to read a physical book or an e-book?"></textarea>
   }
   function wireSpSelection() {
     const root = document.getElementById('spResultsList');
-    root.querySelectorAll('.sp-check[data-att]').forEach(cb => cb.addEventListener('change', refreshSpDeleteBar));
-    root.querySelectorAll('.sp-check-all').forEach(all => all.addEventListener('change', () => {
-      root.querySelectorAll('.sp-check[data-att][data-stu="' + CSS.escape(all.dataset.stu) + '"]').forEach(b => { b.checked = all.checked; });
-      refreshSpDeleteBar();
-    }));
+    if (!root.__noi) {
+      root.__noi = true;
+      root.addEventListener('change', e => {
+        const all = e.target.closest('.sp-check-all');
+        if (all) {
+          fillSpGroup(all.closest('details[data-stu]'));   // chọn hết khi chưa mở: dựng danh sách trước rồi mới tích
+          root.querySelectorAll('.sp-check[data-att][data-stu="' + CSS.escape(all.dataset.stu) + '"]').forEach(b => { b.checked = all.checked; });
+        }
+        if (e.target.closest('.sp-check')) refreshSpDeleteBar();
+      });
+      root.addEventListener('toggle', e => {
+        const d = e.target; if (!d.open) return;
+        if (d.dataset.stu) fillSpGroup(d); else if (d.dataset.ct) fillSpDetail(d);
+      }, true);
+    }
     refreshSpDeleteBar();
   }
   window.spClearSelection = function () {
@@ -3588,45 +3603,50 @@ Is it better to read a physical book or an e-book?"></textarea>
     await loadTeacherResults(false);
   };
 
-  // Chỉ tải các lần làm (nhẹ, chữ + điểm). File ghi âm (nặng, nhiều MB) chỉ tải khi bấm "Nghe ghi âm".
-  let __spLegacyAll = false;   // giáo viên bấm "hiện cả lần luyện cũ" thì tải cả kho như trước
+  // 24/12: danh sách kết quả chỉ tải điểm + tên câu hỏi của 7 ngày gần nhất (bấm nút để xem lùi thêm). Bài đầy đủ chỉ tải khi mở đúng bài đó.
+  // Trước đây trang tải NGUYÊN mọi bài nói của cả web (gần 12.000 bài, khoảng 300 MB) mỗi lần giáo viên mở Speaking.
+  let __spNgay = 7;
+  let __spMoc = null;   // mốc "đã xem tới đâu" của lần mở tab này: giữ nguyên tới khi rời trang để nhãn MỚI không tự mất
   let __spItems = [];
+  const SP_NHE = ['studentId', 'kind', 'createdAt', 'packageId', 'questionId', 'packageTitle', 'questionText', 'scores.overall', 'scores.partial', 'audioChunkCount', 'audioHf', 'expiresAt', 'reviewedAt', 'studentSeenReview'];
   async function loadTeacherResults(markSeen) {
     if (markSeen === undefined) markSeen = true;
     const el = document.getElementById('spResultsList');
-    const now = Date.now();
-    const q = __spLegacyAll ? collection(db, 'speakingAttempts') : query(collection(db, 'speakingAttempts'), where('kind', '==', 'attempt'));
-    let lastSig = '';
+    const now = Date.now(), tu = now - __spNgay * 864e5;
     try {
-      await swrDocs(q, (snap, fromCache) => {
-        const items = [];
-        snap.forEach(d => {
-          const a = d.data();
-          if (a.expiresAt && now > a.expiresAt) { if (!fromCache) deleteDoc(doc(db, 'speakingAttempts', d.id)).catch(() => {}); return; }
-          if (a.kind === 'audioChunk' || a.kind === 'realScore') return;
-          items.push(Object.assign({ id: d.id }, a));
-        });
-        const sig = items.map(x => x.id).join('|');
-        if (sig === lastSig) return;
-        lastSig = sig;
-        __spItems = items;
-        paintTeacherResults();
-      });
+      let L;
+      try { L = await NightPlan.lightDocs('speakingAttempts', { 'createdAt>': tu }, SP_NHE); }
+      catch (e) { console.warn('Đọc nhẹ lỗi, dùng cách cũ:', e); L = []; (await getDocs(query(collection(db, 'speakingAttempts'), where('createdAt', '>', tu)))).forEach(d => L.push(Object.assign({ __du: true }, d.data(), { id: d.id }))); }
+      const cu = {}; __spItems.forEach(x => { if (x.__du) cu[x.id] = x; });
+      __spItems = L.filter(a => {
+        if (a.expiresAt && now > a.expiresAt) { deleteDoc(doc(db, 'speakingAttempts', a.id)).catch(() => {}); return false; }
+        return !a.kind || a.kind === 'attempt';
+      }).map(a => cu[a.id] ? Object.assign(cu[a.id], a) : a);
+      if (__spMoc === null) __spMoc = getSpResultsLastSeen();
+      paintTeacherResults();
       if (markSeen) setSpResultsLastSeen(now);
     } catch (e) {
+      console.warn(e);
       el.innerHTML = '<p class="font-bold text-center py-8" style="color:var(--incorrect-color);">Lỗi khi tải kết quả.</p>';
     }
   }
-  window.loadLegacyAttempts = function () { __spLegacyAll = true; loadTeacherResults(false); };
+  // Vừa vào trang: chỉ đếm bài mới cho chấm đỏ, chưa tải danh sách (mở tab "Giao bài & Kết quả" mới tải)
+  async function countNewResults() {
+    const tu = Math.max(getSpResultsLastSeen(), Date.now() - 30 * 864e5), badge = document.getElementById('spResultsBadge');
+    const c = await NightPlan.lightCount('speakingAttempts', { 'createdAt>': tu });
+    badge.textContent = c > 999 ? '999+' : String(c); badge.classList.toggle('hidden', !c);
+  }
+  window.loadLegacyAttempts = function (btn) { __spNgay += 14; if (btn) { btn.disabled = true; btn.textContent = 'Đang tải…'; } loadTeacherResults(false); };
   function estSize(a) {
-    let n = (a.audioBase64 || '').length + (a.audioChunkCount || 0) * AUDIO_CHUNK_CHARS * 0.7;
-    try { n += JSON.stringify(Object.assign({}, a, { audioBase64: '' })).length; } catch (e) {}
+    let n = (a.audioBase64 || '').length + (a.audioHf ? 0 : (a.audioChunkCount || 0) * AUDIO_CHUNK_CHARS * 0.35);
+    try { n += a.__du ? JSON.stringify(Object.assign({}, a, { audioBase64: '' })).length : 25000; } catch (e) {}
     return n;
   }
+  let __spNhom = new Map(), __spTich = new Set();
   function paintTeacherResults() {
     const el = document.getElementById('spResultsList');
     const badge = document.getElementById('spResultsBadge');
-    const lastSeenAt = getSpResultsLastSeen();
+    const lastSeenAt = __spMoc || 0;
     const items = __spItems.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const attemptNo = {};
     items.slice().reverse().forEach(a => {
@@ -3637,8 +3657,10 @@ Is it better to read a physical book or an e-book?"></textarea>
     __teacherAudioSrcs.forEach(u => URL.revokeObjectURL(u));
     __teacherAudioSrcs = [];
     __spAttemptIndex = {};
+    items.forEach(a => { __spAttemptIndex[a.id] = { rec: a, chunks: __audioChunks[a.id] || [], size: estSize(a) }; });
     const groupsMap = new Map();
     items.forEach(a => { if (!groupsMap.has(a.studentId)) groupsMap.set(a.studentId, []); groupsMap.get(a.studentId).push(a); });
+    __spNhom = groupsMap;
     const groups = Array.from(groupsMap.entries()).map(([studentId, attempts]) => ({
       studentId: studentId, attempts: attempts, latestAt: attempts[0].createdAt || 0,
       newCount: attempts.filter(a => (a.createdAt || 0) > lastSeenAt).length
@@ -3647,64 +3669,83 @@ Is it better to read a physical book or an e-book?"></textarea>
     const totalNew = groups.reduce((sum, g) => sum + g.newCount, 0);
     badge.textContent = String(totalNew);
     badge.classList.toggle('hidden', totalNew === 0);
-    const legacyLink = __spLegacyAll ? '' : '<p class="text-xs mt-3" style="color:var(--ink-3);">Lần luyện trước khi cập nhật ghi âm không hiện ở đây cho nhẹ. <button type="button" class="link-btn" style="font-size:12px;" onclick="loadLegacyAttempts()">Hiện cả các lần cũ</button></p>';
+    const tuNgay = new Date(Date.now() - __spNgay * 864e5).toLocaleDateString('vi-VN');
+    const them = '<div class="text-center mt-4"><p class="text-xs mb-2" style="color:var(--ink-3);">Đang hiện bài nộp từ ' + tuNgay + ' tới nay.</p><button type="button" class="ni-nav-btn" onclick="loadLegacyAttempts(this)">Xem lùi thêm 2 tuần</button></div>';
     if (items.length === 0) {
-      el.innerHTML = '<div class="ni-panel text-center py-10"><p class="font-semibold" style="color:var(--border-color);opacity:.7;">Chưa có học sinh nào luyện tập.</p></div>' + legacyLink;
+      el.innerHTML = '<div class="ni-panel text-center py-10"><p class="font-semibold" style="color:var(--border-color);opacity:.7;">Không có bài luyện nào trong khoảng này.</p></div>' + them;
       wireSpSelection();
       return;
     }
-    // tên học sinh: lấy từ bộ nhớ, thiếu thì hỏi máy chủ song song rồi vẽ lại
-    const missing = groups.map(g => g.studentId).filter(id => !__names[id]);
-    if (missing.length) {
-      authReady.then(() => Promise.all(missing.map(id => getDoc(doc(db, 'users', id)).then(sn => { __names[id] = sn.exists() ? (sn.data().name || id) : id; }).catch(() => {}))))
-        .then(() => { saveNames(); paintTeacherResults(); });
-    }
+    // tên học sinh: lấy từ bộ nhớ, thiếu thì hỏi máy chủ 1 lần cho cả loạt rồi điền vào
+    const missing = groups.map(g => g.studentId).filter(id => id && !__names[id]);
+    if (missing.length) NightPlan.lightGet('users', missing, ['name']).then(m => {
+      missing.forEach(id => { __names[id] = (m[id] && m[id].name) || 'Tài khoản ' + String(id).slice(0, 5); }); saveNames();
+      el.querySelectorAll('[data-ten]').forEach(x => { x.textContent = __names[x.dataset.ten] || 'Học sinh'; });
+    }).catch(() => {});
     const keepOpen = new Set(Array.from(el.querySelectorAll('details[data-stu][open]')).map(d => d.dataset.stu));
-    const keepChecked = new Set(selectedAttemptIds());
+    __spTich = new Set(selectedAttemptIds());
+    const tuMo = groups.filter(g => g.newCount).length <= 3;   // chỉ vài người có bài mới thì mở sẵn
     el.innerHTML = groups.map(g => {
-      const attemptsHtml = g.attempts.map(a => {
-        const isNew = (a.createdAt || 0) > lastSeenAt;
-        const sizeBytes = estSize(a);
-        __spAttemptIndex[a.id] = { rec: a, chunks: __audioChunks[a.id] || [], size: sizeBytes };
-        const audio = (a.audioBase64 || a.audioChunkCount)
-          ? '<div class="sp-audio-slot mt-2" data-att="' + a.id + '"><button type="button" class="ni-nav-btn" onclick="loadTeacherAudio(\'' + a.id + '\', this)"><i class="fa-solid fa-play"></i> Tải ghi âm</button></div>'
-          : '<p class="text-xs font-semibold mt-2" style="opacity:.6;">Không có file ghi âm.</p>';
-        return '<div class="ni-panel p-4 mb-3">' +
-          '<div class="flex justify-between items-start flex-wrap gap-2">' +
-            '<label class="flex items-start gap-3" style="cursor:pointer;flex:1;min-width:0;"><input type="checkbox" class="sp-check" data-att="' + a.id + '" data-stu="' + escapeHtml(a.studentId) + '"' + (keepChecked.has(a.id) ? ' checked' : '') + '>' +
-            '<div>' +
-              (isNew ? '<span class="ni-tab-count" style="margin-right:6px;">MỚI</span>' : '') +
-              '<span class="text-xs font-bold" style="opacity:.55;">' + escapeHtml(a.createdAt ? new Date(a.createdAt).toLocaleString('vi-VN') : '') + '</span>' +
-              (a.__no > 1 ? '<span class="ni-badge ni-badge-amber" style="margin-left:6px;padding:2px 9px;">Lần ' + a.__no + '</span>' : '') +
-              '<p class="text-xs font-semibold mt-0.5" style="opacity:.7;">' + escapeHtml(a.packageTitle || '') + ' — ' + escapeHtml(a.questionText || '') + '</p>' +
-              '<p class="sp-size mt-0.5">≈ ' + fmtBytes(sizeBytes) + (a.expiresAt ? ' · tự xoá ' + new Date(a.expiresAt).toLocaleDateString('vi-VN') : '') + '</p>' +
-            '</div></label>' +
-            '<div class="band-chip" style="width:44px;height:44px;font-size:15px;">' + fmtRecBand(a) + '</div>' +
-          '</div>' +
-          '<div class="mt-2 flex items-center gap-2 flex-wrap">' +
-            '<button type="button" class="rv-open-btn' + (a.reviewedAt ? ' done' : '') + '" onclick="openReview(\'' + a.id + '\')">' + (a.reviewedAt ? '✅ Đã chữa · sửa lại' : '✏️ Chữa &amp; gửi lại cho học sinh') + '</button>' +
-            (a.reviewedAt ? '<span class="text-xs" style="color:var(--ink-3);">' + new Date(a.reviewedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) + (a.studentSeenReview ? ' · học sinh đã xem' : ' · học sinh chưa xem') + '</span>' : '') +
-          '</div>' +
-          '<details class="mt-2"><summary class="text-xs font-bold cursor-pointer" style="color:var(--border-color);opacity:.75;">Nghe ghi âm &amp; xem bài sửa</summary>' +
-            audio + teacherAttemptDetail(a) +
-          '</details>' +
-        '</div>';
-      }).join('');
-      const open = keepOpen.has(g.studentId) || g.newCount > 0;
+      const open = keepOpen.has(g.studentId) || (tuMo && g.newCount > 0) || g.attempts.some(a => __spTich.has(a.id));
       return '<details class="ni-panel p-0 mb-3" data-stu="' + escapeHtml(g.studentId) + '"' + (open ? ' open' : '') + '>' +
         '<summary class="p-4 cursor-pointer flex justify-between items-center gap-2 flex-wrap">' +
           '<span class="flex items-center gap-3"><input type="checkbox" class="sp-check sp-check-all" title="Chọn tất cả của học sinh này" data-stu="' + escapeHtml(g.studentId) + '" onclick="event.stopPropagation()">' +
-          '<span class="font-extrabold" style="color:var(--border-color);"><i class="fa-solid fa-user mr-1"></i>' + escapeHtml(__names[g.studentId] || 'Học sinh') + '</span>' +
-          '<span class="sp-size">≈ ' + fmtBytes(g.attempts.reduce((t, a) => t + estSize(a), 0)) + '</span></span>' +
+          '<span class="font-extrabold" style="color:var(--border-color);"><i class="fa-solid fa-user mr-1"></i><span data-ten="' + escapeHtml(g.studentId) + '">' + escapeHtml(__names[g.studentId] || 'Học sinh') + '</span></span>' +
+          '<span class="sp-size">≈ ' + fmtBytes(g.attempts.reduce((t, a) => t + __spAttemptIndex[a.id].size, 0)) + '</span></span>' +
           '<span class="flex items-center gap-2">' +
             (g.newCount > 0 ? '<span class="ni-tab-count">' + g.newCount + ' mới</span>' : '') +
             '<span class="ni-badge ni-badge-neutral">' + g.attempts.length + ' lần luyện tập</span>' +
           '</span>' +
         '</summary>' +
-        '<div class="px-4 pb-4">' + attemptsHtml + '</div>' +
+        '<div class="px-4 pb-4" data-nd></div>' +
       '</details>';
-    }).join('') + legacyLink;
+    }).join('') + them;
+    el.querySelectorAll('details[data-stu][open]').forEach(fillSpGroup);
     wireSpSelection();
+  }
+  // Dựng danh sách bài của 1 học sinh, chỉ khi mở ra xem
+  function fillSpGroup(d) {
+    const nd = d && d.querySelector('[data-nd]'); if (!nd || nd.dataset.nd === '1') return;
+    nd.dataset.nd = '1';
+    const lastSeenAt = __spMoc || 0;
+    nd.innerHTML = (__spNhom.get(d.dataset.stu) || []).map(a => {
+      const isNew = (a.createdAt || 0) > lastSeenAt, sizeBytes = __spAttemptIndex[a.id].size;
+      const audio = (a.audioBase64 || a.audioChunkCount || a.audioHf)
+        ? '<div class="sp-audio-slot mt-2" data-att="' + a.id + '"><button type="button" class="ni-nav-btn" onclick="loadTeacherAudio(\'' + a.id + '\', this)"><i class="fa-solid fa-play"></i> Tải ghi âm</button></div>'
+        : '<p class="text-xs font-semibold mt-2" style="opacity:.6;">Không có file ghi âm.</p>';
+      return '<div class="ni-panel p-4 mb-3">' +
+        '<div class="flex justify-between items-start flex-wrap gap-2">' +
+          '<label class="flex items-start gap-3" style="cursor:pointer;flex:1;min-width:0;"><input type="checkbox" class="sp-check" data-att="' + a.id + '" data-stu="' + escapeHtml(a.studentId) + '"' + (__spTich.has(a.id) ? ' checked' : '') + '>' +
+          '<div>' +
+            (isNew ? '<span class="ni-tab-count" style="margin-right:6px;">MỚI</span>' : '') +
+            '<span class="text-xs font-bold" style="opacity:.55;">' + escapeHtml(a.createdAt ? new Date(a.createdAt).toLocaleString('vi-VN') : '') + '</span>' +
+            (a.__no > 1 ? '<span class="ni-badge ni-badge-amber" style="margin-left:6px;padding:2px 9px;">Lần ' + a.__no + '</span>' : '') +
+            '<p class="text-xs font-semibold mt-0.5" style="opacity:.7;">' + escapeHtml(a.packageTitle || '') + ' — ' + escapeHtml(a.questionText || '') + '</p>' +
+            '<p class="sp-size mt-0.5">≈ ' + fmtBytes(sizeBytes) + (a.expiresAt ? ' · tự xoá ' + new Date(a.expiresAt).toLocaleDateString('vi-VN') : '') + '</p>' +
+          '</div></label>' +
+          '<div class="band-chip" style="width:44px;height:44px;font-size:15px;">' + fmtRecBand(a) + '</div>' +
+        '</div>' +
+        '<div class="mt-2 flex items-center gap-2 flex-wrap">' +
+          '<button type="button" class="rv-open-btn' + (a.reviewedAt ? ' done' : '') + '" onclick="openReview(\'' + a.id + '\')">' + (a.reviewedAt ? '✅ Đã chữa · sửa lại' : '✏️ Chữa &amp; gửi lại cho học sinh') + '</button>' +
+          (a.reviewedAt ? '<span class="text-xs" style="color:var(--ink-3);">' + new Date(a.reviewedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) + (a.studentSeenReview ? ' · học sinh đã xem' : ' · học sinh chưa xem') + '</span>' : '') +
+        '</div>' +
+        '<details class="mt-2" data-ct="' + a.id + '"><summary class="text-xs font-bold cursor-pointer" style="color:var(--border-color);opacity:.75;">Nghe ghi âm &amp; xem bài sửa</summary>' +
+          audio + '<div data-ctnd><p class="text-xs mt-2" style="color:var(--ink-3);">Đang mở bài…</p></div>' +
+        '</details>' +
+      '</div>';
+    }).join('');
+  }
+  // Tải bài đầy đủ (lời nói, chỗ sai, nhận xét) của đúng 1 bài
+  async function spDayDu(id) {
+    const it = __spAttemptIndex[id]; if (!it) return null;
+    if (it.rec.__du) return it.rec;
+    const sn = await cacheFirstDoc(doc(db, 'speakingAttempts', id)); if (!sn.exists()) throw new Error('Bài này đã bị xoá.');
+    return Object.assign(it.rec, sn.data(), { id: id, __du: true });
+  }
+  async function fillSpDetail(d) {
+    const nd = d.querySelector('[data-ctnd]'); if (!nd || nd.dataset.ctnd === '1') return;
+    try { const rec = await spDayDu(d.dataset.ct); if (rec) { nd.innerHTML = teacherAttemptDetail(rec); nd.dataset.ctnd = '1'; } }
+    catch (e) { nd.innerHTML = '<p class="text-xs mt-2" style="color:var(--incorrect-color);">Chưa mở được bài này: ' + escapeHtml(e.message || '') + '. Đóng rồi mở lại để thử tiếp.</p>'; }
   }
   window.loadTeacherAudio = async function (id, btn) {
     const it = __spAttemptIndex[id]; if (!it) return;
@@ -3729,9 +3770,8 @@ Is it better to read a physical book or an e-book?"></textarea>
       if (!document.getElementById('spTabPractice').classList.contains('hidden')) renderTeacherPracticeList();
       if (!document.getElementById('spTabAssign').classList.contains('hidden')) renderAssignPkgOptions();
     });
-    // Tính badge "mới" ngay khi vừa vào giao diện quản lý, để giáo viên thấy có bài mới mà
-    // KHÔNG cần bấm vào tab "Kết quả" trước — markSeen=false nên không tự xoá badge của chính nó.
-    loadTeacherResults(false).catch(() => {});
+    // Đếm bài mới ngay khi vừa vào, để giáo viên thấy có bài mới mà KHÔNG cần bấm vào tab "Kết quả" trước.
+    countNewResults().catch(() => {});
   }
 
   // ==========================================
@@ -4586,8 +4626,11 @@ Is it better to read a physical book or an e-book?"></textarea>
     } else {
       try {
         await authReady;
-        const sn = await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid), where('packageId', '==', __pkg.id)));
-        const legacy = [];
+        // 24/12: chỉ hỏi "bài nào chưa ghi loại" rồi tải đúng mấy bài đó (trước đây lần đầu mở một bộ là kéo cả file ghi âm của bộ đó về)
+        const legacy = [], pid = __pkg.id;
+        let sn;
+        try { const ids = (await NightPlan.lightDocs('speakingAttempts', { studentId: uid, packageId: pid }, ['kind'])).filter(x => !x.kind).map(x => x.id); sn = await Promise.all(ids.map(id => getDoc(doc(db, 'speakingAttempts', id)))); }
+        catch (e0) { sn = await getDocs(query(collection(db, 'speakingAttempts'), where('studentId', '==', uid), where('packageId', '==', pid))); }
         sn.forEach(d => { const a = d.data(); if (!a.kind) { const r = Object.assign({ id: d.id }, a); if (r.audioBase64) { r.legacyAudio = true; delete r.audioBase64; } legacy.push(r); } });
         try { localStorage.setItem(lk, JSON.stringify(legacy)); } catch (e) {}
         legacy.forEach(r => { if (!(r.expiresAt && now > r.expiresAt)) byId[r.id] = r; });
@@ -7057,8 +7100,8 @@ Is it better to read a physical book or an e-book?"></textarea>
     }
   }
   window.openReview = async function (id) {
-    const it = __spAttemptIndex[id]; if (!it) return;
-    const rec = it.rec;
+    if (!__spAttemptIndex[id]) return;
+    let rec; try { rec = await spDayDu(id); } catch (e) { alert('Chưa mở được bài này: ' + (e.message || 'mạng chậm') + '. Bạn thử lại nhé.'); return; }
     __rv = { rec: rec, ann: JSON.parse(JSON.stringify(rec.teacherAnn || {})) };
     document.getElementById('rvTitle').textContent = 'Chữa bài · ' + (__names[rec.studentId] || 'Học sinh');
     document.getElementById('rvSub').textContent = (rec.packageTitle || '') + ' — ' + (rec.questionText || '') + ' · AI chấm ' + fmtRecBand(rec);

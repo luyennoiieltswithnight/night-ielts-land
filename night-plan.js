@@ -960,13 +960,22 @@
     return tokenNhanh().then(hoi).catch(function (e) { if (e.status === 401 || e.status === 403) return idToken().then(hoi); throw e; })
       .then(function (j) { if (!Array.isArray(j)) throw new Error('FS_BAD'); return j; });
   }
-  function lightDocs(kho, loc, truong, toi) {
+  function cauHoi(kho, loc) {
     var L = Object.keys(loc || {}).filter(function (k) { return loc[k] != null; }).map(function (k) {
       var v = loc[k], hon = k.slice(-1) === '>', ten = hon ? k.slice(0, -1) : k;
       return { fieldFilter: { field: { fieldPath: ten }, op: hon ? 'GREATER_THAN' : Array.isArray(v) ? 'IN' : 'EQUAL', value: Array.isArray(v) ? { arrayValue: { values: v.map(gt) } } : gt(v) } };
     });
-    var q = { from: [{ collectionId: kho }], select: { fields: truong.map(function (f) { return { fieldPath: f }; }) } };
+    var q = { from: [{ collectionId: kho }] };
     if (L.length) q.where = L.length > 1 ? { compositeFilter: { op: 'AND', filters: L } } : L[0];
+    return q;
+  }
+  /* chỉ đếm, không tải tài liệu nào */
+  function lightCount(kho, loc) {
+    return hoiNhe(':runAggregationQuery', { structuredAggregationQuery: { structuredQuery: cauHoi(kho, loc), aggregations: [{ alias: 'n', count: {} }] } })
+      .then(function (j) { return Number(fsVal(j[0].result.aggregateFields.n)) || 0; });
+  }
+  function lightDocs(kho, loc, truong, toi) {
+    var q = cauHoi(kho, loc); q.select = { fields: truong.map(function (f) { return { fieldPath: f }; }) };
     if (toi) q.limit = toi;
     return hoiNhe(':runQuery', { structuredQuery: q }).then(function (j) { return j.filter(function (x) { return x && x.document; }).map(function (x) { return gonDoc(x.document); }); });
   }
@@ -1292,7 +1301,7 @@
     FREE_LESSONS: FREE_LESSONS, init: boot, role: role, effRole: effRole, me: function () { return me; }, settings: function () { return settings; },
     freeOK: freeOK, proxyOK: function () { var r = role(); return r === 'pro' || (ONE_KEY && (r === 'admin' || r === 'student')); }, courseAccess: courseAccess, lessonFree: lessonFree,
     openUpgrade: openUpgrade, openAdmin: openAdmin, skillPlan: function (u) { return skillPlan(u); }, pendingCount: pendingCount, isTeacher: function (u) { return isTeacher(u || me); }, classOnly: function () { return classOnly(); }, tierOf: tierOf, payApi: payApi, fb: fb, TEACHER_PRICES: TEACHER_PRICES, teacherPrice: teacherPrice, openTeacherBuy: openTeacherBuy, money: function (n) { return money(n); },
-    groqFetch: groqFetch, tts: tts, idToken: idToken, lightAttempts: lightAttempts, lightDocs: lightDocs, lightGet: lightGet, qrRieng: qrRieng, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
+    groqFetch: groqFetch, tts: tts, idToken: idToken, lightAttempts: lightAttempts, lightDocs: lightDocs, lightGet: lightGet, lightCount: lightCount, qrRieng: qrRieng, markStudy: markStudy, expiring: function () { return expiring(me); }, renewNudge: renewNudge, freeHint: freeHint, openCourseBuy: openCourseBuy, openCourseGuide: openCourseGuide, courseUntil: courseUntil, coursePrice: coursePrice, payCode: payCode, siteRoot: siteRoot, tierOf: tierOf, planName: planName, planPrice: planPrice
   };
   /* Nút "Góp ý · Khiếu nại" -> mở Zalo của giáo viên (số nhập trong 👑 Tài khoản → Cài đặt) */
   function zaloNum() { var z = String((settings && settings.zalo) || '').replace(/[^0-9]/g, ''); return z.length >= 9 ? z : ''; }

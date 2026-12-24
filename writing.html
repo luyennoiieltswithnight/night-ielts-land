@@ -624,8 +624,8 @@ body.full-work .shell>main{padding:10px}
 .modal-bg{background:rgba(36,36,42,.55)!important;backdrop-filter:blur(6px)}
 .view-center .sheet{background:#fff!important;box-shadow:0 20px 50px -24px rgba(36,36,42,.45)}
 </style>
-<script src="night-plan.js?v=20261224b"></script>
-<script src="night-fame.js?v=20261212fs"></script>
+<script src="night-plan.js?v=20261224g"></script>
+<script src="night-fame.js?v=20261224a"></script>
 <script src="writing-real-data.js?v=1"></script>
 <script src="writing-real.js?v=2"></script>
 <script src="y-goc.js?v=1" defer></script>
@@ -1089,7 +1089,24 @@ body.full-work .shell>main{padding:10px}
     try { const sn = await getDocs(q); onData(sn, false); }
     catch (e) { if (!shown) throw e; console.warn('Không cập nhật được từ máy chủ:', e); }
   }
-  const __docCache = {};   // id bài → dữ liệu, có sẵn từ danh sách nên bấm vào là mở ngay
+  // 24/12: danh sách học sinh để giao bài: chỉ cần tên + Gmail
+  async function swrHs(onData) {
+    try { const L = await NightPlan.lightDocs('users', { role: ['student', 'pro'] }, ['name', 'email']); onData({ forEach: f => L.forEach(x => f({ id: x.id, data: () => x })) }); }
+    catch (e) { console.warn('Đọc nhẹ lỗi, dùng cách cũ:', e); return swrDocs(query(collection(db, 'users'), where('role', 'in', ['student', 'pro'])), onData); }
+  }
+  const __docCache = {};   // id bài → dữ liệu ĐẦY ĐỦ của bài đã mở / vừa nộp (danh sách đọc nhẹ không để vào đây)
+  // 24/12: danh sách bài chỉ tải các trường để vẽ danh sách. Mỗi bài đầy đủ nặng 50–70 KB (đề có ảnh, bài AI chấm); giáo viên trước đây kéo cả 36 MB.
+  // khoa = tên bản lưu nhỏ trong máy để hiện ngay; để trống = không lưu. Đọc nhẹ lỗi thì quay về cách cũ.
+  const BAI_NHE = ['studentId', 'kind', 'title', 'task', 'type', 'sourceType', 'sourceBankId', 'selfPracticed', 'status', 'submittedAt', 'createdAt', 'expiresAt', 'deadlineAt', 'gradedAt', 'wordCount', 'teacherSeenSubmission', 'studentSeenGraded', 'ai.overall'];
+  async function swrBai(khoa, loc, q, onRows) {
+    if (!(window.NightPlan && NightPlan.lightDocs)) return swrDocs(q, sn => onRows(snapRows(sn)));
+    if (khoa) try { const c = JSON.parse(localStorage.getItem(khoa) || 'null'); if (Array.isArray(c) && c.length) onRows(c); } catch (e) {}
+    let L;
+    try { L = await NightPlan.lightDocs('assignments', loc, BAI_NHE); }
+    catch (e) { console.warn('Đọc nhẹ lỗi, dùng cách cũ:', e); return swrDocs(q, sn => onRows(snapRows(sn))); }
+    if (khoa) try { const t = JSON.stringify(L); if (t.length < 400000) localStorage.setItem(khoa, t); else localStorage.removeItem(khoa); } catch (e) {}
+    onRows(L);
+  }
   const __bankCache = {};  // task → danh sách đề trong kho
   function snapRows(snap) { const out = []; snap.forEach(d => out.push(Object.assign({ id: d.id }, d.data()))); return out; }
   function getBank(task, onData) {
@@ -1452,6 +1469,7 @@ body.full-work .shell>main{padding:10px}
   // 15/12: biểu đồ của đề thi thật được vẽ bằng SVG; máy AI đọc ảnh không nhận SVG (báo lỗi 400) nên trước đây AI chấm Task 1
   // mà KHÔNG thấy số liệu biểu đồ. Đổi SVG -> ảnh PNG nền trắng trên máy học sinh rồi mới gửi.
   function rasterSvg(src) {
+    if (/^https?:/i.test(src) && !/\.svg(\?|#|$)/i.test(src)) return fetch(src).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); })).catch(() => src);   // 24/12: ảnh đề là file tĩnh: đổi sang base64 rồi mới gửi AI như cũ
     if (!/^data:image\/svg\+xml|\.svg(\?|#|$)/i.test(src)) return Promise.resolve(src);
     return new Promise(res => {
       let vbW = 0, vbH = 0;
@@ -1664,13 +1682,12 @@ body.full-work .shell>main{padding:10px}
     return rows.filter(a => {
       const exp = a.expiresAt || (a.createdAt ? a.createdAt + WRITING_TTL_MS : null);
       if (exp && now > exp) { deleteDoc(doc(db, 'assignments', a.id)).catch(() => {}); return false; }
-      __docCache[a.id] = a;
       return true;
     });
   }
   async function loadMyDocs(uid, onUpdate) {
-    await swrDocs(query(collection(db, 'assignments'), where('studentId', '==', uid), where('kind', '==', 'writing')), sn => {
-      __myDocs = keepAlive(snapRows(sn)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    await swrBai('nv-vbai:' + uid, { studentId: uid, kind: 'writing' }, query(collection(db, 'assignments'), where('studentId', '==', uid), where('kind', '==', 'writing')), rows => {
+      __myDocs = keepAlive(rows).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       if (onUpdate) onUpdate();
     });
   }
@@ -1699,7 +1716,17 @@ body.full-work .shell>main{padding:10px}
   // Sửa đề của giáo viên (writingRealEdits/{itemId} = { text, img, vis }) — tải 1 lần, áp vào kho đề thi thật
   let __realOvP = null;
   function loadRealOverrides() {
-    if (!__realOvP) __realOvP = getDocs(collection(db, 'writingRealEdits')).then(sn => { const m = {}; sn.forEach(d => { m[d.id] = d.data(); }); if (window.NVWR) NVWR.setOverrides(m); return m; }).catch(e => { console.warn('Chưa tải được đề đã sửa:', e); return {}; });
+    // 24/12: ảnh đề giáo viên thay (4,7 MB base64) lấy từ file tĩnh /writing-img, thẻ nào hiện ra mới tải ảnh; Firestore chỉ đọc câu đề + mốc sửa.
+    // Đề vừa sửa mà file ảnh chưa kịp cập nhật (mốc `at` lệch) thì đọc ảnh của đúng đề đó từ Firestore. Lỗi gì thì quay về cách cũ.
+    const cu = () => getDocs(collection(db, 'writingRealEdits')).then(sn => { const m = {}; sn.forEach(d => { m[d.id] = d.data(); }); return m; });
+    const moi = async () => {
+      const [L, muc] = await Promise.all([NightPlan.lightDocs('writingRealEdits', {}, ['text', 'vis', 'at']), fetch('writing-img/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
+      const m = {}, thieu = [];
+      L.forEach(d => { const id = d.id, a = muc[id]; delete d.id; m[id] = d; if (a && a.at === d.at) { if (a.f) d.img = 'https://nightielts.id.vn/writing-img/' + a.f; } else thieu.push(id); });
+      if (thieu.length) { const g = await NightPlan.lightGet('writingRealEdits', thieu, ['img']); thieu.forEach(id => { if (g[id] && g[id].img) m[id].img = g[id].img; }); }
+      return m;
+    };
+    if (!__realOvP) __realOvP = (window.NightPlan && NightPlan.lightGet ? moi().catch(e => { console.warn('Đọc nhẹ đề đã sửa lỗi:', e); return cu(); }) : cu()).then(m => { if (window.NVWR) NVWR.setOverrides(m); return m; }).catch(e => { console.warn('Chưa tải được đề đã sửa:', e); return {}; });
     return __realOvP;
   }
   const realCtx = {
@@ -1749,7 +1776,7 @@ body.full-work .shell>main{padding:10px}
     return '<span class="tag">Chưa làm' + (a.deadlineAt ? ' · hạn ' + fmtDate(a.deadlineAt) : '') + '</span>';
   }
   function studentRow(a) {
-    const task = a.task || guessTask(a.promptHtml);
+    const task = a.task || a.sourceTask || guessTask(a.promptHtml || '');
     return '<a class="list-row" href="writing.html?id=' + a.id + '"><div class="grow"><div class="list-title">' + escapeHtml(a.title || 'Bài Writing') + '</div>' +
       '<div class="list-sub">' + taskLabel(task) + (a.submittedAt ? ' · nộp ' + fmtDate(a.submittedAt) : ' · giao ' + fmtDate(a.createdAt)) + '</div></div>' + statusTag(a) + '</a>';
   }
@@ -3901,7 +3928,7 @@ body.full-work .shell>main{padding:10px}
 
   async function loadTeacherComposeData() {
     const ss = document.getElementById('thStudentSelect'), cs = document.getElementById('thClassSelect');
-    const p1 = swrDocs(query(collection(db, 'users'), where('role', 'in', ['student', 'pro'])), snap => {
+    const p1 = swrHs(snap => {
       const rows = []; snap.forEach(d => { rows.push({ id: d.id, name: d.data().name || '', email: d.data().email || '' }); if (d.data().name) __names[d.id] = d.data().name; });
       saveNames();
       rows.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
@@ -3986,14 +4013,15 @@ body.full-work .shell>main{padding:10px}
     const box = document.getElementById('tlList');
     if (!__tlItems.length) box.innerHTML = '<p class="empty">Đang tải...</p>';
     try {
-      await swrDocs(query(collection(db, 'assignments'), where('kind', '==', 'writing')), sn => {
-        __tlItems = keepAlive(snapRows(sn)).filter(a => a.studentId !== __uid); // bài giáo viên tự luyện nằm ở tab Tự luyện
+      await swrBai('', { kind: 'writing' }, query(collection(db, 'assignments'), where('kind', '==', 'writing')), rows => {
+        __tlItems = keepAlive(rows).filter(a => a.studentId !== __uid); // bài giáo viên tự luyện nằm ở tab Tự luyện
         __tlItems.forEach(a => { a.__name = __names[a.studentId] || 'Học sinh'; });
         const newCount = __tlItems.filter(a => a.status === 'submitted' && a.teacherSeenSubmission === false).length;
         const c = document.getElementById('tabListCount'); c.textContent = newCount; c.classList.toggle('hidden', !newCount);
         renderTeacherList();
         const missing = [...new Set(__tlItems.filter(a => !__names[a.studentId]).map(a => a.studentId))];
-        if (missing.length) Promise.all(missing.map(nameOf)).then(() => { __tlItems.forEach(a => { a.__name = __names[a.studentId] || a.__name; }); renderTeacherList(); });
+        const hoiTen = window.NightPlan && NightPlan.lightGet ? NightPlan.lightGet('users', missing, ['name']).then(m => { missing.forEach(id => { if (m[id]) __names[id] = m[id].name || id; }); saveNames(); }) : Promise.all(missing.map(nameOf));   // 24/12: hỏi tên cả loạt 1 lần
+        if (missing.length) hoiTen.then(() => { __tlItems.forEach(a => { a.__name = __names[a.studentId] || a.__name; }); renderTeacherList(); });
       });
     } catch (e) { if (!__tlItems.length) box.innerHTML = '<p class="empty">Không tải được danh sách.</p>'; }
   }
