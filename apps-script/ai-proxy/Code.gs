@@ -828,6 +828,12 @@ function gmDuoc_(user, req) {
   const q = ok ? 'du' : pro ? 'pro' : 'thu'; c.put(k, q, ok ? 600 : 30);
   return q;
 }
+/* Chạy tay trong trình soạn thảo để xem kho Script Properties đầy tới đâu (Google cho tối đa khoảng 500 nghìn ký tự). Chỉ in tên nhóm và dung lượng, không in giá trị. */
+function dungLuongKho() {
+  const A = PropertiesService.getScriptProperties().getProperties(), g = {}; let tong = 0;
+  Object.keys(A).forEach(function (k) { const n = k.length + String(A[k]).length, t = /_/.test(k) && k.split('_')[0].length <= 4 ? k.split('_')[0] : 'khac'; g[t] = g[t] || [0, 0]; g[t][0]++; g[t][1] += n; tong += n; });
+  console.log('Tổng ' + tong + ' ký tự, ' + Object.keys(A).length + ' mục | ' + JSON.stringify(g));
+}
 /* Công tắc tính năng mới: publicSettings/main.moi (admin bật tắt ngay trên web), máy chủ nhớ 3 phút. */
 function moiMo_(ten) {
   const C = CacheService.getScriptCache(); let m = null; try { m = JSON.parse(C.get('moi_cfg') || 'null'); } catch (e) {}
