@@ -12,14 +12,14 @@
   /* ---------- trang ---------- */
   function ve() {
     const h = [];
-    if (!S.giong) h.push('<section class="dau3"><div><h2>Nghe chính bạn nói câu tiếng Anh đúng</h2><p>Bạn nói một câu còn sai. Web sửa lại, rồi nói câu đã sửa bằng giọng của bạn để bạn nghe và nói theo.</p><button class="nk-nut dam" data-k="ghi">' + NK.IC.mic + 'Bắt đầu, đọc mẫu 20 giây</button></div><img src="' + NK.hinh('music_recording_singer_woman_5761') + '" alt=""></section>' +
+    if (!S.giong || S.gt) h.push('<section class="dau3"><div><h2>Nghe chính bạn nói câu tiếng Anh đúng</h2><p>Bạn nói một câu còn sai. Web sửa lại, rồi nói câu đã sửa bằng giọng của bạn để bạn nghe và nói theo.</p>' + (S.giong ? '<button class="nk-nut dam" data-k="hetgt">Chọn câu để nghe</button>' : '<button class="nk-nut dam" data-k="ghi">' + NK.IC.mic + 'Bắt đầu, đọc mẫu 20 giây</button>') + '</div><img src="' + NK.hinh('music_recording_singer_woman_5761') + '" alt=""></section>' +
       '<div class="vd3"><div><small>' + NK.IC.mic + 'Bạn nói</small><p>Yesterday I <s>go</s> to the beach with my <s>friend</s>. It <s>very fun</s>.</p></div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><div class="sau"><small>' + NK.IC.loa + 'Web nói lại bằng giọng của bạn</small><p>Yesterday I <b>went</b> to the beach with my <b>friends</b>. It <b>was so much fun</b>.</p></div></div>' +
       '<div class="nk-h2">Làm thế nào</div><div class="buoc3">' + [['music_recording_singer_woman_5761', '1. Cho web nghe giọng bạn', 'Đọc to một đoạn tiếng Anh có sẵn, khoảng 20 giây. Chỉ làm một lần.'], ['teacher_tensaku_woman', '2. Chọn câu muốn nghe', 'Câu Speaking bạn đã nói trên web, hoặc nói tiếng Việt để web đổi sang tiếng Anh.'], ['music_norinori_woman_7646', '3. Nghe rồi nói theo', 'Câu đúng phát ra bằng giọng của bạn, chữ chạy theo từng từ.']].map(x => '<div><img src="' + NK.hinh(x[0]) + '" alt=""><b>' + x[1] + '</b><p>' + x[2] + '</p></div>').join('') + '</div>' +
       '<div class="hop">' + NK.IC.ok + '<div>Giọng của bạn chỉ dùng để đọc câu của bạn, và chỉ mình bạn nghe được. Bạn xoá lúc nào cũng được.</div></div>');
     else {
-      h.push('<div class="nk-h2" style="margin-top:4px">Bạn muốn nghe câu nào bằng giọng của mình?</div><div class="nguon" style="margin-top:0">' + [['bai', 'Câu tôi đã nói'], ['viet', 'Nói tiếng Việt'], ['go', 'Gõ câu tiếng Anh']].map(x => '<button data-ng="' + x[0] + '" class="' + (S.nguon === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div><div id="ng"></div><div id="san"></div><div class="chan">Giọng ghi ngày ' + NK.ngay(S.giong.at).split('-').reverse().join('/') + (NK.goi() === 'du' ? '' : '<span>' + (NK.goi() === 'free' ? 'Tài khoản miễn phí nghe thử 2 câu.' : 'Gói của bạn nghe thử 10 câu.') + ' Astra nghe 25 câu mỗi ngày.</span>') + '<button class="nk-nut nho" data-k="ghi">Ghi lại giọng</button><button class="nk-nut nho" data-k="xoa">' + NK.IC.xoa + 'Xoá giọng của tôi</button></div>');
+      h.push('<div class="nk-h2" style="margin-top:4px">Bạn muốn nghe câu nào bằng giọng của mình?</div><div class="nguon" style="margin-top:0">' + [['bai', 'Câu tôi đã nói'], ['viet', 'Nói tiếng Việt'], ['go', 'Gõ câu tiếng Anh']].map(x => '<button data-ng="' + x[0] + '" class="' + (S.nguon === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div><div id="ng"></div><div id="san"></div><div class="chan">Giọng ghi ngày ' + NK.ngay(S.giong.at).split('-').reverse().join('/') + (NK.goi() === 'du' ? '' : '<span>' + (NK.goi() === 'free' ? 'Tài khoản miễn phí nghe thử 2 câu.' : 'Gói của bạn nghe thử 10 câu.') + ' Astra nghe 25 câu mỗi ngày.</span>') + '<button class="nk-nut nho" data-k="gt">Xem cách dùng</button><button class="nk-nut nho" data-k="ghi">Ghi lại giọng</button><button class="nk-nut nho" data-k="xoa">' + NK.IC.xoa + 'Xoá giọng của tôi</button></div>');
     }
-    than.innerHTML = h.join(''); NightPet.mount(than); if (S.giong) nguon();
+    than.innerHTML = h.join(''); NightPet.mount(than); if (S.giong && !S.gt) nguon();
   }
   function nguon() {
     const o = NK.$('#ng'); if (!o) return;
@@ -32,6 +32,7 @@
     const n = e.target.closest('[data-ng]'); if (n) { S.nguon = n.dataset.ng; NK.$$('[data-ng]').forEach(b => b.classList.toggle('on', b === n)); return nguon(); }
     const b = e.target.closest('[data-bai]'); if (b) { const a = S.bai[+b.dataset.bai]; return mo({ de: a.questionText, goc: a.transcript, sua: a.corrected || a.refinedAnswer, nang: a.refinedAnswer, a }); }
     const k = e.target.closest('[data-k]'); if (!k) return;
+    if (k.dataset.k === 'gt' || k.dataset.k === 'hetgt') { dung(); S.gt = k.dataset.k === 'gt'; ve(); scrollTo(0, 0); return; }
     if (k.dataset.k === 'ghi') ghiGiong(); if (k.dataset.k === 'xoa') xoa(); if (k.dataset.k === 'docgo') { const t = NK.$('#gmGo').value.trim(); if (t.length < 4) return NK.bao('Bạn gõ một câu tiếng Anh nhé.'); mo({ de: '', sua: t }); }
   });
 
@@ -51,7 +52,7 @@
         const w = await NK.wav(b, 24000); if (w.giay < 8) return lay('Bản ghi hơi ngắn. Bạn đọc hết đoạn nhé.'); if (w.to < .03) return lay('Tiếng nhỏ quá. Bạn nói gần micro hơn nhé.');
         const r = await NK.may({ kind: 'gmtao', phieu: P.phieu, giong: S.giong && S.giong.giong || '', file: { name: 'giong.wav', type: 'audio/wav', b64: await NK.b64(w.blob) } }, 90);
         S.giong = { giong: r.giong, at: Date.now(), dongY: P.cau, uid: NK.uid }; try { await NK.fs.setDoc(NK.ref('myVoice', NK.uid), S.giong); } catch (e) { NK.bao('Giọng đã tạo nhưng chưa lưu được, đóng trang là mất.', true); }
-        NK.phao(); m.dong(); ve(); if (S.bai[0]) mo({ de: S.bai[0].questionText, goc: S.bai[0].transcript, sua: S.bai[0].corrected || S.bai[0].refinedAnswer, nang: S.bai[0].refinedAnswer, a: S.bai[0] }); else { S.nguon = 'viet'; ve(); }
+        S.gt = false; NK.phao(); m.dong(); ve(); if (S.bai[0]) mo({ de: S.bai[0].questionText, goc: S.bai[0].transcript, sua: S.bai[0].corrected || S.bai[0].refinedAnswer, nang: S.bai[0].refinedAnswer, a: S.bai[0] }); else { S.nguon = 'viet'; ve(); }
       } catch (e) { if (e.j && e.j.error === 'NGHE_KHAC') return lay('Máy nghe được: “' + String(e.j.nghe || '').slice(0, 120) + '”. Chưa đúng đoạn trên màn hình, bạn đọc lại chậm hơn nhé.'); m.dong(); bao(e); }
     }
     lay();
@@ -124,6 +125,6 @@
   try {
     NK.tinhNang = 'kc'; await NK.mo({ ten: 'Nghe chính mình', co: 'giongminh' });
     const [v, A] = await Promise.all([NK.fs.getDoc(NK.ref('myVoice', NK.uid)).then(d => d.exists() ? d.data() : null).catch(() => null), NightPlan.lightAttempts(NK.uid, ['createdAt', 'scores', 'transcript', 'corrected', 'refinedAnswer', 'questionText', 'audioHf'], 'attempt').catch(() => [])]);
-    S.giong = v; S.bai = A.filter(a => a.scores && Number(a.scores.overall) && String(a.corrected || a.refinedAnswer || '').split(' ').length > 5).sort((a, b) => b.createdAt - a.createdAt); if (!S.bai.length) S.nguon = 'viet'; ve();
+    S.giong = v; S.bai = A.filter(a => a.scores && Number(a.scores.overall) && String(a.corrected || a.refinedAnswer || '').split(' ').length > 5).sort((a, b) => b.createdAt - a.createdAt); if (!S.bai.length) S.nguon = 'viet'; S.gt = new URLSearchParams(location.search).get('cachdung') === '1'; ve();
   } catch (e) { console.error(e); than.innerHTML = '<div class="nk-cho"><span data-night="lolang" data-px="5"></span>Chưa mở được trang này. Kiểm tra mạng rồi tải lại nhé.<button class="nk-nut dam" onclick="location.reload()">Tải lại</button></div>'; NightPet.mount(than); }
 })();
