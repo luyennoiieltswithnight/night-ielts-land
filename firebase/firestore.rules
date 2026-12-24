@@ -369,23 +369,25 @@ service cloud.firestore {
     // Đêm thi Chủ nhật: admin tạo đêm thi. Đề chỉ mở đúng giờ; mỗi người nộp 1 lần trong giờ thi, không sửa được
     match /exams/{id} {
       function ky() { return get(/databases/$(database)/documents/exams/$(id)).data; }
+      function daDangKy() { return exists(/databases/$(database)/documents/exams/$(id)/cho/$(request.auth.uid)); }
       function trongGio() { return request.time.toMillis() >= ky().at && request.time.toMillis() <= ky().den + 300000; }
       allow read: if signedIn();
       allow write: if isAdmin();
       match /de/{x} {
-        allow read: if signedIn() && (request.time.toMillis() >= ky().at || isAdmin());
+        allow read: if isAdmin() || (signedIn() && daDangKy() && request.time.toMillis() >= ky().at);
         allow write: if isAdmin();
       }
       match /cho/{uid} {
-        allow read: if signedIn();   // chỉ có tên hiển thị + mặt nai, để hiện bao nhiêu bạn đã giữ chỗ
+        allow read: if signedIn();   // chỉ có tên hiển thị + mặt nai, để hiện bao nhiêu bạn đã đăng ký
         allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
-        allow create, update: if signedIn() && request.auth.uid == uid
+        // chỉ đăng ký được trước giờ thi (admin thì lúc nào cũng được, để chạy thử)
+        allow create, update: if signedIn() && request.auth.uid == uid && (request.time.toMillis() < ky().at || isAdmin())
                       && request.resource.data.keys().hasOnly(['uid', 'ten', 'pet', 'at']) && request.resource.data.ten.size() <= 40;
       }
       // điểm: ai đăng nhập cũng xem bảng xếp hạng
       match /kq/{uid} {
         allow read: if signedIn();
-        allow create: if signedIn() && ((request.auth.uid == uid && request.resource.data.uid == uid && trongGio()
+        allow create: if signedIn() && ((request.auth.uid == uid && request.resource.data.uid == uid && trongGio() && daDangKy()
                       && request.resource.data.keys().hasOnly(['uid', 'ten', 'pet', 'l', 'r', 'tong', 'giay', 'at'])
                       && request.resource.data.ten is string && request.resource.data.ten.size() <= 40
                       && request.resource.data.tong is number && request.resource.data.tong >= 0 && request.resource.data.tong <= 100) || isAdmin());
@@ -394,7 +396,7 @@ service cloud.firestore {
       // đáp án đã chọn: chỉ người làm và admin thấy
       match /bai/{uid} {
         allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-        allow create, update: if signedIn() && ((request.auth.uid == uid && trongGio()) || isAdmin());
+        allow create, update: if signedIn() && ((request.auth.uid == uid && trongGio() && daDangKy()) || isAdmin());
         allow delete: if isAdmin();
       }
     }

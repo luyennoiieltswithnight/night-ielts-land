@@ -11,7 +11,7 @@
     { k: 'khoy', t: 'Kho ý cho Writing', d: '140 đề Task 2 thi thật gom vào 12 nhóm. Mỗi nhóm học viên có sẵn 3 ý và 1 ví dụ của mình. Nằm trong Kho chuyện.', link: 'chuyen.html?tab=y' },
     { k: 'benhan', t: 'Bệnh án lỗi', d: 'Lỗi hay mắc khi nói, viết và bẫy hay dính khi đọc, nghe. Chữa bằng chính câu của mình.', link: 'benh-an.html' },
     { k: 'nhinlai', t: '30 ngày qua bạn lên được gì', d: 'Hiện cho người sắp hết gói hoặc vừa hết gói.', link: 'nhin-lai.html' },
-    { k: 'demthi', t: 'Đêm thi Chủ nhật', d: 'Cả web làm chung một đề, có bảng xếp hạng. Mở là có thông báo ra điện thoại học viên khi tới lịch.', link: 'dem-thi.html' },
+    { k: 'demthi', t: 'Đêm thi Chủ nhật', d: 'Thi Listening và Reading 20h Chủ nhật. Học viên phải đăng ký trước, bạn xem được bao nhiêu người đăng ký.', link: 'dem-thi.html' },
     { k: 'giongminh', t: 'Nghe chính mình', d: 'Học viên nói một câu, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn ấy.', link: 'giong-minh.html' }
   ];
   var CSS = '#nv-moi{margin:26px 0 0}#nv-moi .nm-luoi{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}' +
@@ -50,9 +50,11 @@
   }
   function theThi() {
     var t = cau && cau.toi, x = cau && cau.xong, now = Date.now(), top = x && x.top && x.top.length;
-    if (t && now >= t.at && now < t.den) return { b: 'Đêm thi đang mở', s: 'Cửa đóng lúc ' + gioThi(t.vao || t.at + 9e5).split(' ')[0] + '. Vào liền kẻo lỡ.' };
+    var dk = !!(cau && cau.dk), n = (cau && cau.so) || 0;
+    if (t && now >= t.at && now < t.den && (dk || U.role === 'admin')) return { b: 'Đêm thi đang mở', s: 'Cửa đóng lúc ' + gioThi(t.vao || t.at + 9e5).split(' ')[0] + '. Vào liền kẻo lỡ.' };
+    if (t && now >= t.at && now < t.den) return { b: 'Đêm thi đang diễn ra', s: 'Đêm nay chỉ mở cho bạn đã đăng ký. Vào đăng ký đêm sau nhé.' };
     if (top && !(t && t.at - now < 26 * 36e5)) return { b: 'Top 3 đêm thi vừa rồi', s: x.top.slice(0, 3).map(function (y, i) { return huy(i) + esc(y.ten) + ', ' + y.tong + ' câu'; }).join('<br>') + (t ? '<br>Đêm tới: ' + gioThi(t.at) : '') };   // top 3 nằm đây cả tuần, tới tối trước đêm kế mới nhường chỗ cho lời mời
-    if (t) return { b: esc(t.ten || 'Đêm thi Chủ nhật'), s: gioThi(t.at) + (t.bon ? ', đủ 4 kỹ năng, khoảng 2 giờ.' : ', cả web làm chung một đề Listening và Reading.') };
+    if (t) return { b: esc(t.ten || 'Đêm thi Chủ nhật'), s: gioThi(t.at) + ', thi Listening và Reading. ' + (U.role === 'admin' ? (n ? n + ' bạn đã đăng ký.' : 'Chưa ai đăng ký.') : dk ? 'Bạn đã đăng ký rồi.' : 'Đăng ký trước mới vào thi được.' + (n >= 5 ? ' Đã có ' + n + ' bạn.' : '')) };
     return { b: 'Đêm thi Chủ nhật', s: 'Cả web làm chung một đề, chấm liền, có bảng xếp hạng.' };
   }
   function ve() {
@@ -87,14 +89,17 @@
       };
     });
   }
-  /* đêm thi sắp tới + kết quả đêm vừa rồi (2 lần đọc, chỉ khi món này đang mở hoặc là admin) */
+  /* đêm thi sắp tới + mình đăng ký chưa + bao nhiêu bạn + kết quả đêm vừa rồi (vài lần đọc, chỉ khi món này đang mở hoặc là admin) */
   function docThi() {
     if (!(moi().demthi || (U && U.role === 'admin'))) return;
     P().fb().then(function (o) {
       return Promise.all([
         o.fs.getDocs(o.fs.query(o.fs.collection(o.db, 'exams'), o.fs.where('den', '>', Date.now()), o.fs.orderBy('den'), o.fs.limit(3))).then(function (s) { var r = null; s.forEach(function (d) { var x = d.data(); if (!r && !x.thu) r = Object.assign({ id: d.id }, x); }); return r; }).catch(function () { return null; }),
-        o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'demthi')).then(function (d) { var x = d.exists() ? d.data() : null; return x && Date.now() - x.at < 7 * 864e5 ? x : null; }).catch(function () { return null; })]);
-    }).then(function (r) { cau = { toi: r[0], xong: r[1] }; if (r[0] || r[1]) ve(); }).catch(function () {});
+        o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'demthi')).then(function (d) { var x = d.exists() ? d.data() : null; return x && Date.now() - x.at < 7 * 864e5 ? x : null; }).catch(function () { return null; })]).then(function (r) {
+        if (!r[0]) return r; var kho = o.fs.collection(o.db, 'exams', r[0].id, 'cho'), id = (P().me() || {}).uid || (o.auth.currentUser || {}).uid;
+        return Promise.all([o.fs.getDoc(o.fs.doc(o.db, 'exams', r[0].id, 'cho', id)).then(function (d) { return d.exists(); }).catch(function () { return false; }), o.fs.getCountFromServer ? o.fs.getCountFromServer(kho).then(function (x) { return x.data().count; }).catch(function () { return 0; }) : 0]).then(function (z) { return r.concat(z); });
+      });
+    }).then(function (r) { cau = { toi: r[0], xong: r[1], dk: r[2], so: r[3] }; if (r[0] || r[1]) ve(); }).catch(function () {});
   }
   window.NightMoi = {
     mount: function (u) { U = u; if (!P()) return; P().init().then(function () { ve(); docThi(); }).catch(function () { ve(); }); },

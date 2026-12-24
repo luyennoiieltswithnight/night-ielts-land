@@ -131,7 +131,7 @@ function checkNewAssignments() {
 // ===================== NHẮC MỖI TỐI =====================
 function dailyNudge() {
   const now = Date.now();
-  const users = listUsers().filter(u => u.role !== 'admin' && u.tokens.length);
+  const tatCa = listUsers(), users = tatCa.filter(u => u.role !== 'admin' && u.tokens.length);
   if (!users.length) return;
   const active = runQuery('assignments', [['expiresAt', 'GREATER_THAN', now]],
     ['studentId', 'kind', 'status', 'link', 'completed', 'vocabList', 'completedIndices'])
@@ -143,10 +143,12 @@ function dailyNudge() {
     if (demThiKe_(now, now + 2 * 3600e3)) return;                 // tối nay thi: đã có lời nhắc trước 30 phút, khỏi nhắc hai lần
     thi = demThiKe_(now + 18 * 3600e3, now + 30 * 3600e3);        // tối trước đêm thi: lời mời thay cho câu nhắc thường ngày
   } catch (e) { Logger.log('demThiKe_: ' + e); }
+  const dk = {}; let soDk = 0;   // ai đã đăng ký đêm thi ngày mai
+  if (thi) { try { fsList_('exams/' + thi.id + '/cho').forEach(x => { dk[x.id] = 1; soDk++; }); demThiBaoThay_(tatCa, 'Tối mai có đêm thi, ' + soDk + ' bạn đã đăng ký', 'Máy vừa gửi lời mời cho cả web. Bấm vào xem danh sách.'); } catch (e) { Logger.log('đăng ký thi: ' + e); } }
 
   users.forEach((u, i) => {
     const n = (pending[u.id] || []).length;
-    if (thi) { pushToUser(u, 'Tối mai ' + gioVN_(thi.at) + ': ' + (thi.ten || 'Đêm thi Chủ nhật'), thi.loi || 'Cả Night IELTS làm chung một đề Listening và Reading trong ' + (thi.phut || 60) + ' phút. Vào giữ chỗ trước nha.', DT_LINK); return; }
+    if (thi) { pushToUser(u, 'Tối mai ' + gioVN_(thi.at) + ': ' + (thi.ten || 'Đêm thi Chủ nhật'), dk[u.id] ? 'Bạn đăng ký rồi. Tối mai vào sớm 5 phút, nhớ đeo tai nghe nha.' : 'Thi chung một đề Listening và Reading, ' + (thi.phut || 60) + ' phút. Đăng ký trước ' + gioVN_(thi.at) + ' tối mai mới vào thi được nha.', DT_LINK); return; }
     const msg = n > 0
       ? MSG_REMIND[(day + i) % MSG_REMIND.length](n)
       : MSG_NUDGE[(day + i) % MSG_NUDGE.length];
@@ -363,15 +365,16 @@ function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 // ===================== ĐÊM THI CHỦ NHẬT (24/12) =====================
 /* Không làm gì cho tới khi admin mở công tắc Đêm thi trên web (publicSettings/main.moi.demthi) và đã tạo đêm thi (exams/<id>: at, den, ten, phut).
    Đêm thi thử (thu: true) thì bỏ qua. Mỗi việc chỉ làm 1 lần, đánh dấu ở Script Properties DT_<id>.
-   - 19:30 tối hôm trước (trong dailyNudge): mời cả web.
-   - Trước giờ thi 30 phút: nhắc lần cuối.
+   - 19:30 tối hôm trước (trong dailyNudge): mời cả web đăng ký, báo thầy số người đã đăng ký.
+   - Trước giờ thi 30 phút: ai đăng ký rồi thì nhắc vào phòng, ai chưa thì nhắc còn 30 phút để đăng ký; báo thầy tổng số.
    - Đóng cửa 6 phút: xếp hạng, ghi exams/<id>.bang + publicSettings/demthi cho trang chủ, báo hạng cho từng người đã thi. */
 const DT_LINK = SITE + 'dem-thi.html';
 function demThiMo_() { const c = fsGetFields_('publicSettings/main'); return !!(c && c.moi && c.moi.demthi === true); }
 function gioVN_(ms) { const h = Utilities.formatDate(new Date(ms), 'Asia/Ho_Chi_Minh', 'H:mm'); return h.replace(/:00$/, 'h').replace(':', 'h'); }
+function demThiBaoThay_(ds, tieuDe, noiDung) { ds.filter(u => u.role === 'admin' && u.tokens.length).forEach(u => pushToUser(u, tieuDe, noiDung, DT_LINK)); }
 function demThiKe_(tu, den) {
   if (!demThiMo_()) return null;
-  return runQuery('exams', [['at', 'GREATER_THAN', tu], ['at', 'LESS_THAN_OR_EQUAL', den]], ['at', 'ten', 'thu', 'phut', 'loi']).filter(k => !k.thu)[0] || null;
+  return runQuery('exams', [['at', 'GREATER_THAN', tu], ['at', 'LESS_THAN_OR_EQUAL', den]], ['at', 'ten', 'thu', 'phut']).filter(k => !k.thu)[0] || null;
 }
 function demThi_() {
   const now = Date.now(), P = PropertiesService.getScriptProperties();
@@ -381,10 +384,12 @@ function demThi_() {
     const key = 'DT_' + k.id, da = P.getProperty(key) || '', con = k.at - now;
     if (con > 4 * 60e3 && con <= 36 * 60e3 && da.indexOf('b') < 0) {
       P.setProperty(key, da + 'b');
-      const cho = {}; fsList_('exams/' + k.id + '/cho').forEach(x => { cho[x.id] = 1; });
-      listUsers().filter(u => u.role !== 'admin' && u.tokens.length).forEach(u => cho[u.id]
+      const cho = {}, L = fsList_('exams/' + k.id + '/cho'); L.forEach(x => { cho[x.id] = 1; });
+      const tatCa = listUsers();
+      demThiBaoThay_(tatCa, 'Tối nay có ' + L.length + ' bạn đăng ký thi', gioVN_(k.at) + ' cửa mở. Từ giờ tới đó ai muốn thi vẫn còn đăng ký được.');
+      tatCa.filter(u => u.role !== 'admin' && u.tokens.length).forEach(u => cho[u.id]
         ? pushToUser(u, 'Còn 30 phút nữa vào phòng thi', 'Chuẩn bị tai nghe, nước uống. ' + gioVN_(k.at) + ' cửa mở, bạn vào sớm 5 phút cho chắc nha.', DT_LINK)
-        : pushToUser(u, (k.ten || 'Đêm thi Chủ nhật') + ' bắt đầu lúc ' + gioVN_(k.at), 'Còn 30 phút. Cả web làm chung một đề, làm xong có hạng liền.', DT_LINK));
+        : pushToUser(u, 'Còn 30 phút để đăng ký đêm thi', 'Đăng ký trước ' + gioVN_(k.at) + ' là vào thi luôn. Listening và Reading, ' + (k.phut || 60) + ' phút, xong có bảng xếp hạng.', DT_LINK));
     } else if (now >= k.den + 6 * 60e3 && da.indexOf('c') < 0) {
       P.setProperty(key, da + 'c');
       demThiChot_(k);

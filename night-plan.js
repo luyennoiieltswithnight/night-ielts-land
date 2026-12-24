@@ -314,19 +314,18 @@
       if (m.benhan) t.push('<b>Bệnh án lỗi</b> đầy đủ cho cả 4 kỹ năng, luyện không giới hạn');
       if (m.khoy) t.push('<b>Kho ý Writing</b>: đủ 12 nhóm ý cho 140 đề Task 2');
       if (m.giongminh) t.push('<b>Nghe chính mình</b>: bạn nói, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn');
-      if (m.demthi) t.push('<b>Đêm thi 4 kỹ năng</b> mỗi tháng, AI chấm Writing và Speaking');
       L.splice(2, 0, t.join('</li><li>'));
     }
     if (k === 'pro') {   // Bệnh án dùng đủ, mấy món còn lại dùng thử
       if (m.benhan) L.splice(L.length - 1, 0, 'Bệnh án lỗi đầy đủ');
-      var thu = [m.chuyen ? '3 chuyện trong Kho chuyện' : '', m.khoy ? '3 nhóm ý Writing' : '', m.giongminh ? 'nghe 10 câu đã sửa bằng giọng của bạn' : '', m.demthi ? '1 đêm thi đủ 4 kỹ năng' : ''].filter(Boolean);
+      var thu = [m.chuyen ? '3 chuyện trong Kho chuyện' : '', m.khoy ? '3 nhóm ý Writing' : '', m.giongminh ? 'nghe 10 câu đã sửa bằng giọng của bạn' : ''].filter(Boolean);
       if (thu.length) L.splice(L.length - 1, 0, 'Dùng thử: ' + thu.join(', '));
     }
     return L.filter(Boolean);
   }
   /* mấy món Pro mới chỉ được dùng thử, lên Astra là dùng đủ */
   function themAstra() {
-    var m = (settings && settings.moi) || {}, t = [m.chuyen ? 'Kho chuyện không giới hạn' : '', m.khoy ? 'đủ 12 nhóm ý Writing' : '', m.giongminh ? 'nghe câu đã sửa bằng giọng của bạn mỗi ngày' : '', m.demthi ? 'đêm thi đủ 4 kỹ năng mỗi tháng' : ''].filter(Boolean);
+    var m = (settings && settings.moi) || {}, t = [m.chuyen ? 'Kho chuyện không giới hạn' : '', m.khoy ? 'đủ 12 nhóm ý Writing' : '', m.giongminh ? 'nghe câu đã sửa bằng giọng của bạn mỗi ngày' : ''].filter(Boolean);
     return t.length ? ', ' + t.join(', ') : ' + chép chính tả Listening';
   }
   function monthsOf(plan) { return SKILL_PLANS[plan] ? [1] : MONTHS; }
@@ -356,7 +355,6 @@
       (settings && settings.moi || {}).khoy ? ['Kho ý cho Writing Task 2', '1 nhóm', '1 nhóm', '3 nhóm', '3 nhóm', y + ' đủ 12 nhóm'] : null,
       (settings && settings.moi || {}).giongminh ? ['Nghe chính mình: web nói câu đã sửa bằng giọng của bạn', 'thử 2 câu', 'thử 2 câu', 'thử 10 câu', 'thử 10 câu', y + ' 25 câu / ngày'] : null,
       (settings && settings.moi || {}).demthi ? ['Đêm thi Listening + Reading mỗi Chủ nhật', y, y, y, y, y] : null,
-      (settings && settings.moi || {}).demthi ? ['Đêm thi đủ 4 kỹ năng mỗi tháng', n, n, 'thử 1 đêm', 'thử 1 đêm', y] : null,
       ['Giá', '0đ', money(coursePrice()) + ' / khoá', money(planPrice('speaking', 1)) + ' / tháng / kỹ năng', money(planPrice('pro', 1)) + ' / tháng', money(planPrice('astra', 1)) + ' / tháng']
     ];
     return '<details class="npl-cmp" open><summary>📊 So sánh nhanh các gói</summary><div style="overflow-x:auto"><table><thead><tr><th></th><th>Miễn phí</th><th>Mua lẻ 1 khoá</th><th>Gói Speaking / Writing</th><th>⭐ Pro</th><th>🌟 Astra</th></tr></thead><tbody>' +
