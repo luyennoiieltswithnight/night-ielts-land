@@ -56,7 +56,8 @@
     else if (t === 'x') { gai = ['nham', 'dang', 'chinhta', 'thua']; if (/\d/.test(a)) gai.push('so'); if (!trong && !khop(u, a)) dinh = dien(u, a, th); }
     else { const k = t === 'h' ? 'ychinh' : t === 'g' ? 'doan' : t === 'w' ? 'viet' : t === 'p' ? 'bando' : th === 'n' && !nghe ? 'nguoi' : 'noi'; gai = [k]; if (!trong && !khop(u, a)) dinh = k; }
     gai.push('trong'); if (trong) dinh = 'trong';
-    return { gai: gai.map(x => p + x), dinh: dinh && p + dinh };
+    const ton = x => (nghe ? L : R)[x] ? x : 'nham';   // Reading không có mục riêng cho số: tính vào "điền nhầm chữ"
+    return { gai: Array.from(new Set(gai.map(ton))).map(x => p + x), dinh: dinh && p + ton(dinh) };
   }
 
   /* ---------- gom các lần làm đề ---------- */
