@@ -40,7 +40,9 @@
     '.bk-hoi{background:#2B2360;color:#fff;border-radius:22px;padding:17px 18px;margin-bottom:12px}.bk-hoi b{display:block;font-size:17px;line-height:1.3}.bk-hoi p{margin:6px 0 0;font-size:14px;line-height:1.55;color:#DAD6F5}.bk-hoi div{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.bk-hoi button{border:0;border-radius:99px;font:inherit;font-weight:800;font-size:14.5px;padding:10px 17px;cursor:pointer;background:#FFD36B;color:#2A1E05}.bk-hoi button.k{background:rgba(255,255,255,.13);color:#fff}.bk-hoi button:disabled{opacity:.5}' +
     '.bk-chan{font-size:13.5px;line-height:1.5;color:#5B5B68;text-align:center;margin:16px 6px 0}.bk-chan button{border:0;background:none;font:inherit;font-weight:800;color:#40308A;text-decoration:underline;cursor:pointer;padding:6px}.bk-tr{text-align:center;padding:26px 14px}.bk-tr img{display:block;margin:0 auto;width:120px;height:120px;object-fit:contain}.bk-tr b{display:block;font-size:17px;margin-top:10px}.bk-tr p{margin:6px auto 0;max-width:34ch;font-size:14.5px;line-height:1.55;color:#5B5B68}' +
     '.bk-bao{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483001;background:#24242A;color:#fff;border-radius:20px;padding:12px 20px;font-weight:700;font-size:14.5px;line-height:1.45;width:max-content;box-sizing:border-box;max-width:88vw;text-align:center;transition:opacity .3s}.bk-bao.tan{opacity:0}' +
-    '@media(max-width:640px){.bk-nen{align-items:flex-end}.bk{height:90%;border-radius:26px 26px 0 0;overflow:hidden;transform:translateY(60px)}}@media(prefers-reduced-motion:reduce){.bk,.bk-nen,.bk-nut{transition:none}}';
+    '.bk-nen{justify-content:center;align-items:center}.bk-nen:not(.trong) .bk{height:min(90%,820px);border-radius:26px;overflow:hidden;transform:translateY(40px)}.bk-nen[hidden]{display:none!important}.bk-nut[aria-expanded=true]{box-shadow:inset 0 0 0 2.5px #24242A}' +
+    '.bk-nen.trong{position:static;z-index:auto;display:block;background:none;opacity:1;margin-top:12px}.trong .bk{width:auto;height:auto;transform:none;background:none;display:block}.trong .bk-dau{background:none;padding:8px 2px 10px}.trong .bk-dau div:first-child{align-items:center}.trong .bk-dau h3{font-size:18px}.trong .bk-x{background:#fff}.trong .bk-loc button{background:#fff}.trong .bk-loc button[aria-pressed=true]{background:#24242A}.trong .bk-than{overflow:visible;padding:0}.trong.ds .bk-than{max-height:min(62vh,640px);overflow-y:auto;border-radius:22px}' +
+    '@media(max-width:640px){.bk-nen{align-items:flex-end}.bk-nen:not(.trong) .bk{height:90%;border-radius:26px 26px 0 0;overflow:hidden;transform:translateY(60px)}}@media(prefers-reduced-motion:reduce){.bk,.bk-nen,.bk-nut{transition:none}}';
   function css() { if (document.getElementById('bk-css')) return; var s = document.createElement('style'); s.id = 'bk-css'; s.textContent = CSS; document.head.appendChild(s); }
   /* cho dễ đọc: bỏ ờ, à, tiếng động và chữ nói lặp. Chỉ đổi cách hiện, band vẫn là band của bài nói thật */
   function gon(t) {
@@ -52,7 +54,8 @@
 
   /* nút nằm ngay dưới câu hỏi */
   function gan(q, pkgId) {
-    var cu = document.getElementById('bkNutHang'); Q = q && q.text ? { t: String(q.text), k: khoa(q.text), rieng: /^my_/.test(pkgId || '') } : null;
+    var cu = document.getElementById('bkNutHang'), truocQ = Q; Q = q && q.text ? { t: String(q.text), k: khoa(q.text), rieng: /^my_/.test(pkgId || '') } : null;
+    if (MO && (!Q || (truocQ && truocQ.k !== Q.k))) while (MO) MO.dong();   // sang câu khác thì đóng bảng đang mở
     if (cu) cu.remove(); if (!Q) return;
     var o = document.getElementById('qText'); if (!o) return; var h = document.createElement('div'); h.id = 'bkNutHang'; h.className = 'bk-hang';
     if (!Q.rieng && mo()) {
@@ -60,7 +63,7 @@
       b.innerHTML = '<span class="h">' + [0, 14, 21].map(function (n) { return '<img src="' + hinh(n) + '" alt="">'; }).join('') + '</span><span class="c">Xem bạn khác trả lời</span>'; h.appendChild(b);
     }
     var g = window.GiongToi && GiongToi.nut(q); if (g) h.appendChild(g);   // 26/12: Nghe chính mình trả lời (night-giongtoi.js)
-    if (h.children.length) { css(); o.insertAdjacentElement('afterend', h); }
+    if (h.children.length) { css(); o.insertAdjacentElement('afterend', h); danhDau(); }
   }
   function doc(k) {
     if (nho[k] && Date.now() - nho[k].luc < 3e5) return Promise.resolve(nho[k].ds);
@@ -83,19 +86,29 @@
     }; });
   }
 
-  /* bảng trượt dùng chung (phải trên máy tính, dưới lên trên điện thoại) */
-  function khung(ten, phu, khiDong) {
-    css(); var truoc = document.activeElement, nen = document.createElement('div'); nen.className = 'bk-nen';
-    nen.innerHTML = '<section class="bk" role="dialog" aria-modal="true" aria-label="' + esc(ten) + '"><div class="bk-dau"><div><h3>' + esc(ten) + '</h3><button type="button" class="bk-x" aria-label="Đóng"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>' + (phu ? '<p>' + esc(phu) + '</p>' : '') + '<div class="bk-loc" hidden></div></div><div class="bk-than"><p class="bk-chan">Đang mở...</p></div></section>';
-    document.body.appendChild(nen); var tran = document.body.style.overflow, xong = false; document.body.style.overflow = 'hidden';
-    function dong() { if (xong) return; xong = true; document.removeEventListener('keydown', phim); document.body.style.overflow = tran; nen.classList.remove('on'); setTimeout(function () { nen.remove(); }, 220); if (khiDong) khiDong(); try { truoc.focus({ preventScroll: true }); } catch (e) {} }
-    function phim(e) { if (e.key === 'Escape' && [].slice.call(document.querySelectorAll('.bk-nen.on')).pop() === nen) dong(); }
-    document.addEventListener('keydown', phim); nen.onclick = function (e) { if (e.target === nen) dong(); }; nen.querySelector('.bk-x').onclick = dong;
-    requestAnimationFrame(function () { nen.classList.add('on'); nen.querySelector('.bk-x').focus(); });
-    return { nen: nen, than: nen.querySelector('.bk-than'), loc: nen.querySelector('.bk-loc'), dong: dong, mo: function () { return !xong; } };
+  /* khung dùng chung. Máy tính, iPad: mở ngay dưới câu hỏi, nằm trong khung đen của trang (thầy livestream quay màn hình, không để bảng ở rìa phải).
+     Điện thoại: trượt từ dưới lên. o = { nut: id nút đã bấm, chong: mở chồng lên bảng đang mở (đóng thì bảng cũ hiện lại), khiDong } */
+  var MO = null;
+  function khung(ten, phu, o) {
+    css(); o = o || {}; var truoc = document.activeElement, the = document.getElementById('qText'), dt = window.matchMedia('(max-width:640px)').matches;
+    the = the && the.offsetParent ? the.closest('.pv-qcard') || the.parentElement : null; var trong = !dt && !!the, cu = MO, nen = document.createElement('div'); nen.className = 'bk-nen' + (trong ? ' trong' : '');
+    if (cu) { if (o.chong && cu.mo()) cu.nen.hidden = true; else { cu.dong(); cu = null; } }
+    nen.innerHTML = '<section class="bk" role="' + (trong ? 'region' : 'dialog" aria-modal="true') + '" aria-label="' + esc(ten) + '"><div class="bk-dau"><div><h3>' + esc(ten) + '</h3><button type="button" class="bk-x" aria-label="Đóng"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>' + (phu && !(trong && o.nut) ? '<p>' + esc(phu) + '</p>' : '') + '<div class="bk-loc" hidden></div></div><div class="bk-than"><p class="bk-chan">Đang mở...</p></div></section>';
+    (trong ? the : document.body).appendChild(nen); var tran = document.body.style.overflow, xong = false; if (!trong) document.body.style.overflow = 'hidden';
+    function dong() {
+      if (xong) return; xong = true; document.removeEventListener('keydown', phim); if (!trong) document.body.style.overflow = tran; nen.classList.remove('on'); if (trong) nen.remove(); else setTimeout(function () { nen.remove(); }, 220);
+      MO = cu && cu.mo() ? cu : null; if (MO) MO.nen.hidden = false; danhDau(); if (o.khiDong) o.khiDong(); try { truoc.focus({ preventScroll: true }); } catch (e) {}
+    }
+    function phim(e) { if (e.key === 'Escape' && MO === K) dong(); }
+    document.addEventListener('keydown', phim); if (!trong) nen.onclick = function (e) { if (e.target === nen) dong(); }; nen.querySelector('.bk-x').onclick = dong;
+    requestAnimationFrame(function () { nen.classList.add('on'); if (!trong) nen.querySelector('.bk-x').focus(); else if (nen.getBoundingClientRect().top > innerHeight * .55 || the.getBoundingClientRect().top < 0) the.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    var K = MO = { nen: nen, than: nen.querySelector('.bk-than'), loc: nen.querySelector('.bk-loc'), dong: dong, nut: o.nut || (cu && cu.nut), mo: function () { return !xong; } }; danhDau(); return K;
   }
+  function danhDau() { ['bkNut', 'gtNut'].forEach(function (i) { var b = document.getElementById(i); if (b) b.setAttribute('aria-expanded', !!(MO && MO.nut === i)); }); }
+  /* bấm lại nút đang mở thì đóng */
+  function dangMo(i) { if (MO && MO.nut === i) { while (MO) MO.dong(); return true; } return false; }
   function xem() {
-    if (!Q) return; var q = Q; tang = ''; var K = khung('Bạn khác trả lời câu này', q.t), than = K.than, loc = K.loc;
+    if (!Q || dangMo('bkNut')) return; var q = Q; tang = ''; var K = khung('Bạn khác trả lời câu này', q.t, { nut: 'bkNut' }), than = K.than, loc = K.loc; K.nen.classList.add('ds');
 
     function ve(ds) {
       var co = TANG.filter(function (x) { return ds.some(function (a) { return x[2](a.b); }); }), loai = TANG.filter(function (x) { return x[0] === tang; })[0], L = loai ? ds.filter(function (a) { return loai[2](a.b); }) : ds, g = gop(), ad = P().role() === 'admin';
@@ -129,5 +142,5 @@
     var cu = document.getElementById('bkHoi'); if (cu) cu.remove(); if (!Q || Q.rieng || !mo() || gop() !== null) return;
     var r = document.querySelector('#resultBox .res-panel'); if (!r) return; css(); var d = document.createElement('div'); d.id = 'bkHoi'; d.style.marginTop = '14px'; d.innerHTML = hoiHtml(); r.insertAdjacentElement('afterend', d); noiHoi(d, function () { d.remove(); });
   }
-  window.BanKhac = { khung: khung, luuY: luuY, bao: bao, css: css, gan: gan, hoiSauCham: hoiSauCham, dangGop: function (pkgId) { return mo() && gop() === true && !/^my_/.test(pkgId || ''); }, khoa: khoa };
+  window.BanKhac = { dangMo: dangMo, khung: khung, luuY: luuY, bao: bao, css: css, gan: gan, hoiSauCham: hoiSauCham, dangGop: function (pkgId) { return mo() && gop() === true && !/^my_/.test(pkgId || ''); }, khoa: khoa };
 })();

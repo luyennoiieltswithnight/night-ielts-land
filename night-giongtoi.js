@@ -119,7 +119,7 @@
   var BANG = null; function dongBang() { if (BANG) BANG.dong(); }
   function cho(o, t) { o.innerHTML = '<div class="gt-cho"><span class="gt-x"></span>' + t + '</div>'; }
   function ghiGiong(xong) {
-    css(); var truoc = BANG, g = null, L = null, K = BANG = BanKhac.khung('Cho web nghe giọng của bạn', 'Chỉ làm một lần, khoảng 20 giây.', function () { BANG = truoc && truoc.mo() ? truoc : null; if (g) g.huy(); }), o = K.than;
+    css(); var truoc = BANG, g = null, L = null, K = BANG = BanKhac.khung('Cho web nghe giọng của bạn', 'Chỉ làm một lần, khoảng 20 giây.', { chong: true, khiDong: function () { BANG = truoc && truoc.mo() ? truoc : null; if (g) g.huy(); } }), o = K.than;
     async function lay(nhac) {
       cho(o, 'Đang lấy đoạn đọc'); try { L = await NK.may({ kind: 'gmcau' }, 40); } catch (e) { if (K.mo()) { K.dong(); loi(e); } return; } if (!K.mo()) return;
       var c = esc(L.cau); L.tu.forEach(function (t) { c = c.replace(new RegExp('\\b' + t + '\\b'), '<mark>' + t + '</mark>'); });
@@ -147,8 +147,8 @@
       (cap === 'cao' ? 'Trình độ band 7 đến 7.5: có vài cụm từ hay đi với nhau tự nhiên, câu dài ngắn xen kẽ, vẫn là lời nói chứ không phải văn viết.' : 'Trình độ band 6: từ thông dụng, câu ngắn, dễ nói lại.') + ' Không gạch đầu dòng, không ký hiệu, không giải thích.';
   }
   function moBang(q) {
-    css(); if (!P().me()) return;
-    var ghi = null, K = BANG = BanKhac.khung('Nghe chính mình trả lời', q.t, function () { if (BANG === K) BANG = null; if (ghi) ghi.huy(); dung(); }), o = K.than; cho(o, 'Đang mở');
+    css(); if (!P().me() || BanKhac.dangMo('gtNut')) return;
+    var ghi = null, K = BANG = BanKhac.khung('Nghe chính mình trả lời', q.t, { nut: 'gtNut', khiDong: function () { if (BANG === K) BANG = null; if (ghi) ghi.huy(); dung(); } }), o = K.than; cho(o, 'Đang mở');
     san().then(function () { if (!K.mo()) return; NHO[q.k] ? xem(NHO[q.k]) : noi(); }).catch(function (e) { if (K.mo()) { K.dong(); loi(e); } });
     function noi() {
       dung(); var h = PH[q.p] || PH[1];
