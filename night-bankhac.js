@@ -19,7 +19,9 @@
     return 'c' + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
   }
   function mo() { var p = P(), s = p && p.settings(); return !!(p && p.me() && ((s && s.moi && s.moi.bankhac) || p.role() === 'admin')); }
-  function gop() { if (gopNay !== undefined) return gopNay; var m = P() && P().me(); return m && m.gop ? !!m.gop.ok : null; }   // null: chưa hỏi
+  /* acc admin / giáo viên dùng để dạy, có bài thu của học sinh nên không góp */
+  function day() { var m = P() && P().me(); return !!m && (m.role === 'admin' || m.role === 'teacher'); }
+  function gop() { if (day()) return false; if (gopNay !== undefined) return gopNay; var m = P() && P().me(); return m && m.gop ? !!m.gop.ok : null; }   // null: chưa hỏi
   function ghiGop(ok) {
     var g = { ok: ok, at: Date.now() };
     return P().fb().then(function (o) { return o.fs.updateDoc(o.fs.doc(o.db, 'users', o.auth.currentUser.uid), { gop: g }); }).then(function () { gopNay = ok; var m = P().me(); if (m) m.gop = g; });
@@ -40,6 +42,12 @@
     '.bk-bao{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483001;background:#24242A;color:#fff;border-radius:20px;padding:12px 20px;font-weight:700;font-size:14.5px;line-height:1.45;width:max-content;box-sizing:border-box;max-width:88vw;text-align:center;transition:opacity .3s}.bk-bao.tan{opacity:0}' +
     '@media(max-width:640px){.bk-nen{align-items:flex-end}.bk{height:90%;border-radius:26px 26px 0 0;overflow:hidden;transform:translateY(60px)}}@media(prefers-reduced-motion:reduce){.bk,.bk-nen,.bk-nut{transition:none}}';
   function css() { if (document.getElementById('bk-css')) return; var s = document.createElement('style'); s.id = 'bk-css'; s.textContent = CSS; document.head.appendChild(s); }
+  /* cho dễ đọc: bỏ ờ, à, tiếng động và chữ nói lặp. Chỉ đổi cách hiện, band vẫn là band của bài nói thật */
+  function gon(t) {
+    t = String(t || '').replace(/\*[^*\n]{1,30}\*/g, ' ').replace(/(^|[\s,.;?!-])(?:u+h+|u+m+|e+r+m*|h+m+|a+h+|m+h*m+)(?=[\s,.;?!-]|$)[,.;?!…]*/gi, '$1').replace(/\s+/g, ' ');
+    t = t.replace(/\b([a-z']+)(?:[\s,.…]+\1\b)+/gi, '$1').replace(/\b([a-z']+ [a-z']+)(?:[\s,.…]+\1\b)+/gi, '$1').replace(/\s+([,.;?!])/g, '$1').replace(/([,;])(?:\s*[,;.])+/g, '$1').replace(/\.{2,}\s*(?=[,.])/g, '').replace(/^[\s,.;?!-]+/, '').replace(/,\s*([.?!])/g, '$1').trim();
+    return t.replace(/(^|[.?!]\s+)([a-z])/g, function (_, a, b) { return a + b.toUpperCase(); }).replace(/\bi\b(?=[ '])/g, 'I');
+  }
   var hinh = function (n) { return IRA + HINH[(Number(n) || 0) % HINH.length] + '.webp'; };
 
   /* nút nằm ngay dưới câu hỏi */
@@ -86,9 +94,9 @@
       var co = TANG.filter(function (x) { return ds.some(function (a) { return x[2](a.b); }); }), loai = TANG.filter(function (x) { return x[0] === tang; })[0], L = loai ? ds.filter(function (a) { return loai[2](a.b); }) : ds, g = gop(), ad = P().role() === 'admin';
       loc.hidden = co.length < 2; loc.innerHTML = [['', 'Tất cả']].concat(co).map(function (x) { return '<button type="button" data-t="' + x[0] + '" aria-pressed="' + (x[0] === tang) + '">' + x[1] + '</button>'; }).join('');
       loc.querySelectorAll('button').forEach(function (b) { b.onclick = function () { tang = b.dataset.t; ve(ds); than.scrollTop = 0; }; });
-      than.innerHTML = (L.length ? L.map(function (a, n) { return (n === Math.min(2, L.length) && g === null ? hoiHtml() : '') + '<article class="bk-c" data-i="' + esc(a.i) + '"><div class="d"><img src="' + hinh(a.m) + '" alt="" loading="lazy"><b>' + esc(a.y || 'Câu trả lời của một bạn') + '</b><em class="' + (a.b >= 7 ? 'cao' : a.b < 6 ? 'thap' : '') + '"><small>Band</small>' + Number(a.b).toFixed(1) + '</em></div><p class="gon" lang="en">' + esc(a.t) + '</p><div class="n"><button type="button" data-v="them">Đọc hết</button><button type="button" data-v="y">Lưu ý này</button><button type="button" class="mo" data-v="' + (ad ? 'go' : 'bao') + '">' + (ad ? 'Gỡ câu này' : 'Báo câu này') + '</button></div></article>'; }).join('') + (g === null && L.length <= 2 ? hoiHtml() : '') + '<p class="bk-chan">Lấy ý thôi, đừng học thuộc nguyên câu nhé. Band do AI chấm.</p>'
+      than.innerHTML = (L.length ? L.map(function (a, n) { return (n === Math.min(2, L.length) && g === null ? hoiHtml() : '') + '<article class="bk-c" data-i="' + esc(a.i) + '"><div class="d"><img src="' + hinh(a.m) + '" alt="" loading="lazy"><b>' + esc(a.y || 'Câu trả lời của một bạn') + '</b><em class="' + (a.b >= 7 ? 'cao' : a.b < 6 ? 'thap' : '') + '"><small>Band</small>' + Number(a.b).toFixed(1) + '</em></div><p class="gon" lang="en">' + esc(gon(a.t)) + '</p><div class="n"><button type="button" data-v="them">Đọc hết</button><button type="button" data-v="y">Lưu ý này</button><button type="button" class="mo" data-v="' + (ad ? 'go' : 'bao') + '">' + (ad ? 'Gỡ câu này' : 'Báo câu này') + '</button></div></article>'; }).join('') + (g === null && L.length <= 2 ? hoiHtml() : '') + '<p class="bk-chan">Lấy ý thôi, đừng học thuộc nguyên câu nhé. Câu giữ nguyên lỗi của người nói, chỉ bỏ ờ, à và chữ lặp. Band do AI chấm.</p>'
           : '<div class="bk-tr"><img src="/khoahoc/img/ira/av/boy_question.webp" alt=""><b>Chưa có câu nào ở đây</b><p>' + (g ? 'Bạn trả lời câu này đi, câu của bạn sẽ là câu đầu tiên.' : 'Khi có bạn góp, câu trả lời sẽ hiện ở đây.') + '</p></div>' + (g === null ? hoiHtml() : '')) +
-        (g === null ? '' : '<p class="bk-chan">' + (g ? 'Bạn đang góp câu trả lời của mình.<button type="button" data-doi="0">Ngừng góp</button>' : 'Bạn chưa góp câu trả lời nào.<button type="button" data-doi="1">Góp câu của tôi</button>') + '</p>');
+        (g === null ? '' : '<p class="bk-chan">' + (day() ? 'Acc dạy học không góp câu, vì trong đó có bài thu của học sinh.' : g ? 'Bạn đang góp câu trả lời của mình.<button type="button" data-doi="0">Ngừng góp</button>' : 'Bạn chưa góp câu trả lời nào.<button type="button" data-doi="1">Góp câu của tôi</button>') + '</p>');
       noiHoi(than, function () { var h = document.getElementById('bkHoi'); if (h) h.remove(); ve(ds); });
       var d = than.querySelector('[data-doi]'); if (d) d.onclick = function () { var ok = d.dataset.doi === '1'; d.disabled = true; ghiGop(ok).then(function () { bao(ok ? 'Cảm ơn bạn. Câu của bạn sẽ hiện sau khoảng nửa tiếng.' : 'Đã ngừng. Các câu bạn từng góp sẽ được gỡ sau khoảng nửa tiếng.'); ve(ds); }).catch(function () { d.disabled = false; bao('Chưa lưu được, bạn thử lại nhé.'); }); };
       than.querySelectorAll('.bk-c').forEach(function (c) {

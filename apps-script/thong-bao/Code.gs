@@ -396,7 +396,7 @@ function cbDocNhieu_(kho, ids, truong) {
   if (r.getResponseCode() !== 200) throw new Error('cbDocNhieu ' + r.getContentText().slice(0, 300));
   return JSON.parse(r.getContentText()).filter(x => x.found).map(x => fromDoc(x.found));
 }
-const CB_TRUONG = ['studentId', 'kind', 'packageId', 'questionText', 'scores.overall', 'sampleAdequacy.level', 'createdAt'];
+const CB_TRUONG = ['studentId', 'kind', 'khach', 'packageId', 'questionText', 'scores.overall', 'sampleAdequacy.level', 'createdAt'];
 function gopCau_(thu) {   // thu = true: chỉ chạy với tài khoản giả zz_thu..., không đụng câu của ai, không cần bật công tắc
   const c = fsGetFields_('publicSettings/main'); if (!thu && !(c && c.moi && c.moi.bankhac === true)) return;
   const khoa = LockService.getScriptLock(); if (!khoa.tryLock(1000)) return;
@@ -404,16 +404,17 @@ function gopCau_(thu) {   // thu = true: chỉ chạy với tài khoản giả z
     const P = PropertiesService.getScriptProperties(), tu = Number(P.getProperty('CB_TU') || 0), bay = Date.now(), T0 = bay;
     const nay = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd'), cd = String(P.getProperty('CB_NGAY') || '').split('|'), daDung = cd[0] === nay ? Number(cd[1]) || 0 : 0;   // tài khoản Google thường chỉ được chạy tự động 90 phút / ngày: món này dùng tối đa 25 phút
     // 1) người vừa đổi ý
-    const ng = cbHoi_('users', ['gop.at', 'GREATER_THAN', thu ? 0 : tu], ['gop']).filter(u => /^zz_thu/.test(u.id) === !!thu), nghi = {};
+    const ng = cbHoi_('users', ['gop.at', 'GREATER_THAN', thu ? 0 : tu], ['gop', 'role']).filter(u => /^zz_thu/.test(u.id) === !!thu), nghi = {};
     let moi = [];
-    ng.forEach(u => { if (u.gop && u.gop.ok === true) moi = moi.concat(cbHoi_('speakingAttempts', ['studentId', 'EQUAL', u.id], CB_TRUONG)); else { nghi[u.id] = 1; cbGoHet_(u.id); } });
+    // acc admin / giáo viên có bài thu của học sinh trong lớp trực tiếp (các em chưa đồng ý) nên không bao giờ lấy
+    ng.forEach(u => { if (u.gop && u.gop.ok === true && u.role !== 'admin' && u.role !== 'teacher') moi = moi.concat(cbHoi_('speakingAttempts', ['studentId', 'EQUAL', u.id], CB_TRUONG)); else { nghi[u.id] = 1; cbGoHet_(u.id); } });
     // 2) câu mới của người đang góp
     if (!thu) moi = moi.concat(cbHoi_('speakingAttempts', ['gopLuc', 'GREATER_THAN', tu], CB_TRUONG));
     const cho = thu ? null : fsGetFields_('cauBanKhacRieng/_cho'), da = {};
     let L = ((cho && cho.L) || []).filter(x => !nghi[x.u]); L.forEach(x => { da[x.a] = 1; });
     moi.forEach(a => {
       const b = a.scores && Number(a.scores.overall);
-      if (da[a.id] || nghi[a.studentId] || !b || a.kind !== 'attempt' || /^my_/.test(a.packageId || '') || !a.questionText || (a.sampleAdequacy && a.sampleAdequacy.level === 'insufficient')) return;
+      if (da[a.id] || nghi[a.studentId] || !b || a.kind !== 'attempt' || a.khach || /^my_/.test(a.packageId || '') || !a.questionText || (a.sampleAdequacy && a.sampleAdequacy.level === 'insufficient')) return;
       da[a.id] = 1; L.push({ a: a.id, u: a.studentId, b: b, k: cbKhoa_(a.questionText), l: a.createdAt || 0 });
     });
     // mỗi người 1 câu (mới nhất) cho mỗi câu hỏi; xáo lên để nhiều câu hỏi cùng có câu trả lời
