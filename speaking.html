@@ -670,10 +670,11 @@ html,body{background-color:#B9BCF4!important;background-image:repeating-linear-g
 @media (prefers-reduced-motion:reduce){.ni-shell *,.ni-shell *:before,.ni-shell *:after,.ni-header:before{animation:none!important;transition:none!important}}
 </style>
 <script src="night-plan.js?v=20261226b"></script>
-<script src="night-bankhac.js?v=2" defer></script>
+<script src="night-giongtoi.js?v=1" defer></script>
+<script src="night-bankhac.js?v=3" defer></script>
 <script>window.NV_TTS_DEFAULT = 'us-f';</script>
 <script src="/tts-pref.js?v=14"></script>
-<script src="/karaoke.js?v=1"></script>
+<script src="/karaoke.js?v=2"></script>
 <script>function nvKara(id,b){var el=document.getElementById(id);if(!el)return;if(!window.NightKara)return speakText(el.textContent);var R=NightKara.attach(el,b);if(R&&b)b.click();}</script>
 <script src="pron-detail.js?v=10"></script>
 <script src="night-fame.js?v=20261224a"></script>
@@ -5077,6 +5078,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     try { await __startRecording(); } finally { __recStarting = false; }
   };
   async function __startRecording() {
+    try { if (window.GiongToi) GiongToi.dung(); } catch (e) {}
     // tạo bộ phát âm ngay lúc bấm (iPhone chỉ cho phát âm thanh trong lúc người dùng bấm)
     try { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx && !__cueCtx) __cueCtx = new Ctx(); if (__cueCtx && __cueCtx.state === 'suspended') __cueCtx.resume(); } catch (e) {}
     // đọc to câu hỏi như giám khảo (gọi ngay trong lúc bấm để iPhone cho phát), đọc xong mới mở micro + "ting"
@@ -7808,24 +7810,32 @@ Is it better to read a physical book or an e-book?"></textarea>
 (function () {
   var OPT = [['__cloud:us-f', 'Giọng Mỹ · nữ'], ['__cloud:us-m', 'Giọng Mỹ · nam'], ['__cloud:gb-f', 'Giọng Anh · nữ'], ['__cloud:gb-m', 'Giọng Anh · nam'], ['__device', 'Giọng của máy']];
   function cur() { var v = ''; try { v = localStorage.getItem('nightVoice_en') || ''; } catch (e) {} return v.indexOf('__cloud:') === 0 ? v : v ? '__device' : '__cloud:us-f'; }
-  function set(v) {
+  /* 26/12: chỗ nghe bản sửa có thêm "Giọng của tôi" (night-giongtoi.js). Chỉ ô đó có, các ô khác giữ nguyên. */
+  function toi(v) { try { if (v === undefined) return localStorage.getItem('nvGiongToi') === '1' && !!window.GiongToi && GiongToi.mo(); if (v) localStorage.setItem('nvGiongToi', '1'); else localStorage.removeItem('nvGiongToi'); } catch (e) { return false; } }
+  function choToi(s) {
+    if (!s.closest('#resSideBox') || s.querySelector('[value=__toi]') || !(window.GiongToi && GiongToi.mo())) return;
+    var o = document.createElement('option'); o.value = '__toi'; o.textContent = 'Giọng của tôi'; s.insertBefore(o, s.firstChild); if (toi()) s.value = '__toi';
+  }
+  function set(v, s0) {
+    if (s0 && s0.closest('#resSideBox')) { toi(v === '__toi'); if (window.GiongToi) GiongToi.dung(); if (window.NightKara) NightKara.stop(); if (v === '__toi') return; }
     try {
       if (v === '__device') { var old = localStorage.getItem('nightVoice_en') || ''; if (!old || old.indexOf('__cloud:') === 0) localStorage.setItem('nightVoice_en', '__system'); }
       else localStorage.setItem('nightVoice_en', v);
     } catch (e) {}
-    document.querySelectorAll('select.sp-voice').forEach(function (s) { s.value = v; });
+    document.querySelectorAll('select.sp-voice').forEach(function (s) { s.value = s.closest('#resSideBox') && toi() ? '__toi' : v; });
   }
   function mount() {
     document.querySelectorAll('.answer-card-head').forEach(function (h) {
-      if (h.querySelector('select.sp-voice')) return;
+      if (h.querySelector('select.sp-voice')) return choToi(h.querySelector('select.sp-voice'));
       var s = document.createElement('select'); s.className = 'sp-voice'; s.title = 'Giọng đọc'; s.setAttribute('aria-label', 'Giọng đọc');
       s.innerHTML = OPT.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
-      s.value = cur(); s.onchange = function () { set(s.value); };
-      h.appendChild(s);
+      s.value = cur(); s.onchange = function () { set(s.value, s); };
+      h.appendChild(s); choToi(s);
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
   setTimeout(mount, 2000);
+  try { NightPlan.init().then(function () { setTimeout(mount, 50); }); } catch (e) {}
 })();
 </script>
 </body>

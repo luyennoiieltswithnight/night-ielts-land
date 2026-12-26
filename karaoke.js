@@ -80,6 +80,8 @@
     R.raf = requestAnimationFrame(function () { loop(R); });
   }
   function playFrom(R, wi) {
+    if (R.el.__kbThay && R.el.__kbThay('tu', wi)) return;   // 26/12: phần này đang chọn giọng của chính mình (night-giongtoi.js) thì nhường
+    if (window.NightKara && NightKara.khiDoc) NightKara.khiDoc();
     if (active && active !== R) stop(active);
     if (window.NightVoice && NightVoice.stopAll) NightVoice.stopAll(); else try { speechSynthesis.cancel(); } catch (e) {}
     active = R;
@@ -122,6 +124,7 @@
     try { window.__nvKaraDev = 1; speechSynthesis.speak(u); } catch (e) {}
   }
   function toggle(R) {
+    if (R.el.__kbThay && R.el.__kbThay('nut', 0)) return;
     if (R.playing) {   // tạm dừng, nhớ chỗ
       R.playing = false; cancelAnimationFrame(R.raf);
       if (R.audio) try { R.audio.pause(); } catch (e) {}
@@ -149,5 +152,5 @@
     });
     return R;
   }
-  window.NightKara = { attach: attach, stop: function () { if (active) stop(active); } };
+  window.NightKara = { words: words, weights: weights, to: function (el, ws, i) { paint({ el: el, ws: ws }, i); }, attach: attach, stop: function () { if (active) stop(active); if (NightKara.khiDoc) NightKara.khiDoc(); } };
 })();
