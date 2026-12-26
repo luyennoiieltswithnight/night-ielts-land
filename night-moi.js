@@ -8,11 +8,11 @@
   var MON = [
     { k: 'thutruoc', t: 'Cho thử trước rồi mới hiện giá', d: 'Khách chưa có bài nào được chấm mà mở bảng giá thì được mời thử 1 câu trước.', link: 'speaking.html?packageId=fc2026q3_p1_01&q=0&xemthu=1' },
     { k: 'chuyen', t: 'Kho chuyện', d: 'Kể chuyện thật, web chỉ ra trả lời được đề Part 2 nào.', link: 'chuyen.html' },
+    { k: 'giongminh', t: 'Nghe chính mình', d: 'Học viên nói một câu, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn ấy.', link: 'giong-minh.html' },
     { k: 'khoy', t: 'Kho ý cho Writing', d: '140 đề Task 2 thi thật gom vào 12 nhóm. Mỗi nhóm học viên có sẵn 3 ý và 1 ví dụ của mình. Nằm trong Kho chuyện.', link: 'chuyen.html?tab=y' },
     { k: 'benhan', t: 'Bệnh án lỗi', d: 'Lỗi hay mắc khi nói, viết và bẫy hay dính khi đọc, nghe. Chữa bằng chính câu của mình.', link: 'benh-an.html' },
     { k: 'nhinlai', t: '30 ngày qua bạn lên được gì', d: 'Hiện cho người sắp hết gói hoặc vừa hết gói.', link: 'nhin-lai.html' },
-    { k: 'demthi', t: 'Đêm thi Chủ nhật', d: 'Thi Listening và Reading 20h Chủ nhật. Học viên phải đăng ký trước, bạn xem được bao nhiêu người đăng ký.', link: 'dem-thi.html' },
-    { k: 'giongminh', t: 'Nghe chính mình', d: 'Học viên nói một câu, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn ấy.', link: 'giong-minh.html' }
+    { k: 'demthi', t: 'Đêm thi Chủ nhật', d: 'Thi Listening và Reading 20h Chủ nhật. Học viên phải đăng ký trước, bạn xem được bao nhiêu người đăng ký.', link: 'dem-thi.html' }
   ];
   var CSS = '#nv-moi{margin:26px 0 0}#nv-moi .nm-luoi{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}' +
     '.nm-the{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;min-height:178px;grid-column:span var(--c,4);border-radius:28px;padding:20px;text-decoration:none;color:#24242A;isolation:isolate;transition:transform .2s,box-shadow .2s}' +
@@ -65,10 +65,10 @@
       h += '<a class="nm-the nm-day" href="nhin-lai.html"><img src="' + IRA + 'kaidan_woman_noboru.webp" alt=""><div><b>30 ngày qua bạn lên được gì?</b><span>' + (het > 0 ? 'Gói của bạn còn ' + het + ' ngày. Xem lại mình đã đi được tới đâu.' : 'Gói của bạn vừa hết. Bài và tiến độ vẫn còn nguyên, xem lại chặng vừa rồi nhé.') + '</span></div><span class="nm-di">Xem lại</span></a>';
     var o = '';
     if (co('chuyen')) o += '<a class="nm-the nm-to" href="chuyen.html">' + nhan('chuyen') + '<img src="' + IRA + 'kaizoku_takara_2978.webp" alt=""><b>Kể 8 chuyện thật, gặp đề nào cũng có chuyện để nói</b><span>Bạn kể bằng tiếng Việt cũng được. Web chỉ ra chuyện đó trả lời được đề Part 2 nào và nên kể theo góc nào.</span><span class="nm-di">Vào Kho chuyện</span></a>';
+    if (co('giongminh')) o += '<a class="nm-the nm-vang" href="giong-minh.html">' + nhan('giongminh') + '<img src="' + IRA + 'music_recording_singer_woman_5761.webp" alt=""><b>Nghe chính mình</b><span>Bạn nói một câu, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn.</span></a>';
     if (co('demthi')) { var t = theThi(); o += '<a class="nm-the nm-tim" href="dem-thi.html">' + nhan('demthi') + '<img src="' + IRA + 'test_shiken_woman.webp" alt=""><b>' + t.b + '</b><span>' + t.s + '</span></a>'; }
     if (co('benhan')) o += '<a class="nm-the nm-hong" href="benh-an.html">' + nhan('benhan') + '<img src="' + IRA + 'bansoukou_2609.webp" alt=""><b>Bệnh án lỗi</b><span>Lỗi nói, viết và bẫy đọc, nghe đang kéo band của bạn xuống. Chữa trong 5 phút.</span></a>';
     if (co('khoy')) o += '<a class="nm-the nm-xanh" href="chuyen.html?tab=y">' + nhan('khoy') + '<img src="' + IRA + 'av/girl_idea.webp" alt=""><b>Kho ý Writing</b><span>140 đề Task 2 gom vào 12 nhóm. Mỗi nhóm bạn để sẵn 3 ý và 1 ví dụ của mình.</span></a>';
-    if (co('giongminh')) o += '<a class="nm-the nm-vang" href="giong-minh.html">' + nhan('giongminh') + '<img src="' + IRA + 'music_recording_singer_woman_5761.webp" alt=""><b>Nghe chính mình</b><span>Bạn nói một câu, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn.</span></a>';
     if (o) {   // chia cột cho kín hàng: thẻ to 8 cột + 1 thẻ nhỏ, các thẻ còn lại chia đều; điện thoại 2 thẻ một hàng, lẻ thì thẻ cuối rộng cả hàng
       var tam = document.createElement('div'); tam.innerHTML = o;
       var nho = [].slice.call(tam.querySelectorAll('.nm-the:not(.nm-to)')), coTo = !!tam.querySelector('.nm-to'), con = coTo ? nho.slice(1) : nho;
