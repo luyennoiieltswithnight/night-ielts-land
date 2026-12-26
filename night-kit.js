@@ -195,9 +195,10 @@
     o = o || {}; var loi = null;
     var a = ngheRieng(blob).catch(function (e) { console.warn('máy nghe tiếng Việt:', e && e.message); return ''; });
     var b = NK.nghe(blob, 'vi').then(function (r) { var t = gonViet(r.text); return t.length > 12 && !DAU_VIET.test(t) ? '' : t; }).catch(function (e) { loi = e; return ''; });   // không có dấu nào: máy dự phòng nghe nhầm sang tiếng Anh, bỏ
-    var cho = function (p, ms) { return Promise.race([p, NK.cho(ms).then(function () { return ''; })]); };
-    // máy tiếng Việt là chính nên chờ lâu hơn (GPU ngủ thì mất thêm vài giây), nhưng đã có bản của máy kia thì không bắt người ta chờ quá 22 giây
-    var A = '', B = '', t0 = Date.now(); B = await cho(b, 22000); A = await cho(a, Math.max(B ? 0 : 15000, 22000 - (Date.now() - t0))); if (!B) B = A ? await cho(b, 1) : await b;
+    // máy tiếng Việt nghe xong thì chờ máy kia thêm tối đa 5 giây; máy tiếng Việt đang ngủ thì chờ nó tối đa 22 giây
+    var A = '', B = '', xa = 0, xb = 0, t0 = Date.now();
+    a.then(function (x) { A = x; xa = Date.now(); }); b.then(function (x) { B = x; xb = Date.now(); });
+    while (!(xa && xb)) { var n = Date.now(); if ((A && n - xa > 5000) || (B && n - t0 > 22000) || n - t0 > 80000) break; await NK.cho(80); }
     if (!A && !B) throw loi || new Error('Nghe chưa rõ, bạn nói gần micro hơn rồi thử lại nhé.');
     if (o.tho) return { text: A || B, en: '', nghi: [] };
     var he = 'Bạn chép lại lời nói tiếng Việt. Bạn nhận 1 hoặc 2 bản do máy chép từ CÙNG một đoạn ghi âm. Người nói có thể nói giọng miền Trung, Nam hoặc Bắc nên máy hay chép nhầm: lẫn dấu hỏi, ngã, nặng, sắc; lẫn an với ang, at với ac, iên với iêng, oi với ôi, d với v, s với x; và chép sai từ địa phương (mô, tê, răng, rứa, chi, nớ, ni, hắn, mạ, tau, mi, bây, dô, hông).\n' +
