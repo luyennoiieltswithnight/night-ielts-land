@@ -397,19 +397,19 @@ function cbDocNhieu_(kho, ids, truong) {
   return JSON.parse(r.getContentText()).filter(x => x.found).map(x => fromDoc(x.found));
 }
 const CB_TRUONG = ['studentId', 'kind', 'packageId', 'questionText', 'scores.overall', 'sampleAdequacy.level', 'createdAt'];
-function gopCau_() {
-  const c = fsGetFields_('publicSettings/main'); if (!(c && c.moi && c.moi.bankhac === true)) return;
+function gopCau_(thu) {   // thu = true: chỉ chạy với tài khoản giả zz_thu..., không đụng câu của ai, không cần bật công tắc
+  const c = fsGetFields_('publicSettings/main'); if (!thu && !(c && c.moi && c.moi.bankhac === true)) return;
   const khoa = LockService.getScriptLock(); if (!khoa.tryLock(1000)) return;
   try {
     const P = PropertiesService.getScriptProperties(), tu = Number(P.getProperty('CB_TU') || 0), bay = Date.now(), T0 = bay;
     const nay = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd'), cd = String(P.getProperty('CB_NGAY') || '').split('|'), daDung = cd[0] === nay ? Number(cd[1]) || 0 : 0;   // tài khoản Google thường chỉ được chạy tự động 90 phút / ngày: món này dùng tối đa 25 phút
     // 1) người vừa đổi ý
-    const ng = cbHoi_('users', ['gop.at', 'GREATER_THAN', tu], ['gop']), nghi = {};
+    const ng = cbHoi_('users', ['gop.at', 'GREATER_THAN', thu ? 0 : tu], ['gop']).filter(u => /^zz_thu/.test(u.id) === !!thu), nghi = {};
     let moi = [];
     ng.forEach(u => { if (u.gop && u.gop.ok === true) moi = moi.concat(cbHoi_('speakingAttempts', ['studentId', 'EQUAL', u.id], CB_TRUONG)); else { nghi[u.id] = 1; cbGoHet_(u.id); } });
     // 2) câu mới của người đang góp
-    moi = moi.concat(cbHoi_('speakingAttempts', ['gopLuc', 'GREATER_THAN', tu], CB_TRUONG));
-    const cho = fsGetFields_('cauBanKhacRieng/_cho'), da = {};
+    if (!thu) moi = moi.concat(cbHoi_('speakingAttempts', ['gopLuc', 'GREATER_THAN', tu], CB_TRUONG));
+    const cho = thu ? null : fsGetFields_('cauBanKhacRieng/_cho'), da = {};
     let L = ((cho && cho.L) || []).filter(x => !nghi[x.u]); L.forEach(x => { da[x.a] = 1; });
     moi.forEach(a => {
       const b = a.scores && Number(a.scores.overall);
@@ -453,6 +453,7 @@ function gopCau_() {
       Object.keys(kho).forEach(k => { if (kho[k].them) fsPatch_('cauBanKhac/' + k, { ds: kho[k].ds }); });
       Logger.log('gopCau: xét ' + chon.length + ', thêm ' + Object.keys(kho).reduce((n, k) => n + kho[k].them, 0) + ', chờ ' + con.length);
     }
+    if (thu) { console.log('Thử: xét ' + chon.length + ', còn chờ ' + con.length); return; }
     if (con.length || (cho && cho.L && cho.L.length)) fsPatch_('cauBanKhacRieng/_cho', { L: con });
     P.setProperty('CB_TU', String(bay - 60000)); P.setProperty('CB_NGAY', nay + '|' + Math.round(daDung + (Date.now() - T0) / 1000));
   } finally { khoa.releaseLock(); }
@@ -470,7 +471,8 @@ function cbLoc_(url, cau) {
   const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({ kind: 'loccau', ma: ma, cau: cau }), muteHttpExceptions: true, followRedirects: true });
   const j = JSON.parse(r.getContentText()); if (j.error || !Array.isArray(j.kq)) throw new Error(j.error || 'không có kết quả'); return j.kq;
 }
-function gopCauChay() { gopCau_(); }   // chạy tay để thử
+function gopCauChay() { gopCau_(); }
+function gopCauThu() { gopCau_(true); }   // chạy tay để thử với tài khoản giả
 
 // ===================== TIỆN ÍCH =====================
 function groupBy(arr, fn) { return arr.reduce((m, x) => { const k = fn(x); (m[k] = m[k] || []).push(x); return m; }, {}); }
