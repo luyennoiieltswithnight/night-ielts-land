@@ -142,6 +142,8 @@ def _viet(raw, ext, uid, may):
         _v["u"][uid] = _v["u"].get(uid, 0) + 1
         if r:
             return {"text": r["text"], "tieng": "vi", "may": "gpu", "nap": r.get("nap"), "nghe": r.get("nghe"), "ms": int((time.time() - t0) * 1000)}
+        if dinh < 0.001:   # web gửi 1 giây im lặng chỉ để đánh thức máy GPU: không bắt CPU nghe, kẻo câu thật phải chờ
+            return {"text": "", "tieng": "vi", "may": "", "ms": int((time.time() - t0) * 1000)}
         if may != "cpu" and len(wav) > 16000 * 60:   # CPU nghe câu dài quá lâu, để web dùng máy kia
             return JSONResponse({"error": "gpu_off"}, status_code=503)
         if not _lock.acquire(timeout=8):

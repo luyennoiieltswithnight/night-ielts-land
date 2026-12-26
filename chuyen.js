@@ -118,9 +118,9 @@
     let tieng = 'vi', cu = ''; try { cu = JSON.parse(localStorage.getItem(NHAP) || 'null') || ''; } catch (e) {}
     const ch = g ? g.q : ['Ai có trong chuyện, chuyện xảy ra khi nào, ở đâu?', 'Chuyện gì xảy ra, đoạn nào nhớ nhất?', 'Lúc đó bạn thấy sao, giờ nghĩ lại thế nào?'];
     const m = NK.bang('<h2>' + esc(g ? g.t : 'Kể một chuyện thật của bạn') + '</h2><ul class="hoi">' + ch.map(q => '<li>' + esc(q) + '</li>').join('') + '</ul><div style="text-align:center"><div class="tieng" role="group" aria-label="Kể bằng tiếng gì"><button data-t="vi" class="on">Kể tiếng Việt</button><button data-t="en">Kể tiếng Anh</button></div></div><div id="gh"></div><div style="text-align:center;margin-top:6px"><button class="nk-nut nho" id="go">Tôi muốn gõ</button></div>', { dong: () => gh.huy() });
-    const gh = NK.ghi({ toida: 180, toithieu: 15, nhac: 'Bấm để kể, khoảng 1 đến 3 phút', xong: async (b) => {
+    const gh = NK.ghi({ toida: 180, toithieu: 15, nhac: 'Bấm để kể, khoảng 1 đến 3 phút', dang: () => { if (tieng === 'vi') setTimeout(NK.nongViet, 9000); }, xong: async (b) => {
       const gc = $('#gh', m); gc.innerHTML = '<div class="nk-cho" style="padding:34px 10px"><div class="nk-xoay"></div>Đang chép lại lời bạn kể</div>'; $('#go', m).style.display = 'none';
-      try { const r = await NK.nghe(b, tieng); if (r.text.length < 40) throw new Error('Máy nghe được quá ít. Bạn nói gần micro hơn rồi kể lại nhé.'); m.dong(); soat(r.text, g, gan); }
+      try { const r = tieng === 'vi' ? await NK.ngheViet(b, { tho: NK.goi() === 'free' }) : await NK.nghe(b, tieng); if (r.text.length < 40) throw new Error('Máy nghe được quá ít. Bạn nói gần micro hơn rồi kể lại nhé.'); m.dong(); soat(r.text, g, gan); }
       catch (e) { gc.innerHTML = ''; gc.appendChild(gh); $('#go', m).style.display = ''; NK.bao(e.message, true); }
     } });
     $('#gh', m).appendChild(gh);
@@ -199,7 +199,7 @@
   }
   function themY(c, h) {
     const m = NK.bang('<h2>' + esc(h.q) + '</h2><div id="gh"></div><textarea class="nk-o" id="tx" placeholder="Hoặc gõ vào đây" style="min-height:90px"></textarea><button class="nk-nut vang" id="di" style="width:100%;margin-top:12px;padding:14px">Thêm vào chuyện rồi dò lại</button>', { dong: () => gh.huy() });
-    const gh = NK.ghi({ toida: 60, toithieu: 3, nhac: 'Bấm để trả lời bằng tiếng Việt', xong: async b => { try { const r = await NK.nghe(b, 'vi'); const t = $('#tx', m); if (t) t.value = (t.value ? t.value + ' ' : '') + r.text; } catch (e) { NK.bao(e.message, true); } } });
+    const gh = NK.ghi({ toida: 60, toithieu: 3, nhac: 'Bấm để trả lời bằng tiếng Việt', dang: NK.nongViet, xong: async b => { try { const r = await NK.ngheViet(b, { tho: NK.goi() === 'free' }); const t = $('#tx', m); if (t) t.value = (t.value ? t.value + ' ' : '') + r.text; } catch (e) { NK.bao(e.message, true); } } });
     $('#gh', m).appendChild(gh);
     $('#di', m).onclick = () => { const v = $('#tx', m).value.trim(); if (v.length < 6) { NK.bao('Bạn trả lời một câu đã nhé.', true); return; } m.dong(); chay(c.raw + '\n' + v, null, c); };
   }

@@ -168,6 +168,47 @@
     return { text: String(j.text || '').trim(), words: (j.words || []).map(function (w) { return { w: String(w.word || '').trim(), s: Number(w.start), e: Number(w.end) }; }).filter(function (w) { return w.w && isFinite(w.s); }) };
   };
 
+  /* ---------- 26/12: NGHE TIẾNG VIỆT (giọng Bắc, Trung, Nam) ----------
+     Hai máy cùng nghe: máy riêng cho tiếng Việt (PhoWhisper, máy GPU của Night IELTS, không tốn thêm tiền) và Whisper như cũ.
+     Rồi AI ghép 2 bản thành đúng câu người nói. Máy nào hỏng thì dùng máy còn lại.
+     o.dich = câu dặn thêm để trả luôn bản tiếng Anh ("en"). Trả { text, en, nghi:[chỗ chưa chắc] }. */
+  var MAY_NGHE = 'https://nightruan31-night-asr-cpu.hf.space/viet', DAU_VIET = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+  function gonViet(t) {   // máy nghe đôi khi lặp mãi một cụm, hoặc bịa câu chào kênh khi không nghe thấy gì
+    t = String(t || '').replace(/\s+/g, ' ').trim().replace(/(\S+(?: \S+){0,7}?)(?:[ ,.]+\1){3,}/gi, '$1');
+    return /(đăng ký kênh|subscribe|ghiền mì gõ|la la school|bỏ lỡ những video)/i.test(t) && t.length < 160 ? '' : t;
+  }
+  async function ngheRieng(blob) {
+    var f = new FormData(), ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 45000);
+    f.append('audio', blob, 'a.' + (/mp4|m4a/.test(blob.type) ? 'm4a' : /wav/.test(blob.type) ? 'wav' : 'webm')); f.append('token', await NK.auth.currentUser.getIdToken());
+    try { var r = await fetch(MAY_NGHE, { method: 'POST', body: f, signal: ctl.signal }), j = await r.json(); if (!r.ok || j.error || j.tieng !== 'vi') throw new Error(j.error || 'may nghe'); return gonViet(j.text); }
+    finally { clearTimeout(t); }
+  }
+  /* máy GPU ngủ thì lần đầu mất khoảng 12 giây để dậy: đánh thức ngay lúc bấm mic (gửi 1 giây im lặng), nói xong là nghe liền */
+  var nongLuc = 0;
+  NK.nongViet = function () {
+    if (Date.now() - nongLuc < 60000) return; nongLuc = Date.now();
+    var n = 16000, b = new DataView(new ArrayBuffer(44 + n * 2)), chu = function (i, s) { for (var k = 0; k < s.length; k++) b.setUint8(i + k, s.charCodeAt(k)); };
+    chu(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); chu(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, n, true); b.setUint32(28, n * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); chu(36, 'data'); b.setUint32(40, n * 2, true);
+    ngheRieng(new Blob([b.buffer], { type: 'audio/wav' })).catch(function () {});
+  };
+  NK.ngheViet = async function (blob, o) {
+    o = o || {}; var loi = null;
+    var a = ngheRieng(blob).catch(function (e) { console.warn('máy nghe tiếng Việt:', e && e.message); return ''; });
+    var b = NK.nghe(blob, 'vi').then(function (r) { var t = gonViet(r.text); return t.length > 12 && !DAU_VIET.test(t) ? '' : t; }).catch(function (e) { loi = e; return ''; });   // không có dấu nào: máy dự phòng nghe nhầm sang tiếng Anh, bỏ
+    var cho = function (p, ms) { return Promise.race([p, NK.cho(ms).then(function () { return ''; })]); };
+    // máy tiếng Việt là chính nên chờ lâu hơn (GPU ngủ thì mất thêm vài giây), nhưng đã có bản của máy kia thì không bắt người ta chờ quá 22 giây
+    var A = '', B = '', t0 = Date.now(); B = await cho(b, 22000); A = await cho(a, Math.max(B ? 0 : 15000, 22000 - (Date.now() - t0))); if (!B) B = A ? await cho(b, 1) : await b;
+    if (!A && !B) throw loi || new Error('Nghe chưa rõ, bạn nói gần micro hơn rồi thử lại nhé.');
+    if (o.tho) return { text: A || B, en: '', nghi: [] };
+    var he = 'Bạn chép lại lời nói tiếng Việt. Bạn nhận 1 hoặc 2 bản do máy chép từ CÙNG một đoạn ghi âm. Người nói có thể nói giọng miền Trung, Nam hoặc Bắc nên máy hay chép nhầm: lẫn dấu hỏi, ngã, nặng, sắc; lẫn an với ang, at với ac, iên với iêng, oi với ôi, d với v, s với x; và chép sai từ địa phương (mô, tê, răng, rứa, chi, nớ, ni, hắn, mạ, tau, mi, bây, dô, hông).\n' +
+      'Việc của bạn: dựng lại đúng câu người đó đã nói, trả về "vi".\n- Hai bản khác nhau thì chọn chữ làm cả câu có nghĩa. Bản A thường nghe giọng địa phương tốt hơn, bản B thường nghe tên riêng và tiếng Anh tốt hơn.\n- Chữ nào đọc lên vô nghĩa thì đoán từ gần âm hợp với cả câu.\n- KHÔNG thêm ý, KHÔNG bỏ ý, KHÔNG viết hay hơn. Giữ từ địa phương và tên riêng. Chỉ bỏ ờ, à, chữ nói lặp. Thêm dấu câu.\n- "nghi": tối đa 3 cụm trong "vi" mà bạn không chắc nghe đúng, không có thì [].\n' + (o.dich ? o.dich + '\n' : '') + 'Trả về đúng 1 JSON {"vi":"...","nghi":[]' + (o.dich ? ',"en":"..."' : '') + '}';
+    try {
+      var k = await NK.chat(he, (A ? 'Bản A: ' + A.slice(0, 4500) + '\n' : '') + (B ? 'Bản B: ' + B.slice(0, 4500) : ''), { toida: o.dich ? 700 : 2500, re: !o.dich });
+      var vi = String(k.vi || '').trim(), goc = (A || B).length; if (vi.length < goc * .5 || vi.length > goc * 1.9 + 30) vi = A || B;   // AI viết lệch hẳn thì tin máy nghe
+      return { text: vi, en: String(k.en || '').trim(), nghi: (Array.isArray(k.nghi) ? k.nghi : []).map(String).filter(function (x) { return x && vi.toLowerCase().indexOf(x.toLowerCase()) >= 0; }).slice(0, 3) };
+    } catch (e) { if (o.dich || e.code) throw e; return { text: A || B, en: '', nghi: [] }; }
+  };
+
   /* ---------- máy ghi âm: vòng tròn nảy theo giọng + sóng + đồng hồ ---------- */
   NK.mp = function (s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); };
   NK.ghi = function (o) {

@@ -24,8 +24,29 @@
   function nguon() {
     const o = NK.$('#ng'); if (!o) return;
     if (S.nguon === 'bai') o.innerHTML = S.bai.length ? '<p class="chi3">Đây là những câu Speaking bạn đã nói. Bấm một câu, web đọc bản đã sửa bằng giọng của bạn.</p><div class="dsc">' + S.bai.slice(0, 9).map((a, i) => '<button data-bai="' + i + '"><b>' + Number(a.scores.overall).toFixed(1) + '</b><span>' + esc(String(a.questionText || 'Câu Speaking').slice(0, 90)) + '<small>ngày ' + NK.ngay(a.createdAt).split('-').reverse().slice(0, 2).join('/') + '</small></span></button>').join('') + '</div>' : '<div class="nk-cho" style="padding:30px">Bạn chưa có câu Speaking nào được chấm.<a class="nk-nut dam" href="speaking.html">Nói một câu</a></div>';
-    if (S.nguon === 'viet') { o.innerHTML = '<div class="khung3"><b style="font-size:17px">Nói tiếng Việt, nghe mình nói tiếng Anh</b><p class="nk-mo" style="margin:4px 0 0;font-weight:600">Nói ý của bạn bằng tiếng Việt, khoảng 30 giây. Web viết thành tiếng Anh dễ nói, rồi đọc lên bằng giọng của bạn.</p></div>'; const g = NK.ghi({ toida: 45, toithieu: 3, nhac: 'Bấm rồi nói tiếng Việt', xong: async b => { cho(o, 'Đang đổi sang tiếng Anh'); try { const r = await NK.nghe(b, 'vi'); if (r.text.length < 8) throw new Error('Nghe chưa rõ, bạn nói lại nhé.'); const k = await NK.chat('Bạn đổi lời nói tiếng Việt của học viên sang tiếng Anh nói tự nhiên, dễ đọc, trình độ B1: câu ngắn, từ thông dụng, ngôi thứ nhất, giữ đúng ý, không thêm chi tiết. Tối đa 70 chữ. Trả về đúng 1 JSON {"en":"..."}', r.text.slice(0, 1200), { toida: 300 }); nguon(); mo({ de: 'Bạn nói: ' + r.text, sua: k.en }); } catch (e) { nguon(); bao(e); } } }); NK.$('.khung3', o).appendChild(g); }
+    if (S.nguon === 'viet') noiViet(o);
     if (S.nguon === 'go') { o.innerHTML = '<div class="khung3"><label for="gmGo" style="font-weight:800;font-size:16px">Gõ câu tiếng Anh, web đọc câu đó bằng giọng của bạn</label><textarea class="nk-o" id="gmGo" maxlength="700" style="margin-top:8px;min-height:96px" placeholder="I grew up in a small town by the sea."></textarea><button class="nk-nut dam" data-k="docgo" style="margin-top:10px">' + NK.IC.phat + 'Đọc bằng giọng tôi</button></div>'; }
+  }
+  /* 26/12: nói tiếng Việt → cho xem máy nghe ra chữ gì, sửa được, rồi mới đổi sang tiếng Anh và đọc (đọc mới tính lượt) */
+  const DICH = 'Đồng thời trả "en": đổi "vi" sang tiếng Anh nói tự nhiên, dễ đọc, trình độ B1: câu ngắn, từ thông dụng, giữ đúng ý và đúng người đang nói, hiểu đúng từ địa phương (mô là đâu, răng là sao, rứa là vậy, chi là gì), không thêm chi tiết. Tối đa 90 chữ.';
+  function noiViet(o) {
+    o.innerHTML = '<div class="khung3"><b style="font-size:17px">Nói tiếng Việt, nghe mình nói tiếng Anh</b><p class="nk-mo" style="margin:4px 0 0;font-weight:600">Nói ý của bạn khoảng 30 giây, giọng miền nào cũng được. Web cho bạn xem lại chữ, sửa chỗ nghe nhầm, rồi mới đọc bằng tiếng Anh.</p></div>';
+    NK.$('.khung3', o).appendChild(NK.ghi({ toida: 45, toithieu: 3, nhac: 'Bấm rồi nói tiếng Việt', dang: NK.nongViet, xong: async b => {
+      cho(o, 'Đang nghe lại lời bạn nói'); try { const r = await NK.ngheViet(b, { dich: DICH }); if (r.text.length < 8) throw new Error('Nghe chưa rõ, bạn nói lại nhé.'); if (S.nguon === 'viet' && document.contains(o)) xemViet(o, r); } catch (e) { if (S.nguon === 'viet') noiViet(o); bao(e); } } }));
+  }
+  function xemViet(o, r) {
+    let vi = r.text, en = r.en;
+    o.innerHTML = '<div class="khung3 xv"><label for="gmVi">Web nghe bạn nói thế này. Sai chữ nào bạn sửa chữ đó.</label><textarea class="nk-o" id="gmVi" maxlength="900">' + esc(vi) + '</textarea>' + (r.nghi.length ? '<p class="xv-nghi">Web chưa chắc chỗ: ' + r.nghi.map(x => '<b>' + esc(x) + '</b>').join(', ') + '</p>' : '') + '<div class="xv-en"><small>Tiếng Anh</small><p id="gmEn"></p></div><div class="xv-nut"><button class="nk-nut dam" id="gmDi"></button><button class="nk-nut" id="gmLai">' + NK.IC.mic + 'Nói lại</button></div></div>';
+    const ta = NK.$('#gmVi', o), p = NK.$('#gmEn', o), di = NK.$('#gmDi', o), sach = t => t.replace(/\s+/g, ' ').trim(), khac = () => sach(ta.value) !== sach(vi) || !en;
+    const to = () => { ta.style.height = 'auto'; ta.style.height = Math.min(320, ta.scrollHeight + 4) + 'px'; const k = khac(); p.textContent = en; p.classList.toggle('cu', k && !!en); di.innerHTML = k ? 'Đổi sang tiếng Anh' : NK.IC.phat + 'Nghe bằng giọng của tôi'; };
+    ta.oninput = to; to(); NK.$('#gmLai', o).onclick = () => { dung(); NK.$('#san').innerHTML = ''; noiViet(o); };
+    di.onclick = async () => {
+      const t = sach(ta.value); if (t.length < 4) return NK.bao('Bạn viết lại câu mình muốn nói nhé.');
+      if (!khac()) return mo({ de: 'Bạn nói: ' + t, sua: en });
+      di.disabled = ta.disabled = true; di.innerHTML = '<span class="nk-xoay" style="width:18px;height:18px;border-width:3px"></span>Đang đổi';
+      try { const k = await NK.chat('Bạn nhận lời nói tiếng Việt của học viên trong khoá "vi". ' + DICH + ' Trả về đúng 1 JSON {"en":"..."}', JSON.stringify({ vi: t }), { toida: 400 }); if (!k.en) throw new Error('Chưa đổi được, bạn thử lại nhé.'); vi = t; en = String(k.en).trim(); const x = NK.$('.xv-nghi', o); if (x) x.remove(); } catch (e) { bao(e); }
+      di.disabled = ta.disabled = false; to();
+    };
   }
   const cho = (o, t) => { o.innerHTML = '<div class="nk-cho" style="padding:34px"><div class="nk-xoay"></div>' + t + '</div>'; };
   than.addEventListener('click', e => {
