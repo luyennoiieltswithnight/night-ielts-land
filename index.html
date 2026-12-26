@@ -585,7 +585,7 @@
     #test-list-container .nv-test>div:first-child{border-radius:22px 0 0 22px}
     #test-list-container h4{letter-spacing:-.02em}
     </style>
-<script src="night-plan.js?v=20261224h"></script>
+<script src="night-plan.js?v=20261226a"></script>
 <script src="night-class.js?v=20261224a" defer></script>
 <script src="night-home.js?v=1f"></script>
 <script src="night-wall.js?v=5"></script>
@@ -3539,14 +3539,17 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             if ((u.role || 'user') === 'user' && u.viaT && Number(u.viaT.until) > Date.now()) return 'Học sinh của ' + (u.viaT.tname || 'giáo viên') + ' (' + (u.viaT.tier === 'astra' ? 'Astra' : 'Pro') + ')';
             return ({ admin: 'Teacher', student: 'Học sinh', user: 'Thành viên' })[u.role] || 'Học sinh';
         }
-        function setupPlanButtons(role) {
+        function setupPlanButtons(role, u) {
             const ab = document.getElementById('admin-plan-btn'), pb = document.getElementById('user-pro-btn');
             ab.classList.toggle('hidden', role !== 'admin');
             const showPro = role === 'user' || role === 'pro';
             pb.classList.toggle('hidden', !showPro); pb.classList.toggle('flex', showPro);
             if (role === 'admin') setTimeout(window.refreshPlanBadge, 1500);
             if (window.NightFame) NightFame.mount(document.getElementById('night-fame-strip'));
-            window.__planReady = (showPro && window.NightPlan) ? NightPlan.init().then(veNhanGoi).catch(() => {}) : Promise.resolve();
+            window.__planReady = (showPro && window.NightPlan) ? NightPlan.init().catch(() => null).then(m => {
+                if (!u || __uiUid !== u.uid) return;   // đã đổi sang tài khoản khác
+                veNhanGoi(m && m.uid === u.uid ? m : u);   // chưa đọc được gói thì theo hồ sơ của chính người này, không theo người đăng nhập trước
+            }).catch(() => {}) : Promise.resolve();
         }
         function veNhanGoi(me) {
             const r = NightPlan.effRole(me), sk = me && NightPlan.skillPlan && NightPlan.skillPlan(me);
@@ -3578,7 +3581,7 @@ setTimeout(window.__bootDone, 15000); // mạng quá chậm: không giữ màn c
             if (u.photo) document.getElementById('user-avatar').src = u.photo;
             window.__currentUid = u.uid;
             document.getElementById('user-role').textContent = roleLabel(u);
-            setupPlanButtons(u.role);
+            setupPlanButtons(u.role, u);
             /* 12/12 gói giáo viên: giáo viên còn hạn dùng được Học phí & Lịch dạy (dữ liệu riêng của từng giáo viên) */
             window.__tuitionOwner = null;
             if (u.role === 'teacher' && u.tPlan && Number(u.tPlan.until) > Date.now()) {

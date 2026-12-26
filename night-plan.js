@@ -203,10 +203,17 @@
   var me = lsGet(LS_ME), settings = lsGet(LS_SET) || {};
   /* 24/12: món mới mở sẵn cho học viên khi admin chưa đụng tới công tắc (trang chủ → Công tắc món mới). Admin gạt tắt thì tắt. */
   var MOI_SAN = { chuyen: true, thutruoc: true, benhan: true, nhinlai: true };
-  var initP = null;
+  var initP = null, fbO = null, bootUid, canhTk = 0;
+  /* 26/12: đăng xuất Gmail này rồi đăng nhập Gmail khác (hoặc mở trang lúc chưa đăng nhập rồi mới đăng nhập) mà không tải lại trang:
+     phải đọc lại gói của đúng người đang đăng nhập, không dùng lại kết quả của người trước. bootUid = người mà `me` đang nói tới. */
+  function uidNay() { var u = fbO && fbO.auth.currentUser; return u ? u.uid : ''; }
+  function khacNguoi() { return bootUid !== undefined && uidNay() !== bootUid; }
   function boot() {
-    if (initP) return initP;
+    if (initP && !khacNguoi()) return initP;
+    if (khacNguoi()) me = null;
+    bootUid = undefined;
     initP = fb().then(function (o) {
+      fbO = o;
       var nhanCD = function (d) { settings = d || {}; settings.moi = Object.assign({}, MOI_SAN, settings.moi || {}); lsSet(LS_SET, settings); showSupportBtn(); };
       var setP = docCaiDat().then(nhanCD, function () {
         var cu = o.fs.getDoc(o.fs.doc(o.db, 'publicSettings', 'main')).then(function (s) { nhanCD(s.exists() ? s.data() : {}); }).catch(function () {});
@@ -215,8 +222,11 @@
       var meP = new Promise(function (res) {
         var unsub = o.authM.onAuthStateChanged(o.auth, function (user) {
           unsub();
+          bootUid = user ? user.uid : '';
+          if (!canhTk) { canhTk = 1; setTimeout(function () { o.authM.onAuthStateChanged(o.auth, function () { if (khacNguoi()) boot(); }); }, 0); }
           if (!user) { me = null; lsSet(LS_ME, null); return res(); }
           window.nvUserDocREST(user).catch(function () { return o.fs.getDoc(o.fs.doc(o.db, 'users', user.uid)); }).then(function (s) {
+            if (uidNay() !== user.uid) return res();   // đang đọc dở thì người dùng đổi tài khoản: bỏ kết quả cũ
             var d = s.exists() ? s.data() : { role: 'user' };
             if (s.exists() && !d.role) o.fs.updateDoc(o.fs.doc(o.db, 'users', user.uid), { role: 'user' }).catch(function () {});   // hồ sơ thiếu vai trò -> User (không tự thành Học sinh)
             me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'user', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {}, tPlan: d.tPlan || null, viaT: d.viaT || null };
@@ -1118,6 +1128,7 @@
       var d = sn.exists() ? sn.data() : null; if (!d) return;
       if (JSON.stringify([d.role || 'user', d.proUntil || 0, d.buys || {}, d.tPlan || null]) === base) return;
       try { un(); } catch (e) {}
+      if (!me || me.uid !== uid) return;
       lsSet(LS_WAIT, null); me.role = d.role || me.role; me.proUntil = d.proUntil || 0; me.tier = d.tier || ''; me.buys = d.buys || {}; me.tPlan = d.tPlan || null; me.viaT = d.viaT || null; lsSet(LS_ME, me);
       pill('🎉 Đã nhận tiền, tài khoản đã được nâng cấp. Đang tải lại trang…'); setTimeout(function () { location.reload(); }, 2500);
     }, function () {});
