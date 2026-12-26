@@ -8,6 +8,7 @@
   var MON = [
     { k: 'thutruoc', t: 'Cho thử trước rồi mới hiện giá', d: 'Khách chưa có bài nào được chấm mà mở bảng giá thì được mời thử 1 câu trước.', link: 'speaking.html?packageId=fc2026q3_p1_01&q=0&xemthu=1' },
     { k: 'chuyen', t: 'Kho chuyện', d: 'Kể chuyện thật, web chỉ ra trả lời được đề Part 2 nào.', link: 'chuyen.html' },
+    { k: 'bankhac', t: 'Xem bạn khác trả lời', d: 'Nút dưới mỗi câu Speaking: xem câu trả lời của người khác theo band, giấu tên. Chỉ lấy câu của người đã bấm đồng ý góp.', link: 'speaking.html?packageId=fc2026q3_p1_01&q=0' },
     { k: 'giongminh', t: 'Nghe chính mình', d: 'Học viên nói một câu, web sửa lỗi rồi nói lại câu đúng bằng giọng của bạn ấy.', link: 'giong-minh.html' },
     { k: 'khoy', t: 'Kho ý cho Writing', d: '140 đề Task 2 thi thật gom vào 12 nhóm. Mỗi nhóm học viên có sẵn 3 ý và 1 ví dụ của mình. Nằm trong Kho chuyện.', link: 'chuyen.html?tab=y' },
     { k: 'benhan', t: 'Bệnh án lỗi', d: 'Lỗi hay mắc khi nói, viết và bẫy hay dính khi đọc, nghe. Chữa bằng chính câu của mình.', link: 'benh-an.html' },

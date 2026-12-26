@@ -242,6 +242,7 @@ function adminWatch() {
       if (lines.length) send(lines.length === 1 ? 'Sắp đến hạn: ' + lines[0] : lines.length + ' dịch vụ sắp đến hạn trả tiền', lines.join(' · ') + '. Bấm xem bảng Chi phí.', SITE);
     }
   } catch (e) { Logger.log('adminWatch chi phí: ' + e); }
+  try { gopCau_(); } catch (e) { Logger.log('gopCau: ' + e); }   // 26/12: xem bạn khác trả lời (15 phút / lần)
 }
 function fsGetFields_(path) {
   const r = UrlFetchApp.fetch(FS + '/' + path, { headers: authHeaders(), muteHttpExceptions: true });
@@ -372,6 +373,104 @@ function fromValue(v) {
   if ('mapValue' in v) { const o = {}; Object.keys(v.mapValue.fields || {}).forEach(k => { o[k] = fromValue(v.mapValue.fields[k]); }); return o; }
   return null;
 }
+
+// ===================== 26/12: XEM BẠN KHÁC TRẢ LỜI (Speaking, giấu tên) =====================
+// Chỉ lấy câu của người đã bấm đồng ý (users/<uid>.gop.ok = true). AI che tên riêng, bỏ câu không phù hợp, rút 1 dòng ý chính.
+// cauBanKhac/<mã câu hỏi> { ds:[{i,b,y,t,m,d}] } : web đọc, không có gì chỉ ra người nói.
+// cauBanKhacRieng/<uid> { cau:{ <i>: <mã câu hỏi> } } : để gỡ khi người đó đổi ý; cauBanKhacRieng/_cho { L:[...] } : hàng chờ.
+const CB_MOT_BAND = 3, CB_TOI_DA = 18, CB_MOT_LAN = 48, CB_CU = 45 * 864e5;
+function cbKhoa_(t) {   // phải giống hệt khoa() trong night-bankhac.js
+  const s = String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 400); let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 'c' + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+function cbHoi_(kho, loc, truong) {   // loc: [trường, phép so, giá trị]
+  const gt = v => typeof v === 'number' ? { integerValue: String(Math.floor(v)) } : { stringValue: v };
+  const r = UrlFetchApp.fetch(FS + ':runQuery', { method: 'post', contentType: 'application/json', headers: authHeaders(), muteHttpExceptions: true, payload: JSON.stringify({ structuredQuery: { from: [{ collectionId: kho }], where: { fieldFilter: { field: { fieldPath: loc[0] }, op: loc[1], value: gt(loc[2]) } }, select: { fields: truong.map(x => ({ fieldPath: x })) }, limit: 3000 } }) });
+  if (r.getResponseCode() !== 200) throw new Error('cbHoi ' + r.getContentText().slice(0, 300));
+  return JSON.parse(r.getContentText()).filter(x => x.document).map(x => fromDoc(x.document));
+}
+function cbDocNhieu_(kho, ids, truong) {
+  const goc = FS.replace(/^.*\/v1\//, ''), r = UrlFetchApp.fetch(FS + ':batchGet', { method: 'post', contentType: 'application/json', headers: authHeaders(), muteHttpExceptions: true, payload: JSON.stringify({ documents: ids.map(i => goc + '/' + kho + '/' + i), mask: { fieldPaths: truong } }) });
+  if (r.getResponseCode() !== 200) throw new Error('cbDocNhieu ' + r.getContentText().slice(0, 300));
+  return JSON.parse(r.getContentText()).filter(x => x.found).map(x => fromDoc(x.found));
+}
+const CB_TRUONG = ['studentId', 'kind', 'packageId', 'questionText', 'scores.overall', 'sampleAdequacy.level', 'createdAt'];
+function gopCau_() {
+  const c = fsGetFields_('publicSettings/main'); if (!(c && c.moi && c.moi.bankhac === true)) return;
+  const khoa = LockService.getScriptLock(); if (!khoa.tryLock(1000)) return;
+  try {
+    const P = PropertiesService.getScriptProperties(), tu = Number(P.getProperty('CB_TU') || 0), bay = Date.now(), T0 = bay;
+    const nay = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd'), cd = String(P.getProperty('CB_NGAY') || '').split('|'), daDung = cd[0] === nay ? Number(cd[1]) || 0 : 0;   // tài khoản Google thường chỉ được chạy tự động 90 phút / ngày: món này dùng tối đa 25 phút
+    // 1) người vừa đổi ý
+    const ng = cbHoi_('users', ['gop.at', 'GREATER_THAN', tu], ['gop']), nghi = {};
+    let moi = [];
+    ng.forEach(u => { if (u.gop && u.gop.ok === true) moi = moi.concat(cbHoi_('speakingAttempts', ['studentId', 'EQUAL', u.id], CB_TRUONG)); else { nghi[u.id] = 1; cbGoHet_(u.id); } });
+    // 2) câu mới của người đang góp
+    moi = moi.concat(cbHoi_('speakingAttempts', ['gopLuc', 'GREATER_THAN', tu], CB_TRUONG));
+    const cho = fsGetFields_('cauBanKhacRieng/_cho'), da = {};
+    let L = ((cho && cho.L) || []).filter(x => !nghi[x.u]); L.forEach(x => { da[x.a] = 1; });
+    moi.forEach(a => {
+      const b = a.scores && Number(a.scores.overall);
+      if (da[a.id] || nghi[a.studentId] || !b || a.kind !== 'attempt' || /^my_/.test(a.packageId || '') || !a.questionText || (a.sampleAdequacy && a.sampleAdequacy.level === 'insufficient')) return;
+      da[a.id] = 1; L.push({ a: a.id, u: a.studentId, b: b, k: cbKhoa_(a.questionText), l: a.createdAt || 0 });
+    });
+    // mỗi người 1 câu (mới nhất) cho mỗi câu hỏi; xáo lên để nhiều câu hỏi cùng có câu trả lời
+    const mot = {}; L.sort((x, y) => y.l - x.l); L = L.filter(x => { const z = x.u + x.k; if (mot[z]) return false; mot[z] = 1; return true; }).slice(0, 1500);
+    L.sort(() => Math.random() - 0.5);
+    // 3) lọc bằng AI, mỗi lần tối đa CB_MOT_LAN câu
+    const kho = {}, rieng = {}, chon = [], con = [];
+    const lay = k => kho[k] || (kho[k] = { ds: ((fsGetFields_('cauBanKhac/' + k) || {}).ds) || [], them: 0 });
+    const layR = u => rieng[u] || (rieng[u] = { cau: ((fsGetFields_('cauBanKhacRieng/' + u) || {}).cau) || {} });
+    L.forEach(x => {
+      if (chon.length >= CB_MOT_LAN || Date.now() - T0 > 120000 || daDung > 1500) { con.push(x); return; }
+      const K = lay(x.k), R = layR(x.u);
+      if (Object.keys(R.cau).some(i => R.cau[i] === x.k)) return;   // người này đã có câu ở câu hỏi này
+      const cung = K.ds.filter(y => y.b === x.b).length + chon.filter(y => y.k === x.k && y.b === x.b).length;
+      const cu = K.ds.filter(y => y.b === x.b && bay - y.d > CB_CU).length;
+      if (cung - cu >= CB_MOT_BAND || K.ds.length + chon.filter(y => y.k === x.k).length >= CB_TOI_DA + cu) return;   // band này đủ câu mới rồi, khỏi tốn AI
+      chon.push(x);
+    });
+    if (chon.length) {
+      const goc = {}; cbDocNhieu_('speakingAttempts', chon.map(x => x.a), ['transcript', 'questionText']).forEach(d => { goc[d.id] = d; });
+      const sach = chon.filter(x => { const t = String((goc[x.a] || {}).transcript || '').trim(), n = t.split(/\s+/).length; x.t = t.slice(0, 2600); x.q = String((goc[x.a] || {}).questionText || '').slice(0, 300); return n >= 25 && n <= 450; });
+      for (let i = 0; i < sach.length; i += 8) {
+        const lo = sach.slice(i, i + 8); let kq = null;
+        try { kq = cbLoc_(c.aiProxy, lo.map((x, n) => ({ i: n, q: x.q, t: x.t }))); } catch (e) { Logger.log('cbLoc: ' + e); }
+        if (!kq) { lo.forEach(x => con.push({ a: x.a, u: x.u, b: x.b, k: x.k, l: x.l })); continue; }
+        kq.forEach(r => {
+          const x = lo[r.i]; if (!x || r.ok !== true || x.xong) return; x.xong = 1;
+          let t = x.t; (Array.isArray(r.che) ? r.che : []).map(String).filter(s => s.trim().length > 1).sort((p, q) => q.length - p.length).forEach(s => { t = t.split(s).join('[...]'); });
+          const id = Utilities.getUuid().replace(/-/g, '').slice(0, 10), K = kho[x.k];
+          const o = { i: id, b: x.b, y: String(r.y || '').slice(0, 140), t: t, m: Math.floor(Math.random() * 32), d: Math.floor(bay / 864e5) * 864e5 };
+          const cung = K.ds.filter(y => y.b === x.b); if (cung.length >= CB_MOT_BAND) { const bo = cung.sort((p, q) => p.d - q.d)[0]; K.ds = K.ds.filter(y => y !== bo); }
+          K.ds.push(o); K.them++; rieng[x.u].cau[id] = x.k; rieng[x.u].them = 1;
+        });
+      }
+      // ghi phần riêng trước: lỡ đứt giữa chừng thì vẫn gỡ được khi người đó đổi ý
+      Object.keys(rieng).forEach(u => { if (rieng[u].them) fsPatch_('cauBanKhacRieng/' + u, { cau: rieng[u].cau }); });
+      Object.keys(kho).forEach(k => { if (kho[k].them) fsPatch_('cauBanKhac/' + k, { ds: kho[k].ds }); });
+      Logger.log('gopCau: xét ' + chon.length + ', thêm ' + Object.keys(kho).reduce((n, k) => n + kho[k].them, 0) + ', chờ ' + con.length);
+    }
+    if (con.length || (cho && cho.L && cho.L.length)) fsPatch_('cauBanKhacRieng/_cho', { L: con });
+    P.setProperty('CB_TU', String(bay - 60000)); P.setProperty('CB_NGAY', nay + '|' + Math.round(daDung + (Date.now() - T0) / 1000));
+  } finally { khoa.releaseLock(); }
+}
+function cbGoHet_(uid) {
+  const r = fsGetFields_('cauBanKhacRieng/' + uid), cau = (r && r.cau) || {}, theo = {};
+  Object.keys(cau).forEach(i => { (theo[cau[i]] = theo[cau[i]] || {})[i] = 1; });
+  Object.keys(theo).forEach(k => { const d = fsGetFields_('cauBanKhac/' + k); if (d && d.ds) fsPatch_('cauBanKhac/' + k, { ds: d.ds.filter(y => !theo[k][y.i]) }); });
+  if (r) fsPatch_('cauBanKhacRieng/' + uid, { cau: {} });
+}
+// Nhờ máy chủ AI lọc. Chứng minh mình là máy chủ Thông báo: ghi dấu băm của một mã dùng một lần vào publicSettings (chỉ admin / máy chủ ghi được), rồi gửi mã đó.
+function cbLoc_(url, cau) {
+  const ma = Utilities.getUuid() + Utilities.getUuid(), bam = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, ma));
+  fsPatch_('publicSettings/loccau', { h: bam, den: Date.now() + 180000 });
+  const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({ kind: 'loccau', ma: ma, cau: cau }), muteHttpExceptions: true, followRedirects: true });
+  const j = JSON.parse(r.getContentText()); if (j.error || !Array.isArray(j.kq)) throw new Error(j.error || 'không có kết quả'); return j.kq;
+}
+function gopCauChay() { gopCau_(); }   // chạy tay để thử
 
 // ===================== TIỆN ÍCH =====================
 function groupBy(arr, fn) { return arr.reduce((m, x) => { const k = fn(x); (m[k] = m[k] || []).push(x); return m; }, {}); }

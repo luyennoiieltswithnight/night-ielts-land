@@ -6,7 +6,8 @@
   var KIND = {
     upgrade_prompt_but_paid: 'Đã có gói nhưng web vẫn mời nâng cấp',
     course_locked_but_paid: 'Đã mua / có Astra nhưng khoá học vẫn khoá',
-    ai_denied_but_paid: 'Đã trả tiền nhưng AI báo hết lượt / cần Pro'
+    ai_denied_but_paid: 'Đã trả tiền nhưng AI báo hết lượt / cần Pro',
+    caubankhac: 'Báo một câu trả lời của bạn khác'
   };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var vt = function (t) { var d = new Date(Number(t) + 7 * 3600e3).toISOString(); return d.slice(11, 16) + ' ' + d.slice(8, 10) + '/' + d.slice(5, 7); };

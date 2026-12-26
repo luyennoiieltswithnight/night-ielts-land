@@ -229,7 +229,7 @@
             if (uidNay() !== user.uid) return res();   // đang đọc dở thì người dùng đổi tài khoản: bỏ kết quả cũ
             var d = s.exists() ? s.data() : { role: 'user' };
             if (s.exists() && !d.role) o.fs.updateDoc(o.fs.doc(o.db, 'users', user.uid), { role: 'user' }).catch(function () {});   // hồ sơ thiếu vai trò -> User (không tự thành Học sinh)
-            me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'user', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {}, tPlan: d.tPlan || null, viaT: d.viaT || null };
+            me = { uid: user.uid, email: user.email || d.email || '', name: user.displayName || d.name || '', photo: user.photoURL || d.photo || '', role: d.role || 'user', groqKey: d.groqKey || '', proUntil: d.proUntil || 0, tier: d.tier || '', buys: d.buys || {}, tPlan: d.tPlan || null, viaT: d.viaT || null, gop: d.gop || null };
             lsSet(LS_ME, me); syncManagedKey(); res();
             waitPaid(o, user.uid);
           }).catch(function () { res(); });
