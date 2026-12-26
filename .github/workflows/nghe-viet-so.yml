@@ -1,22 +1,39 @@
-# 26/12: so các máy nghe tiếng Việt trên giọng miền Trung (chỉ in con số)
+# 26/12: kiểm tra quyền tải model + bản đổi định dạng PhoWhisper (chỉ in kết quả)
 name: So máy nghe tiếng Việt
 on:
   workflow_dispatch:
+    inputs:
+      may: { description: 'large-v3 | pho-medium | pho-large | parakeet', default: 'pho-large' }
   push:
     branches: [main]
-    paths: ['tools/nghe-viet/so.py', '.github/workflows/nghe-viet-so.yml']
+    paths: ['.github/workflows/nghe-viet-so.yml', 'tools/nghe-viet/doi.py']
 jobs:
   so:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        may: ['large-v3', 'pho-medium', 'pho-large', 'parakeet']
-    env: { N: '30', MAY: '${{ matrix.may }}' }
+    env: { N: '30', HF_TOKEN: '${{ secrets.HF_TOKEN }}' }
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: tools/nghe-viet }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q faster-whisper==1.2.1 soundfile pyarrow huggingface_hub "onnx-asr[cpu,hub]" && python -u tools/nghe-viet/so.py
+      - if: github.event_name == 'workflow_dispatch'
+        env: { MAY: '${{ inputs.may }}' }
+        run: pip install -q faster-whisper==1.2.1 soundfile pyarrow huggingface_hub "onnx-asr[cpu,hub]" && python -u tools/nghe-viet/so.py
+      - if: github.event_name == 'push'
+        run: |
+          pip install -q huggingface_hub
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi(token=os.environ['HF_TOKEN']); print(api.whoami()['name'])
+          for m in ('vinai/PhoWhisper-large',):
+              try: print(m, hf_hub_download(m, 'config.json', token=os.environ['HF_TOKEN']))
+              except Exception as e: print('KHÔNG', m, str(e)[:300])
+          seen = set()
+          for q in ('PhoWhisper-large', 'phowhisper large', 'pho-whisper-large'):
+              for x in api.list_models(search=q, limit=80, full=True):
+                  if x.id in seen: continue
+                  seen.add(x.id); L = [f.rfilename for f in x.siblings or []]
+                  print(x.id, 'gated=', x.gated, [f for f in L if f.endswith(('.bin', '.safetensors', '.onnx'))][:4], [t for t in x.tags if 'license' in t])
+          PY
