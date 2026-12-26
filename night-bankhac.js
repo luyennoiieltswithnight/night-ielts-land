@@ -44,8 +44,8 @@
   function css() { if (document.getElementById('bk-css')) return; var s = document.createElement('style'); s.id = 'bk-css'; s.textContent = CSS; document.head.appendChild(s); }
   /* cho dễ đọc: bỏ ờ, à, tiếng động và chữ nói lặp. Chỉ đổi cách hiện, band vẫn là band của bài nói thật */
   function gon(t) {
-    t = String(t || '').replace(/\*[^*\n]{1,30}\*/g, ' ').replace(/(^|[\s,.;?!-])(?:u+h+|u+m+|e+r+m*|h+m+|a+h+|m+h*m+)(?=[\s,.;?!-]|$)[,.;?!…]*/gi, '$1').replace(/\s+/g, ' ');
-    t = t.replace(/\b([a-z']+)(?:[\s,.…]+\1\b)+/gi, '$1').replace(/\b([a-z']+ [a-z']+)(?:[\s,.…]+\1\b)+/gi, '$1').replace(/\s+([,.;?!])/g, '$1').replace(/([,;])(?:\s*[,;.])+/g, '$1').replace(/\.{2,}\s*(?=[,.])/g, '').replace(/^[\s,.;?!-]+/, '').replace(/,\s*([.?!])/g, '$1').trim();
+    t = String(t || '').replace(/\.{2,}/g, '…').replace(/\*[^*\n]{1,30}\*/g, ' ').replace(/(^|[\s,.;?!-])(?:u+h+|u+m+|e+r+m*|h+m+|a+h+|m+h*m+)(?=[\s,.;?!-]|$)[,.;?!…]*/gi, '$1').replace(/\s+/g, ' ');
+    t = t.replace(/\b([a-z']+)(?:[\s,.…]+\1\b)+/gi, '$1').replace(/\b([a-z']+ [a-z']+)(?:[\s,.…]+\1\b)+/gi, '$1').replace(/\s+([,.;?!])/g, '$1').replace(/([,;])(?:\s*[,;.])+/g, '$1').replace(/^[\s,.;?!-]+/, '').replace(/,\s*([.?!])/g, '$1').trim();
     return t.replace(/(^|[.?!]\s+)([a-z])/g, function (_, a, b) { return a + b.toUpperCase(); }).replace(/\bi\b(?=[ '])/g, 'I');
   }
   var hinh = function (n) { return IRA + HINH[(Number(n) || 0) % HINH.length] + '.webp'; };
