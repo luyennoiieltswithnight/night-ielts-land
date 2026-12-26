@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # Tải sẵn model lúc build -> máy khởi động không phải tải lại
-RUN mkdir -p /app/cache && python -c "from faster_whisper import download_model; download_model('large-v3-turbo'); download_model('large-v3')" && chmod -R 777 /app/cache
+RUN mkdir -p /app/cache && python -c "from huggingface_hub import snapshot_download; snapshot_download('qbsmlabs/PhoWhisper-large')" && chmod -R 777 /app/cache
 COPY app.py .
 RUN useradd -m -u 1000 user && chown -R user /app
 USER user

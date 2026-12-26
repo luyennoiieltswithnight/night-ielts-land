@@ -49,8 +49,8 @@ def thu(ten, f):
     KQ[ten] = H
     print(f'### {ten}: sai chữ {100*e/n:.1f}% | bỏ qua dấu {100*e2/n:.1f}% | {(time.time()-t0)/sum(d[3] for d in D):.2f} giây máy / giây tiếng', flush=True)
 
-from faster_whisper import WhisperModel
 def fw(path, **k):
+    from faster_whisper import WhisperModel
     m = WhisperModel(path, device='cpu', compute_type='int8', cpu_threads=4)
     return lambda x: ' '.join(s.text for s in m.transcribe(x, language='vi', beam_size=k.get('beam', 1), temperature=0.0, condition_on_previous_text=False, initial_prompt=k.get('goi'))[0])
 MAY = os.environ.get('MAY', 'large-v3,pho-medium,pho-large,parakeet').split(',')
@@ -65,7 +65,19 @@ def tim_pho(co):
     return None, None
 for k in MAY:
     try:
-        if k == 'large-v3':
+        if k.startswith('web'):   # máy đang chạy cho web (đi đúng đường học viên đi)
+            import requests
+            MS = []
+            def goi(x, cpu=k.endswith('cpu')):
+                b = io.BytesIO(); sf.write(b, x, 16000, format='WAV'); t = time.time()
+                j = requests.post('https://nightruan31-night-asr-cpu.hf.space/viet', files={'audio': ('a.wav', b.getvalue(), 'audio/wav')}, data={'token': os.environ['HF_TOKEN'], 'may': 'cpu' if cpu else ''}, timeout=150).json()
+                MS.append((j.get('may'), round(time.time() - t, 1), j.get('nap'), j.get('nghe')))
+                if 'text' not in j: raise Exception(str(j))
+                return j['text']
+            cu = D[:]
+            if k.endswith('cpu'): D[:] = D[:4]
+            thu('Máy của web (%s)' % ('CPU' if k.endswith('cpu') else 'GPU'), goi); D[:] = cu; print('  (máy, giây chờ, nạp, nghe):', MS, flush=True)
+        elif k == 'large-v3':
             thu('Whisper large-v3 (đang dùng)', fw('large-v3'))
         elif k.startswith('pho-'):
             co = k[4:]; rid, d = tim_pho(co); print(k, rid, d, flush=True)
@@ -80,4 +92,4 @@ for k in MAY:
     except Exception as z: print('HỎNG', k, repr(z)[:400], flush=True)
 for i in range(min(30, len(D))):
     print('\n--', D[i][2], '|', D[i][1])
-    for t, H in KQ.items(): print('   ', t[:18].ljust(18), '|', H[i])
+    for t, H in KQ.items(): print('   ', t[:18].ljust(18), '|', H[i] if i < len(H) else '')

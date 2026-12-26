@@ -1,7 +1,9 @@
 """Night IELTS — máy nghe giọng chạy CPU (không GPU), thử nghiệm 20/12/2026.
 POST /asr (audio, model, prompt, token) -> JSON giống Groq verbose_json (text, segments, words).
-Chỉ nhận 1 bài một lúc: đang bận thì trả 503 {"error":"busy"} ngay để máy chủ AI chuyển chỗ khác (học sinh không phải chờ)."""
-import os, time, threading, tempfile, datetime
+26/12: POST /viet (audio, token) -> {text, tieng:'vi'}: nghe TIẾNG VIỆT bằng PhoWhisper-large. Gọi máy GPU night-gpu-viet trước,
+GPU bận / hết phút thì tự nghe bằng CPU của máy này. Web dùng ở Nghe chính mình và Kho chuyện.
+/asr: Chỉ nhận 1 bài một lúc: đang bận thì trả 503 {"error":"busy"} ngay để máy chủ AI chuyển chỗ khác (học sinh không phải chờ)."""
+import os, re, time, threading, tempfile, datetime, json, wave
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,7 +12,8 @@ from faster_whisper import WhisperModel
 
 FB_PROJECT = os.environ.get("FB_PROJECT", "night-ielts-land")
 THREADS = int(os.environ.get("THREADS", str(os.cpu_count() or 2)))
-MODELS = {"large-v3-turbo": None, "large-v3": None}
+VIET = os.environ.get("VIET", "qbsmlabs/PhoWhisper-large")
+MODELS = {"large-v3-turbo": None, "large-v3": None, VIET: None}
 _lock = threading.Lock()
 _state = {"busy": False, "day": "", "n": 0, "sec_audio": 0.0, "sec_cpu": 0.0, "busy_rejects": 0, "last": None}
 _fb_cache = {}
@@ -58,7 +61,7 @@ def _today():
 @app.on_event("startup")
 def warm():
     # nạp sẵn model chính để bài đầu tiên không bị chậm
-    threading.Thread(target=lambda: model(os.environ.get("WARM", "large-v3")), daemon=True).start()
+    threading.Thread(target=lambda: model(os.environ.get("WARM", VIET)), daemon=True).start()
 
 
 @app.get("/")
@@ -67,7 +70,7 @@ def root():
         _state.update(day=_today(), n=0, sec_audio=0.0, sec_cpu=0.0, busy_rejects=0)
     return {"ok": True, "ready": MODELS["large-v3-turbo"] is not None, "busy": _state["busy"], "threads": THREADS,
             "day": _state["day"], "n": _state["n"], "audio_min": round(_state["sec_audio"] / 60, 1),
-            "cpu_min": round(_state["sec_cpu"] / 60, 1), "busy_rejects": _state["busy_rejects"], "last": _state["last"]}
+            "viet": {k: _v[k] for k in ("day", "gpu", "cpu", "sec", "loi")}, "viet_san": MODELS[VIET] is not None, "cpu_min": round(_state["sec_cpu"] / 60, 1), "busy_rejects": _state["busy_rejects"], "last": _state["last"]}
 
 
 @app.post("/asr")
@@ -80,6 +83,81 @@ async def asr(audio: UploadFile = File(...), model_name: str = Form("large-v3-tu
         return JSONResponse({"error": "too_big"}, status_code=413)
     ext = os.path.splitext(audio.filename or "a.webm")[1] or ".webm"
     return await run_in_threadpool(_run, raw, ext, model_name, prompt, bool(wait))
+
+
+# ---------- 26/12: tiếng Việt ----------
+HF_TOKEN = os.environ.get("HF_TOKEN", "")
+GPU_VIET = os.environ.get("GPU_VIET", "nightruan31/night-gpu-viet")
+GPU_DAY = int(os.environ.get("GPU_VIET_SEC", "420"))   # tối đa 7 phút GPU / ngày cho tiếng Việt, chừa phần lớn cho chấm Speaking
+_v = {"c": None, "day": "", "gpu": 0, "cpu": 0, "sec": 0.0, "off": 0.0, "loi": "", "u": {}}
+
+
+def _gpu_viet(wav16):
+    from gradio_client import Client, handle_file
+    if _v["day"] != _today():
+        _v.update(day=_today(), gpu=0, cpu=0, sec=0.0, u={})
+    if not HF_TOKEN or time.time() < _v["off"] or _v["sec"] > GPU_DAY:
+        return None
+    try:
+        if _v["c"] is None:
+            _v["c"] = Client(GPU_VIET, hf_token=HF_TOKEN, verbose=False)
+        r = json.loads(_v["c"].submit(handle_file(wav16), api_name="/viet").result(timeout=40))
+        _v["gpu"] += 1; _v["sec"] += r.get("nap", 0) + r.get("nghe", 0)
+        return r
+    except Exception as e:
+        _v["loi"] = str(e)[:200]; _v["c"] = None
+        _v["off"] = time.time() + (3600 if re.search(r"quota|exceeded", str(e), re.I) else 60)
+        return None
+
+
+@app.post("/viet")
+async def viet(audio: UploadFile = File(...), token: str = Form(""), may: str = Form("")):
+    uid = await run_in_threadpool(fb_uid, token)
+    if not uid:
+        return JSONResponse({"error": "login"}, status_code=401)
+    if uid != "bench" and _v["day"] == _today() and _v["u"].get(uid, 0) >= 80:
+        return JSONResponse({"error": "qua_nhieu"}, status_code=429)
+    raw = await audio.read()
+    if len(raw) > 12_000_000:
+        return JSONResponse({"error": "too_big"}, status_code=413)
+    return await run_in_threadpool(_viet, raw, os.path.splitext(audio.filename or "a.webm")[1] or ".webm", uid, may)
+
+
+def _viet(raw, ext, uid, may):
+    import numpy as np
+    from faster_whisper.audio import decode_audio
+    t0 = time.time(); ps = []
+    try:
+        f = tempfile.NamedTemporaryFile(suffix=ext, delete=False); f.write(raw); f.close(); ps.append(f.name)
+        wav = decode_audio(f.name, sampling_rate=16000)[:16000 * 200]
+        if len(wav) < 8000:
+            return JSONResponse({"error": "too_short"}, status_code=400)
+        dinh = float(np.abs(wav).max())   # nói nhỏ thì kéo to lên cho máy dễ nghe
+        if 0.002 < dinh < 0.5:
+            wav = wav * min(12.0, 0.7 / dinh)
+        w16 = tempfile.NamedTemporaryFile(suffix=".wav", delete=False); w16.close(); ps.append(w16.name)
+        with wave.open(w16.name, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes((np.clip(wav, -1, 1) * 32767).astype(np.int16).tobytes())
+        r = None if may == "cpu" else _gpu_viet(w16.name)
+        _v["u"][uid] = _v["u"].get(uid, 0) + 1
+        if r:
+            return {"text": r["text"], "tieng": "vi", "may": "gpu", "nap": r.get("nap"), "nghe": r.get("nghe"), "ms": int((time.time() - t0) * 1000)}
+        if may != "cpu" and len(wav) > 16000 * 60:   # CPU nghe câu dài quá lâu, để web dùng máy kia
+            return JSONResponse({"error": "gpu_off"}, status_code=503)
+        if not _lock.acquire(timeout=8):
+            return JSONResponse({"error": "busy"}, status_code=503)
+        try:
+            segs, _ = model(VIET).transcribe(wav, language="vi", beam_size=1, temperature=0.0, condition_on_previous_text=False, without_timestamps=len(wav) < 16000 * 29)
+            text = " ".join(s.text.strip() for s in segs); _v["cpu"] += 1
+        finally:
+            _lock.release()
+        return {"text": text, "tieng": "vi", "may": "cpu", "ms": int((time.time() - t0) * 1000)}
+    except Exception as e:
+        return JSONResponse({"error": "asr", "detail": str(e)[:200]}, status_code=500)
+    finally:
+        for p in ps:
+            try: os.unlink(p)
+            except Exception: pass
 
 
 def _run(raw, ext, model_name, prompt, wait):
