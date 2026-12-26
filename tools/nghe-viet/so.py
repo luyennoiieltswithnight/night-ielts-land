@@ -41,7 +41,8 @@ def ed(a, b):
 KQ = {}
 def thu(ten, f):
     t0 = time.time(); e = e2 = n = 0; H = []
-    for x, g, d, s in D:
+    for q, (x, g, d, s) in enumerate(D):
+        if q % 5 == 0: print(ten, q, round(time.time() - t0), 'giây', flush=True)
         try: h = f(x)
         except Exception as z: h = ''; print('lỗi', ten, str(z)[:200], flush=True)
         a, b = ch(g), ch(h); e += ed(a, b); e2 += ed([kd(w) for w in a], [kd(w) for w in b]); n += len(a); H.append(h)
@@ -60,6 +61,7 @@ def tim_pho(co):
             except Exception: continue
             for f in L:
                 if f.endswith('model.bin') and 'pytorch' not in f and co in (m.id + '/' + f).lower(): return m.id, os.path.dirname(f)
+    print('không có bản ct2', co, [m.id for m in api.list_models(search='PhoWhisper-' + co, limit=30)], flush=True)
     return None, None
 for k in MAY:
     try:
@@ -76,6 +78,6 @@ for k in MAY:
             m = onnx_asr.load_model('nemo-conformer-ctc', p, quantization='int8' if any('int8' in f for f in os.listdir(p)) else None)
             thu('NVIDIA parakeet tiếng Việt', lambda x: m.recognize(x, sample_rate=16000))
     except Exception as z: print('HỎNG', k, repr(z)[:400], flush=True)
-for i in range(min(14, len(D))):
+for i in range(min(30, len(D))):
     print('\n--', D[i][2], '|', D[i][1])
     for t, H in KQ.items(): print('   ', t[:18].ljust(18), '|', H[i])
