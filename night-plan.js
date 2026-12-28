@@ -475,9 +475,11 @@
   var RENEW_OFF = 20, RENEW_DAYS = 7;
   function uuDai(u) {
     var t = u && u.role === 'pro' ? Number(u.proUntil) || 0 : 0, n = Date.now();
-    return !!(t && settings && settings.moi && settings.moi.giahan && t - n <= RENEW_DAYS * DAY && vnDay(n) <= vnDay(t - 1));
+    return !!(t && settings && settings.moi && settings.moi.giahan && giamDuoc(PLAN_DEF[u.tier] ? u.tier : 'astra') && t - n <= RENEW_DAYS * DAY && vnDay(n) <= vnDay(t - 1));
   }
-  function renewPrice(plan, m) { return Math.ceil(planPrice(plan, m) * (100 - RENEW_OFF) / 100); }
+  /* Máy chủ tiền chỉ nhận từ 80% giá nó đang biết. Giá Pro mới (49k) phải có trong publicSettings/main.plans.pro thì 80% của 49k mới được nhận; chưa có thì tạm không giảm gói Pro. */
+  function giamDuoc(plan) { return plan === 'astra' || !!(settings && settings.plans && settings.plans.pro && Number(settings.plans.pro[1]) > 0); }
+  function renewPrice(plan, m) { if (!giamDuoc(plan)) return planPrice(plan, m); return Math.ceil(planPrice(plan, m) * (100 - RENEW_OFF) / 100); }
   /* Gói của tài khoản Pro còn hạn: tier 'pro' = chỉ AI; 'astra' hoặc không ghi (Pro mua trước khi chia gói) = AI + khoá học */
   /* Gói giáo viên (12/12): [số học sinh][số tháng] = giá (đồng) */
   var TEACHER_PRICES = {
@@ -582,7 +584,7 @@
       (pv ? Promise.resolve(null) : o.fs.getDoc(reqRef).catch(function () { return null; })).then(function (rs) {
         var rq = rs && rs.exists() ? rs.data() : null;
         var uu = uuDai(pm), het = !uu, goiCu = uu ? (PLAN_DEF[pm.tier] ? pm.tier : 'astra') : '';   // uu: gia hạn sớm giảm 20%; het: hiện hết các gói (người gia hạn chỉ thấy gói đang dùng cho đỡ rối)
-        var gia = function (k, m) { return uu ? renewPrice(k, m) : planPrice(k, m); }, gach = function (k, m) { return uu ? '<s class="npl-old">' + money(planPrice(k, m)) + '</s>' : oldP(planPrice(k, m), k); };
+        var gia = function (k, m) { return uu ? renewPrice(k, m) : planPrice(k, m); }, gach = function (k, m) { return uu && giamDuoc(k) ? '<s class="npl-old">' + money(planPrice(k, m)) + '</s>' : oldP(planPrice(k, m), k); };
         if (SKILL_PLANS[wantPlan]) wantPlan = 'pro';
         if (uu) { plan = RANK[wantPlan] > RANK[goiCu] ? wantPlan : SKILL_PLANS[goiCu] ? 'pro' : goiCu; months = 1; }
         else if (r === 'pro' && !wantPlan) plan = tierOf(pm) || 'astra';
@@ -622,7 +624,7 @@
           }).join('');
           var hasBank = settings.acc || settings.qr, dq = vietQR(settings, price, code);
           box.innerHTML = (het ? hd : hd.replace('🌟 Nâng cấp Night IELTS', SKILL_PLANS[goiCu] ? 'Lên gói ' + PLAN_DEF[plan].name : 'Gia hạn gói ' + PLAN_DEF[goiCu].name)) + status + (cards ? '<div class="npl-plans' + (het ? '' : ' npl-1') + '">' + cards + '</div>' : '') + nudge + (het ? compareHtml() : '<button type="button" class="npl-khac" data-het>Xem các gói khác</button>') + '<div class="npl-ms' + (SKILL_PLANS[plan] ? ' one' : '') + '">' + chips + '</div>' +
-            '<div class="npl-price">' + gach(plan, months) + '<b>' + money(price) + '</b>' + (uu || plan === 'astra' ? offTag() : '') + '<span>' + months + ' tháng' + (months > 1 ? ' · ≈ ' + money(per) + '/tháng' + (save ? ' · tiết kiệm ' + save + '%' : '') : '') + '</span></div>' +
+            '<div class="npl-price">' + gach(plan, months) + '<b>' + money(price) + '</b>' + ((uu && giamDuoc(plan)) || plan === 'astra' ? offTag() : '') + '<span>' + months + ' tháng' + (months > 1 ? ' · ≈ ' + money(per) + '/tháng' + (save ? ' · tiết kiệm ' + save + '%' : '') : '') + '</span></div>' +
             (hasBank ? '<div class="npl-pay">' + anhQR(dq) +
               '<div class="npl-kv"><div><span>Ngân hàng</span><b>' + esc(settings.bank || '') + '</b></div>' +
               '<div><span>Số tài khoản</span><b>' + esc(settings.acc || '') + (settings.acc ? copyBtn(settings.acc) : '') + '</b></div>' +
