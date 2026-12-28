@@ -121,6 +121,7 @@ function handle(tx) {
 function loadPool_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('KEY_POOL') || '[]'); } catch (x) { return []; } }
 function savePool_(p) { PropertiesService.getScriptProperties().setProperty('KEY_POOL', JSON.stringify(p)); }
 function mask_(k) { k = String(k || ''); return k.slice(0, 8) + '…' + k.slice(-4); }
+/* 28/12: giá Pro đang bán là 49k / 129k / 229k, lưu ở publicSettings/main.plans.pro (hàm planPrice_ đọc ở đó trước). Số 59k dưới đây chỉ là dự phòng của bản đang chạy. */
 /* 14/12: giá gói (khớp PLAN_DEF trong night-plan.js; giáo viên chỉnh giá trong Cài đặt thì đọc từ publicSettings/main.plans) */
 const PLAN_P1_ = { speaking: 39000, writing: 39000, pro: 59000, astra: 79000 };
 const PLAN_PRICES_ = { pro: { 1: 59000, 3: 155000, 6: 275000 }, astra: { 1: 79000, 3: 199000, 6: 359000 }, speaking: { 1: 39000 }, writing: { 1: 39000 } };
