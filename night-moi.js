@@ -6,6 +6,7 @@
   var IRA = 'khoahoc/img/ira/', P = function () { return window.NightPlan; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var MON = [
+    { k: 'giahan', t: 'Gia hạn sớm giảm 20%', d: 'Gói còn 7 ngày trở lại mà gia hạn trước ngày hết thì giảm 20%. Người khác không thấy.', link: 'don-hang.html' },
     { k: 'thutruoc', t: 'Cho thử trước rồi mới hiện giá', d: 'Khách chưa có bài nào được chấm mà mở bảng giá thì được mời thử 1 câu trước.', link: 'speaking.html?packageId=fc2026q3_p1_01&q=0&xemthu=1' },
     { k: 'chuyen', t: 'Kho chuyện', d: 'Kể chuyện thật, web chỉ ra trả lời được đề Part 2 nào.', link: 'chuyen.html' },
     { k: 'bankhac', t: 'Xem bạn khác trả lời', d: 'Nút dưới mỗi câu Speaking: xem câu trả lời của người khác theo band, giấu tên. Chỉ lấy câu của người đã bấm đồng ý góp.', link: 'speaking.html?packageId=fc2026q3_p1_01&q=0' },

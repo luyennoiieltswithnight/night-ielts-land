@@ -252,7 +252,11 @@ function fsGetFields_(path) {
 
 // ===================== NHẮC GIA HẠN =====================
 const COURSE_NAME = { giaotiep: 'Giao tiếp Thực chiến', speaking6: 'IELTS Speaking 6.0', writing: 'IELTS Writing 6.0 → 8.0', chuyende: '25 Chuyên đề', tiengtrung: 'Tiếng Trung Quyển 1' };
-function renewMsg(name, left) {
+let GIAM_20 = false;     // 28/12: gia hạn trước ngày hết gói được giảm 20% (công tắc publicSettings/main.moi.giahan, mặc định mở; khớp RENEW_OFF trong night-plan.js). Chỉ cho gói, không cho khoá lẻ.
+function renewMsg(name, left, goi) {
+  if (GIAM_20 && goi && left === 7) return ['Còn 7 ngày nữa là hết ' + name, 'Gia hạn trước ngày hết được giảm 20%, ngày mới cộng nối tiếp. Bấm để xem.'];
+  if (GIAM_20 && goi && left === 3) return ['Còn 3 ngày nữa là hết ' + name, 'Gia hạn trước ngày hết được giảm 20%, ngày mới cộng nối tiếp.' + (NHIN_LAI ? ' Bấm xem 30 ngày qua bạn lên được gì.' : ' Bấm để gia hạn.')];
+  if (GIAM_20 && goi && left === 1) return ['Ngày mai là hết ' + name + ' rồi', 'Hôm nay gia hạn còn được giảm 20%, qua ngày hết là về giá thường nha.'];
   if (left === 3 && NHIN_LAI) return ['Còn 3 ngày nữa là hết ' + name, 'Bấm xem 30 ngày qua bạn lên được gì. Gia hạn sớm thì ngày mới cộng nối tiếp, không mất ngày nào.'];
   if (left === 3) return ['Còn 3 ngày nữa là hết ' + name, 'Gia hạn sớm thì ngày mới được cộng nối tiếp, không mất ngày nào. Bấm để gia hạn.'];
   if (left === 1) return ['Ngày mai là hết ' + name + ' rồi', 'Gia hạn hôm nay để chuỗi học và AI chấm bài không bị ngắt quãng nha.'];
@@ -262,20 +266,20 @@ let NHIN_LAI = false;   // 24/12: trang "30 ngày qua" đang mở cho học viê
 /* Chạy mỗi sáng: gửi đúng 1 lần ở mốc còn 3 ngày, còn 1 ngày, và 1 ngày sau khi hết hạn */
 function renewNudge() {
   const now = Date.now(), DAY = 864e5;
-  try { const c = fsGetFields_('publicSettings/main'); NHIN_LAI = !!(c && c.moi && c.moi.nhinlai === true); } catch (e) {}
+  try { const c = fsGetFields_('publicSettings/main'); NHIN_LAI = !!(c && c.moi && c.moi.nhinlai === true); GIAM_20 = !(c && c.moi && c.moi.giahan === false); } catch (e) {}
   const daysLeft = until => Math.ceil((until - now) / DAY);
   let sent = 0, checked = 0;
   listUsersFull().forEach(u => {
     if (!u.tokens.length || u.role === 'admin' || u.role === 'student') return;
     const items = [];
-    if (u.role === 'pro' && u.proUntil) items.push({ name: 'gói ' + (u.tier === 'pro' ? 'Pro' : 'Astra'), until: Number(u.proUntil) });
+    if (u.role === 'pro' && u.proUntil) items.push({ name: 'gói ' + ({ pro: 'Pro', speaking: 'Speaking', writing: 'Writing' }[u.tier] || 'Astra'), until: Number(u.proUntil), goi: true });
     const astraOn = u.role === 'pro' && u.tier !== 'pro' && Number(u.proUntil) > now;
     if (!astraOn && u.buys) Object.keys(u.buys).forEach(k => items.push({ name: 'khoá ' + (COURSE_NAME[k] || k), until: Number(u.buys[k]) }));
-    const hit = items.map(x => Object.assign(x, { left: daysLeft(x.until) })).filter(x => x.left === 3 || x.left === 1 || (x.until <= now && x.until > now - DAY));
+    const hit = items.map(x => Object.assign(x, { left: daysLeft(x.until) })).filter(x => (x.left === 7 && x.goi && GIAM_20) || x.left === 3 || x.left === 1 || (x.until <= now && x.until > now - DAY));
     if (!hit.length) return;
     checked++;
     const x = hit.sort((a, b) => a.left - b.left)[0];
-    const m = renewMsg(x.name, x.until <= now ? -1 : x.left);
+    const m = renewMsg(x.name, x.until <= now ? -1 : x.left, x.goi);
     sent += pushToUser(u, m[0], m[1], NHIN_LAI && x.until > now && x.left === 3 ? SITE + 'nhin-lai.html' : SITE + '?giahan=1') ? 1 : 0;
   });
   Logger.log('Nhắc gia hạn: %s người đến mốc, gửi được %s', checked, sent);
