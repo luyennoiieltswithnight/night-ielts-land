@@ -24,7 +24,9 @@
     });
     return cum;
   }
-  function textNodes(el) { var a = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n; while ((n = tw.nextNode())) a.push(n); return a; }
+  function textNodes(el) { var a = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n; while ((n = tw.nextNode())) if (!n.parentElement.closest('sup')) a.push(n); return a; }
+  /* chữ để đọc: bỏ số ghi chú nhỏ (<sup>1</sup>) ở bản sửa, không thì giọng đọc luôn "one, two" và bị ngắt. Mọi vị trí chữ đều tính trên đoạn đã bỏ số này. */
+  function chuDoc(el) { return textNodes(el).map(function (n) { return n.nodeValue; }).join(''); }
   function rangeFor(el, s, e) {
     var ns = textNodes(el), pos = 0, r = document.createRange(), okS = false;
     for (var i = 0; i < ns.length; i++) {
@@ -85,7 +87,7 @@
     if (active && active !== R) stop(active);
     if (window.NightVoice && NightVoice.stopAll) NightVoice.stopAll(); else try { speechSynthesis.cancel(); } catch (e) {}
     active = R;
-    var text = R.el.textContent;
+    var text = chuDoc(R.el);
     if (text !== R.text) { R.text = text; R.ws = words(text); R.cum = weights(R.ws); R.b64 = null; R.audio = null; }
     if (!R.ws.length) return;
     wi = Math.max(0, Math.min(R.ws.length - 1, wi || 0)); R.pos = wi;
@@ -131,7 +133,7 @@
       if (R.dev) { try { speechSynthesis.cancel(); } catch (e) {} R.dev = null; }
       icon(R, 'play'); return;
     }
-    if (R.audio && R.b64 && R.vid === (window.NightVoice ? NightVoice.voice() : '') && R.text === R.el.textContent && active === R && R.audio.currentTime > 0 && !R.audio.ended) {   // đọc tiếp
+    if (R.audio && R.b64 && R.vid === (window.NightVoice ? NightVoice.voice() : '') && R.text === chuDoc(R.el) && active === R && R.audio.currentTime > 0 && !R.audio.ended) {   // đọc tiếp
       var p = R.audio.play(); if (p && p.catch) p.catch(function () {});
       R.playing = true; icon(R, 'pause'); loop(R); return;
     }
@@ -147,10 +149,10 @@
       if (sel && !sel.isCollapsed) return;   // đang bôi đen để ghi chú -> không đọc
       if (e.target.closest && e.target.closest('button,a,input,textarea,select,.note-pop,[data-no-kara]')) return;
       var off = offsetAt(el, e.clientX, e.clientY); if (off < 0) return;
-      if (R.text !== el.textContent) { R.text = el.textContent; R.ws = words(R.text); R.cum = weights(R.ws); R.b64 = null; R.audio = null; }
+      if (R.text !== chuDoc(el)) { R.text = chuDoc(el); R.ws = words(R.text); R.cum = weights(R.ws); R.b64 = null; R.audio = null; }
       for (var i = 0; i < R.ws.length; i++) if (R.ws[i].e >= off) { playFrom(R, i); return; }
     });
     return R;
   }
-  window.NightKara = { words: words, weights: weights, to: function (el, ws, i) { paint({ el: el, ws: ws }, i); }, attach: attach, stop: function () { if (active) stop(active); if (NightKara.khiDoc) NightKara.khiDoc(); } };
+  window.NightKara = { text: chuDoc, words: words, weights: weights, to: function (el, ws, i) { paint({ el: el, ws: ws }, i); }, attach: attach, stop: function () { if (active) stop(active); if (NightKara.khiDoc) NightKara.khiDoc(); } };
 })();

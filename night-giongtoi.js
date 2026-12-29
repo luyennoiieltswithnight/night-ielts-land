@@ -59,7 +59,7 @@
   }
   function doc(el, wi, ui) {
     dung(); NightKara.stop(); try { speechSynthesis.cancel(); } catch (e) {}
-    var ws = NightKara.words(el.textContent); if (!ws.length) return;
+    var ws = NightKara.words(NightKara.text ? NightKara.text(el) : el.textContent); if (!ws.length) return;
     AU = AU || new Audio(); AU.onended = null; if (window.NightVoice && NightVoice.unlock) NightVoice.unlock(AU);   // iPhone: mở khoá âm thanh ngay lúc chạm
     var ma = Math.random().toString(36).slice(2, 12), s = T = { el: el, ui: ui, text: el.textContent, ws: ws, tt: 'cho', raf: 0, D: chia(ws).map(function (r, i) { return { a: r[0], z: r[1], t: ws.slice(r[0], r[1]).map(function (w) { return w.w; }).join(' '), luot: ma + Math.floor(i / 8) }; }) };
     ui('cho');
