@@ -70,7 +70,7 @@ def root():
         _state.update(day=_today(), n=0, sec_audio=0.0, sec_cpu=0.0, busy_rejects=0)
     return {"ok": True, "ready": MODELS["large-v3-turbo"] is not None, "busy": _state["busy"], "threads": THREADS,
             "day": _state["day"], "n": _state["n"], "audio_min": round(_state["sec_audio"] / 60, 1),
-            "viet": {k: _v[k] for k in ("day", "gpu", "cpu", "sec", "loi")}, "viet_san": MODELS[VIET] is not None, "cpu_min": round(_state["sec_cpu"] / 60, 1), "busy_rejects": _state["busy_rejects"], "last": _state["last"]}
+            "viet": {k: _v[k] for k in ("day", "gpu", "cpu", "sec", "loi")}, "gpu_con": _q["con"], "viet_san": MODELS[VIET] is not None, "cpu_min": round(_state["sec_cpu"] / 60, 1), "busy_rejects": _state["busy_rejects"], "last": _state["last"]}
 
 
 @app.post("/asr")
@@ -92,11 +92,31 @@ GPU_DAY = int(os.environ.get("GPU_VIET_SEC", "420"))   # tối đa 7 phút GPU /
 _v = {"c": None, "day": "", "gpu": 0, "cpu": 0, "sec": 0.0, "off": 0.0, "loi": "", "u": {}}
 
 
+# 31/12: hỏi thẳng Hugging Face còn bao nhiêu giây GPU miễn phí (40 phút/ngày của gói PRO, mọi máy và mọi việc khác xài chung).
+# Xài quá số này là bị trừ tiền, hết tiền thì Hugging Face tắt HẾT các máy, kể cả máy miễn phí -> gần hết là nghỉ GPU, tự chạy CPU.
+_q = {"t": 0.0, "con": None}
+
+
+def gpu_con():
+    if time.time() - _q["t"] > 40:
+        _q["t"] = time.time()
+        try:
+            import urllib.request
+            r = urllib.request.Request("https://huggingface.co/api/spaces/zero-gpu/quota", headers={"Authorization": "Bearer " + HF_TOKEN})
+            _q["con"] = float(json.loads(urllib.request.urlopen(r, timeout=6).read())["current"])
+        except Exception:
+            _q["con"] = None
+    return _q["con"]
+
+
 def _gpu_viet(wav16):
     from gradio_client import Client, handle_file
     if _v["day"] != _today():
         _v.update(day=_today(), gpu=0, cpu=0, sec=0.0, u={})
     if not HF_TOKEN or time.time() < _v["off"] or _v["sec"] > GPU_DAY:
+        return None
+    con = gpu_con()
+    if con is None or con < 180:
         return None
     try:
         if _v["c"] is None:

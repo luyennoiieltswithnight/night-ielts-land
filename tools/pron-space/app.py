@@ -49,7 +49,35 @@ def _gpu_client(vis=False):
     return _gpu[k]
 
 
+# 31/12: hỏi thẳng Hugging Face còn bao nhiêu giây GPU miễn phí (40 phút/ngày của gói PRO, mọi máy và mọi việc khác xài chung).
+# Xài quá số này là bị trừ tiền, hết tiền thì Hugging Face tắt HẾT các máy, kể cả máy miễn phí -> gần hết là nghỉ GPU, tự chạy CPU.
+_q = {"t": 0.0, "con": None}
+
+
+def gpu_con():
+    if time.time() - _q["t"] > 40:
+        _q["t"] = time.time()
+        try:
+            import urllib.request
+            r = urllib.request.Request("https://huggingface.co/api/spaces/zero-gpu/quota", headers={"Authorization": "Bearer " + HF_TOKEN})
+            _q["con"] = float(json.loads(urllib.request.urlopen(r, timeout=6).read())["current"])
+        except Exception:
+            _q["con"] = None
+    return _q["con"]
+
+
+CHUA = {"speech": 180, "ocr": 600, "chat": 900}   # phải còn hơn chừng này giây mới dùng GPU
+
+
 def gpu_ok(kind="speech"):
+    con = gpu_con() if HF_TOKEN else None
+    if con is not None and con < CHUA.get(kind, 180):
+        with _gpu_lock:
+            if _gpu["day"] != _today():
+                _gpu.update(day=_today(), sec=0.0, calls=0, err=0, fallback=0, asr=0, pho=0, ocr=0, cha=0, ms=[])
+        return False
+    if con is None and _gpu["day"] == _today() and _gpu["sec"] > 15 * 60:   # không hỏi được thì dùng dè
+        return False
     with _gpu_lock:
         if _gpu["day"] != _today():
             _gpu.update(day=_today(), sec=0.0, calls=0, err=0, fallback=0, asr=0, pho=0, ocr=0, cha=0, ms=[])
@@ -339,7 +367,7 @@ def gpu_stats():
     gpu_ok()
     ms = sorted(_gpu["ms"])
     return {"day": _gpu["day"], "calls": _gpu["calls"], "asr": _gpu.get("asr", 0), "phones": _gpu.get("pho", 0), "ocr": _gpu.get("ocr", 0), "chat": _gpu.get("cha", 0),
-            "sec": round(_gpu["sec"], 1), "limit": LIMIT,
+            "sec": round(_gpu["sec"], 1), "con": _q["con"], "limit": LIMIT,
             "err": _gpu["err"], "fallback": _gpu["fallback"], "off": _gpu["off_until"] > time.time(), "last_err": _gpu["last_err"][:160],
             "p50_ms": ms[len(ms) // 2] if ms else None, "p90_ms": ms[int(len(ms) * 0.9)] if ms else None}
 
