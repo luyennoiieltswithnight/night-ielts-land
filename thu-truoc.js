@@ -68,7 +68,7 @@
     var coDung = xong.filter(function (e) { return e.replace && T2.indexOf(chuan(e.replace)) >= 0; }), kheo = (coDung.length ? coDung : xong).slice(0, 3);
     var TC = [['fluency', 'Trôi chảy'], ['lexical', 'Từ vựng'], ['grammar', 'Ngữ pháp'], ['pronunciation', 'Phát âm']];
     var o = function (r, k) { var c = r.criteria && r.criteria[k], v = c && c.band != null ? Number(c.band) : r.scores ? Number(r.scores[k]) : NaN; return isFinite(v) && v > 0 ? v : null; };
-    var tc = TC.map(function (t) { var u = o(a, t[0]), v = o(b, t[0]); return u == null || v == null ? '' : '<span class="' + (v > u ? 'len' : '') + '">' + t[1] + '<b>' + so1(u) + ' → ' + so1(v) + '</b></span>'; }).join('');
+    var tc = TC.map(function (t) { var u = o(a, t[0]), v = o(b, t[0]); if (b.diemLe && u != null) u = Math.floor(u);   /* từ 01/01/2027 tiêu chí là điểm tròn: bài trước đó cũng tròn xuống để so công bằng */ return u == null || v == null ? '' : '<span class="' + (v > u ? 'len' : '') + '">' + t[1] + '<b>' + (u % 1 ? so1(u) : u) + ' → ' + (v % 1 ? so1(v) : v) + '</b></span>'; }).join('');
     var tieude = len > 0 ? 'Cùng một câu, lần hai hơn lần một' : len === 0 ? 'Điểm bằng lần trước, nhưng bài đã khác' : 'Lần này thấp hơn một chút, chuyện thường khi mới sửa';
     var gia = '';
     try { gia = P().money(P().planPrice('astra', 1)); } catch (e) {}

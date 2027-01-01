@@ -277,9 +277,10 @@
       attachTimes(R.words, o.words);
       var band = toBand(R.score), bad = R.words.filter(function (w) { return !w.fn && !w.skip && w.score < 85; });
       var ring = ov.querySelector('#npdRing'); ring.style.setProperty('--v', R.score); ring.style.setProperty('--c', R.score >= 85 ? '#4ADE80' : R.score >= 60 ? '#FBBF24' : '#F87171');
-      ov.querySelector('#npdSc').textContent = band.toFixed(1);
+      var tron = Math.floor(band), gan = band > tron ? ', gần band ' + (tron + 1) : '';   // 01/01/2027: tiêu chí là điểm tròn như thi thật
+      ov.querySelector('#npdSc').textContent = tron;
       ov.querySelector('#npdSub').textContent = bad.length ? 'Nhìn cả bài để so: âm đỏ là sai, khung đỏ là thiếu. Bấm vào chữ bất kỳ để nghe chuẩn, nghe lại giọng bạn và đọc lại cho đúng.' : 'Bạn phát âm rất chuẩn. Bấm vào bất kỳ chữ nào để nghe lại và so sánh.';
-      ov.querySelector('#npdStat').innerHTML = '<span>Band phát âm ' + band.toFixed(1) + '</span><span>' + R.score + '% âm đúng</span><span>' + bad.length + ' chữ cần sửa</span>';
+      ov.querySelector('#npdStat').innerHTML = '<span>Band phát âm ' + tron + gan + '</span><span>' + R.score + '% âm đúng</span><span>' + bad.length + ' chữ cần sửa</span>';
       var lv = function (w) { return w.score >= 85 ? 0 : w.score >= 60 ? 1 : 2; };
       var todo = bad.map(function (w) { return w; }).sort(function (a, b) { return a.score - b.score; }).slice(0, 10);
       var body = ov.querySelector('#npdBody');

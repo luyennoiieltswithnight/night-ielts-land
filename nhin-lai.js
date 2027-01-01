@@ -18,7 +18,7 @@
     const len = [];
     if (du) {
       const tc = [['fluency', 'Trôi chảy'], ['lexical', 'Từ vựng'], ['grammar', 'Ngữ pháp'], ['pronunciation', 'Phát âm']];
-      tc.forEach(t => { const g = X => tb(X.map(a => Number(a.scores[t[0]])).filter(v => v > 0)), x = g(D), y = g(E); if (x && y) len.push({ t: t[1], x: f1(x), y: f1(y), tang: (y - x) / .5, tot: y - x > .12 }); });
+      tc.forEach(t => { const g = X => tb(X.map(a => Number(a.diemLe && a.diemLe[t[0]] != null ? a.diemLe[t[0]] : a.scores[t[0]])).filter(v => v > 0)), x = g(D), y = g(E); if (x && y) len.push({ t: t[1], x: f1(x), y: f1(y), tang: (y - x) / .5, tot: y - x > .12 }); });
       const lo = X => X.reduce((s, a) => s + loiCua(a), 0) / Math.max(1, X.reduce((s, a) => s + chu(a), 0)) * 100, w = X => tb(X.map(a => a.fluency && a.fluency.wordsPerMinute || 0).filter(Boolean)), dai = X => tb(X.map(chu));
       let x = lo(D), y = lo(E); len.push({ t: 'Lỗi trên 100 từ', x: f1(x), y: f1(y), tang: x ? (x - y) / x * 2.4 : 0, tot: x - y > .4 });
       x = w(D); y = w(E); if (x && y) len.push({ t: 'Tốc độ nói (từ mỗi phút)', x: Math.round(x), y: Math.round(y), tang: (y - x) / x * 3, tot: y - x >= 6 && y < 190 });
@@ -125,7 +125,7 @@
     await NK.mo({ ten: '30 ngày qua', co: 'nhinlai' });
     const p = new URLSearchParams(location.search), ai = p.get('uid'); S.uid = ai && ai !== NK.uid ? ai : NK.uid; S.ho = S.uid !== NK.uid;
     const lay = (k, w) => NK.fs.getDocs(NK.fs.query.apply(null, [NK.kho(k)].concat(w))).then(s => { const a = []; s.forEach(d => a.push(Object.assign({ id: d.id }, d.data()))); return a; }).catch(() => []), W = NK.fs.where;
-    const [A, hs, thi, viet, st] = await Promise.all([NightPlan.lightAttempts(S.uid, ['createdAt', 'scores', 'edits', 'transcript', 'questionText', 'packageId', 'questionId', 'audioMetrics', 'fluency.words', 'fluency.wordsPerMinute', 'audioHf', 'audioChunkCount', 'audioMime'], 'attempt'),
+    const [A, hs, thi, viet, st] = await Promise.all([NightPlan.lightAttempts(S.uid, ['createdAt', 'scores', 'diemLe', 'edits', 'transcript', 'questionText', 'packageId', 'questionId', 'audioMetrics', 'fluency.words', 'fluency.wordsPerMinute', 'audioHf', 'audioChunkCount', 'audioMime'], 'attempt'),
       NK.fs.getDoc(NK.ref('users', S.uid)).then(d => d.exists() ? d.data() : {}).catch(() => ({})), lay('testAttempts', [W('uid', '==', S.uid)]), lay('assignments', [W('studentId', '==', S.uid), W('kind', '==', 'writing')]), S.ho ? [] : lay('stories', [W('uid', '==', S.uid)])]);
     S.A = A.filter(a => a.createdAt && diem(a)).sort((a, b) => a.createdAt - b.createdAt); S.hs = hs; S.thi = thi; S.viet = viet.filter(v => v.ai && v.ai.overall).map(v => ({ at: Number(v.submittedAt) || Number(v.ai.gradedAt) || 0, b: Number(v.ai.overall) }));
     const st2 = st.filter(s => s.kieu !== 'y'); if (st2.length) { const o = new Set(); st2.forEach(s => (s.maps && s.maps.fc2026q3 || []).forEach(m => o.add(m.i))); S.kho = { phu: o.size, n: st2.length }; }

@@ -676,7 +676,7 @@ html,body{background-color:#B9BCF4!important;background-image:repeating-linear-g
 <script src="/tts-pref.js?v=14"></script>
 <script src="/karaoke.js?v=3"></script>
 <script>function nvKara(id,b){var el=document.getElementById(id);if(!el)return;if(!window.NightKara)return speakText(el.textContent);var R=NightKara.attach(el,b);if(R&&b)b.click();}</script>
-<script src="pron-detail.js?v=10"></script>
+<script src="pron-detail.js?v=11"></script>
 <script src="night-fame.js?v=20261224a"></script>
 </head>
 <body class="antialiased" style="font-family:'Plus Jakarta Sans',sans-serif;">
@@ -1250,6 +1250,21 @@ Is it better to read a physical book or an e-book?"></textarea>
     return roundIelts(CRITS.reduce(function (t, k) { return t + sc[k]; }, 0) / 4);
   }
   // Chỉ để tham khảo khi thiếu Phát âm: trung bình 3 tiêu chí, ghi rõ "chưa đủ 4 tiêu chí"
+  /* 01/01/2027: TIÊU CHÍ LÀ ĐIỂM TRÒN như giám khảo thật (chỉ điểm cả bài mới có .5). Bộ chấm vẫn tính tới nửa band để biết ai GẦN lên band;
+     bước cuối lấy tròn xuống (phải đạt đủ band mới được tính) và ghi c.gan = band sắp đạt. Điểm trước khi tròn giữ ở diemLe để so tiến bộ với bài cũ.
+     Thử trên 1.207 bài thật 28/12 - 01/01: 90% giữ nguyên điểm tổng, 10% thấp đi đúng nửa band, không bài nào lệch hơn. */
+  function wholeBands(norm) {
+    var le = {};
+    CRITS.forEach(function (k) {
+      var c = norm.criteria && norm.criteria[k], g = norm.gates && norm.gates[k]; if (!c) return;
+      if (isBand(c.band)) { var t = Math.floor(c.band + 1e-9); le[k] = c.band; if (c.band - t >= 0.5 - 1e-9 && t < 9) c.gan = t + 1; else delete c.gan; c.band = t; c.tron = true; norm.scores[k] = t; }
+      if (g) ['from', 'to', 'cap'].forEach(function (x) { if (isBand(g[x])) g[x] = Math.floor(g[x] + 1e-9); });
+      if (g && g.to != null && g.from === g.to) { g.cap = g.to; delete g.from; delete g.to; }
+    });
+    norm.diemLe = le; return norm;
+  }
+  // điểm tròn của từng tiêu chí khi gộp nhiều câu (thi thử, cả bộ)
+  function wholeAvg(v) { return v.length ? Math.round(v.reduce(function (t, b) { return t + Math.floor(b + 1e-9); }, 0) / v.length) : null; }
   function partialBand(sc) {
     var ks = ['fluency', 'lexical', 'grammar'];
     if (!sc || ks.some(function (k) { return !isBand(sc[k]); })) return null;
@@ -2580,7 +2595,7 @@ Is it better to read a physical book or an e-book?"></textarea>
 
   root.SPCore = {
     ENGINE: ENGINE, CRITS: CRITS,
-    overallBand: overallBand, partialBand: partialBand, displayBand: displayBand,
+    overallBand: overallBand, wholeBands: wholeBands, wholeAvg: wholeAvg, partialBand: partialBand, displayBand: displayBand,
     analyzePcm: analyzePcm, qualityCheck: qualityCheck,
     verifyInventory: verifyInventory, evidenceCaps: evidenceCaps,
     noFill: noFill, alignWords: alignWords, flowMarks: flowMarks, pauseMarks: pauseMarks, fluencyMetrics: fluencyMetrics,
@@ -2598,7 +2613,7 @@ Is it better to read a physical book or an e-book?"></textarea>
 </script>
 <script src="speaking-forecast.js?v=1"></script>
 <script src="chuyen-goc.js?v=2" defer></script>
-<script src="thu-truoc.js?v=1" defer></script>
+<script src="thu-truoc.js?v=2" defer></script>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
   import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -4126,7 +4141,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     d.innerHTML = '<div class="mk-in" style="text-align:center;max-width:420px"><div class="mk-part">' + (sc.n ? '🎉 ĐÃ CHẤM XONG BÀI THI THỬ' : '⚠️ CHƯA CHẤM ĐƯỢC BÀI THI THỬ') + '</div>' + (sc.n < n ? '<p class="mk-sub">' + (sc.n ? 'Còn ' + (n - sc.n) + ' câu chưa chấm được, ' : 'AI đang bận, ') + 'bấm "Xem chi tiết" để chấm lại.</p>' : '') + '' +
       '<div class="mk-big" style="font-size:96px;color:#FFD38A;margin:10px 0 4px">' + (sc.overall != null ? fmtBand(sc.overall) : '–') + '</div><p class="mk-sub">Band Speaking ước tính cả bài' + (sc.n < n ? ' · chấm được ' + sc.n + '/' + n + ' câu' : '') + '</p>' +
       '<img src="/khoahoc/img/ira/' + (sc.overall >= 7 ? 'trophy_school_boy' : 'music_recording_singer_woman_5761') + '.webp" alt="" style="display:block;margin:12px auto;width:130px;height:130px;object-fit:contain" onerror="this.remove()">' +
-      '<div class="mk-crit">' + RS_CRIT.map(k => '<div>' + SP_SHORT[k] + '<b>' + (sc[k] != null ? fmtBand(sc[k]) : '–') + '</b></div>').join('') + '</div>' +
+      '<div class="mk-crit">' + RS_CRIT.map(k => '<div>' + SP_SHORT[k] + '<b>' + (sc[k] != null ? fmtCrit(sc[k]) : '–') + '</b></div>').join('') + '</div>' +
       '<button class="mk-btn" id="mkDoneView">Xem chi tiết</button><button class="mk-btn ghost" id="mkDoneClose">Đóng</button></div>';
     document.body.appendChild(d);
     d.querySelector('#mkDoneView').onclick = () => { d.remove(); const o = document.getElementById('mkOv'); if (o) o.style.display = ''; mockReport(mk); };
@@ -4148,7 +4163,7 @@ Is it better to read a physical book or an e-book?"></textarea>
   }
   function mockScores(results) {
     const ok = results.filter(r => r && r.scores), avg = {};
-    RS_CRIT.forEach(k => { const v = ok.map(r => r.scores[k]).filter(x => typeof x === 'number'); avg[k] = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 2) / 2 : null; });
+    RS_CRIT.forEach(k => { const v = ok.map(r => r.scores[k]).filter(x => typeof x === 'number'); avg[k] = !v.length ? null : ok.every(r => r.diemLe) ? SPCore.wholeAvg(v) : Math.round(v.reduce((a, b) => a + b, 0) / v.length * 2) / 2; });   // bài thi thử cũ giữ cách tính cũ
     return Object.assign({ overall: SPCore.overallBand(avg), n: ok.length }, avg);
   }
   function mockSave(mk) {
@@ -4164,7 +4179,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     const busy = mk.rescoring;
     mkShell('<div class="mk-top"><span>' + escapeHtml(mk.pkg.title) + '</span><button class="mk-btn ghost" style="margin:0;padding:6px 12px" onclick="mockQuit()">Đóng</button></div>' +
       '<div class="mk-part">KẾT QUẢ THI THỬ</div><div style="text-align:center"><div class="mk-big">' + (sc.overall != null ? fmtBand(sc.overall) : '–') + '</div><p class="mk-sub">Band Speaking ước tính cả bài · chấm được ' + sc.n + '/' + n + ' câu</p></div>' +
-      '<div class="mk-crit">' + RS_CRIT.map(k => '<div>' + SP_SHORT[k] + '<b>' + (sc[k] != null ? fmtBand(sc[k]) : '–') + '</b></div>').join('') + '</div>' +
+      '<div class="mk-crit">' + RS_CRIT.map(k => '<div>' + SP_SHORT[k] + '<b>' + (sc[k] != null ? fmtCrit(sc[k]) : '–') + '</b></div>').join('') + '</div>' +
       (miss.length ? '<div class="mk-card" style="background:rgba(251,191,36,.15)">⚠️ Còn <b>' + miss.length + ' câu chưa chấm được</b>' + (miss.some(canRescore) ? ' <button class="mk-btn" style="margin:8px 0 0;padding:8px 16px;font-size:14px" ' + (busy ? 'disabled' : '') + ' onclick="mockRescore(-1)">' + (busy ? 'Đang chấm lại…' : '🔁 Chấm lại tất cả câu chưa chấm') + '</button>' : ' (máy này không còn file ghi âm của các câu đó để chấm lại)') + '</div>' : '') +
       ['1', '2', '3'].map(pt => { const idx = mk.qs.map((q, i) => i).filter(i => mk.qs[i].part === pt); if (!idx.length) return ''; return '<div class="mk-card"><b>Part ' + pt + '</b>' + idx.map(i => {
         const r = mk.results[i], bd = r && r.scores ? SPCore.displayBand(r).band : null;
@@ -4947,6 +4962,7 @@ Is it better to read a physical book or an e-book?"></textarea>
 
   function fmtBand(b) { if (b == null || b === '') return '-'; const n = Number(b); return isFinite(n) ? n.toFixed(1) : '-'; }
   // Điểm hiển thị: điểm tổng 4 tiêu chí; thiếu Phát âm thì điểm tạm 3 tiêu chí kèm dấu *
+  function fmtCrit(b) { const n = Number(b); return b == null || b === '' || !isFinite(n) ? '-' : n % 1 ? n.toFixed(1) : String(n); }   // tiêu chí: 6, 7 (bài chấm trước 01/01/2027 có thể là 6.5)
   function bandOf(rec) { return SPCore.displayBand(rec).band; }
   function fmtRecBand(rec) { const d = SPCore.displayBand(rec); return d.band == null ? '-' : fmtBand(d.band) + (d.partial ? '*' : ''); }
 
@@ -5727,13 +5743,14 @@ Is it better to read a physical book or an e-book?"></textarea>
         const errs = (ed, k) => (ed || []).filter(e => e.status !== 'uncertain' && e.criterion === k).length;
         if (prevRec.rubric === norm.rubric && wc(transcript) >= 0.8 * wc(prevRec.transcript)) ['lexical', 'grammar'].forEach(k => {   // V14: chỉ so với bài chấm cùng cách chấm
           if (norm.gates && norm.gates[k] && norm.gates[k].to != null) return;   // đã bị chốt chặn theo bằng chứng -> không kéo lên
-          const c = norm.criteria[k], pb = prevRec.scores[k];
+          const c = norm.criteria[k], pb = typeof prevRec.scores[k] === 'number' ? Math.floor(prevRec.scores[k]) : null;
           if (c && c.band != null && typeof pb === 'number' && c.band < pb && errs(norm.edits, k) <= errs(prevRec.edits, k)) {
             (norm.consistency = norm.consistency || {})[k] = { from: c.band, to: pb };
             c.band = pb; norm.scores[k] = pb;
           }
         });
       }
+      SPCore.wholeBands(norm);   // từng tiêu chí: điểm tròn
       norm.scores.overall = SPCore.overallBand(norm.scores);
       norm.scores.partial = norm.scores.overall == null ? SPCore.partialBand(norm.scores) : null;
 
@@ -5753,7 +5770,7 @@ Is it better to read a physical book or an e-book?"></textarea>
         kind: 'attempt',
         studentId: window.__currentUid, packageId: pkg.id, packageTitle: pkg.title,
         questionId: q.id, questionText: q.text,
-        transcript: transcript, scores: norm.scores, criteria: norm.criteria, rubric: norm.rubric,
+        transcript: transcript, scores: norm.scores, diemLe: norm.diemLe || null, criteria: norm.criteria, rubric: norm.rubric,
         sampleAdequacy: norm.sampleAdequacy, calib: norm.calib || null, inventory: norm.inventory || null, gates: norm.gates || null,
         phoneme: norm.phoneme || null,
         whyNotHigher: norm.whyNotHigher, changeNote: norm.changeNote || '', consistency: norm.consistency || null, edits: norm.edits, corrected: norm.corrected || null, meaning: norm.meaning || null,
@@ -5937,7 +5954,7 @@ Is it better to read a physical book or an e-book?"></textarea>
   // Phần chi tiết trong tab Kết quả của giáo viên
   function teacherAttemptDetail(a) {
     const crit = a.criteria || {};
-    const bands = '<p class="text-xs mt-2" style="color:var(--ink-2);">' + SP_CRIT.map(k => '<span style="margin-right:12px;"><i class="dot ' + k + '"></i>' + SP_SHORT[k] + ' <b>' + (crit[k] && crit[k].band != null ? fmtBand(crit[k].band) : '-') + '</b></span>').join('') + '</p>';
+    const bands = '<p class="text-xs mt-2" style="color:var(--ink-2);">' + SP_CRIT.map(k => '<span style="margin-right:12px;"><i class="dot ' + k + '"></i>' + SP_SHORT[k] + ' <b>' + (crit[k] && crit[k].band != null ? fmtCrit(crit[k].band) : '-') + '</b></span>').join('') + '</p>';
     const tr = (a.transcript || '').trim();
     const body = a.edits && a.edits.length ? spMarkTranscript(tr, a.edits).html : escapeHtml(tr);
     return bands + (a.whyNotHigher || a.changeNote || a.consistency ? '<div class="why-box" style="margin-top:8px">' + whyHtml(a) + changeHtml(a) + '</div>' : '') + (a.edits && a.edits.length ? '' : '<p class="text-xs mt-2" style="color:var(--ink-3)">Không có lỗi cần sửa trong bài này.</p>') + '<p class="transcript mt-2" style="font-size:14.5px;">' + body + '</p>';
@@ -6021,8 +6038,8 @@ Is it better to read a physical book or an e-book?"></textarea>
           return '<li class="ck-' + x.status + '"><span class="ck-i" title="' + CK_TIP[x.status] + '">' + CK_ICON[x.status] + '</span><span>' + escapeHtml(it[2]) + (x.evidence ? '<small>' + escapeHtml(x.evidence) + '</small>' : '') + '</span></li>';
         }).join('') + '</ul></div>';
     }).join('');
-    return '<details class="ck-wrap"><summary class="crit-sum">Bảng tiêu chí: tích được tới band ' + fmtBand(c.band) + ' — xem từng ô</summary>' +
-      '<p class="crit-meta" style="margin:6px 0 8px;">Band = band cao nhất đạt được, với mọi band bên dưới cũng đạt (band toàn ô – thì bỏ qua, không tính trượt). Một band đạt khi ✓ (1 điểm) + ½ (nửa điểm) ≥ <b>60%</b> số ô chấm được của band đó (½ tính 0,6 ô; band 8–9: ≥ 70% và ít nhất 2 ô ✓). Band kế tiếp đạt ≥ 35% (tối đa 1 ô ✗) thì được cộng <b>nửa band</b>. Sau đó trang còn kiểm số từ vựng ăn điểm, số loại cấu trúc phức và độ dài bài có thật trong bài để đặt trần band. – = chưa chấm được ô này. 📏 = trang tự tích theo số đo trên file ghi âm.</p>' + rows + '</details>';
+    return '<details class="ck-wrap"><summary class="crit-sum">Bảng tiêu chí: tích được tới band ' + fmtCrit(c.band) + ' — xem từng ô</summary>' +
+      '<p class="crit-meta" style="margin:6px 0 8px;">Band = band cao nhất đạt được, với mọi band bên dưới cũng đạt (band toàn ô – thì bỏ qua, không tính trượt). Một band đạt khi ✓ (1 điểm) + ½ (nửa điểm) ≥ <b>60%</b> số ô chấm được của band đó (½ tính 0,6 ô; band 8–9: ≥ 70% và ít nhất 2 ô ✓). Band kế tiếp đạt ≥ 35% (tối đa 1 ô ✗) thì ' + (c.tron ? 'ghi là <b>gần đạt band đó</b>' : 'được cộng <b>nửa band</b>') + '. Sau đó trang còn kiểm số từ vựng ăn điểm, số loại cấu trúc phức và độ dài bài có thật trong bài để đặt trần band. – = chưa chấm được ô này. 📏 = trang tự tích theo số đo trên file ghi âm.</p>' + rows + '</details>';
   }
   // V14: bằng chứng cụ thể code đã kiểm (có thật trong bài) + lý do bị giới hạn band
   function invHtml(rec, k) {
@@ -6034,7 +6051,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     if (v && k === 'lexical') h += '<p class="crit-meta" style="margin-top:8px"><b>Từ / cụm ăn điểm (' + (v.lexis.length + v.idioms.length) + '):</b></p><div class="inv-box">' + (v.lexis.length + v.idioms.length ? chips(v.lexis) + chips(v.idioms) : '<i>chưa có — toàn từ cơ bản</i>') + '</div>';
     if (v && k === 'grammar') h += '<p class="crit-meta" style="margin-top:8px"><b>Cấu trúc phức dùng đúng (' + v.types.length + ' loại):</b></p><div class="inv-box">' + (v.complex.length ? chips(v.complex, x => (TY[x.t] || x.t) + ': ' + x.q) : '<i>chưa có — toàn câu đơn</i>') + '</div>';
     if (v && k === 'fluency') h += '<p class="crit-meta" style="margin-top:8px"><b>Từ nối / discourse marker (' + v.markers.length + '):</b></p><div class="inv-box">' + (v.markers.length ? chips(v.markers) : '<i>chưa có (ngoài and / but / so / because)</i>') + '</div>';
-    if (g && g.why) h += '<div class="crit-next" style="--c:var(--' + k + ')"><b>' + (g.to != null ? 'Giới hạn ở ' + fmtBand(g.to) + ':' : 'Trần band ' + fmtBand(g.cap) + ':') + '</b> ' + escapeHtml(g.why) + '</div>';
+    if (g && g.why) h += '<div class="crit-next" style="--c:var(--' + k + ')"><b>' + (g.to != null ? 'Giới hạn ở ' + fmtCrit(g.to) + ':' : 'Trần band ' + fmtCrit(g.cap) + ':') + '</b> ' + escapeHtml(g.why) + '</div>';
     return h;
   }
   function critHtml(record) {
@@ -6053,7 +6070,8 @@ Is it better to read a physical book or an e-book?"></textarea>
           '<p class="crit-text">' + escapeHtml(pronStatusText(record)) + '</p></div>';
       }
       const list = (title, arr) => arr && arr.length ? '<p class="crit-meta" style="margin-top:8px;"><b>' + title + '</b></p><ul class="ev-list">' + arr.map(x => '<li>' + escapeHtml(x) + '</li>').join('') + '</ul>' : '';
-      return '<div class="crit"><div class="crit-head"><i class="dot ' + k + '"></i><span class="crit-name">' + SP_NAME[k] + sub + '</span><span class="crit-band" style="color:var(--' + k + ')">' + (c.band != null ? fmtBand(c.band) : '-') + '</span>' + confBadge + '</div>' +
+      return '<div class="crit"><div class="crit-head"><i class="dot ' + k + '"></i><span class="crit-name">' + SP_NAME[k] + sub + '</span><span class="crit-band" style="color:var(--' + k + ')">' + (c.band != null ? fmtCrit(c.band) : '-') + '</span>' + confBadge + '</div>' +
+        (c.gan ? '<p class="crit-meta"><b style="color:var(--' + k + ')">Gần đạt band ' + c.gan + ' rồi.</b> Thi thật từng tiêu chí chỉ có điểm tròn, nên chưa đủ band ' + c.gan + ' thì vẫn tính ' + c.band + '.</p>' : '') +
         '<p class="crit-text">' + escapeHtml(c.feedback || '') + '</p>' +
         (v3 && c.interpretation && c.interpretation !== c.feedback ? '<p class="crit-meta"><b>Vì sao band này:</b> ' + escapeHtml(c.interpretation) + '</p>' : '') +
         (v3 ? list('Bằng chứng', c.evidence) + list('Điểm yếu chính', c.weaknesses) + list('Nên luyện', c.recommendations) : '') +
@@ -6081,7 +6099,7 @@ Is it better to read a physical book or an e-book?"></textarea>
   function changeHtml(r) {
     let h = '';
     if (r.changeNote) h += '<div style="margin-top:8px"><b>So với lần trước:</b> ' + escapeHtml(r.changeNote) + '</div>';
-    if (r.consistency) h += '<div style="margin-top:6px;font-size:13px;color:var(--ink-2)">Giữ nhất quán: lần này lỗi không nhiều hơn lần trước nên ' + Object.keys(r.consistency).map(k => SP_SHORT[k] + ' giữ ' + fmtBand(r.consistency[k].to)).join(', ') + ' (không để tụt điểm).</div>';
+    if (r.consistency) h += '<div style="margin-top:6px;font-size:13px;color:var(--ink-2)">Giữ nhất quán: lần này lỗi không nhiều hơn lần trước nên ' + Object.keys(r.consistency).map(k => SP_SHORT[k] + ' giữ ' + fmtCrit(r.consistency[k].to)).join(', ') + ' (không để tụt điểm).</div>';
     return h;
   }
   function whyHtml(record) {
@@ -6101,10 +6119,10 @@ Is it better to read a physical book or an e-book?"></textarea>
     });
     if (record && record.scores && !latest.some(r => r === record || r.questionId === record.questionId)) latest.push(record);
     const avg = {};
-    SP_CRIT.forEach(k => { const v = latest.map(r => r.scores[k]).filter(x => typeof x === 'number'); avg[k] = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+    SP_CRIT.forEach(k => { const v = latest.map(r => r.scores[k]).filter(x => typeof x === 'number'); avg[k] = SPCore.wholeAvg(v); });
     const n = latest.length, ov = SPCore.overallBand(avg);
     if (n < 2 || ov == null) { el.innerHTML = '📊 Làm thêm vài câu trong bộ này để có <b>ước tính cả bài nói</b> (sát điểm thi hơn điểm 1 câu).'; return; }
-    el.innerHTML = '📊 Ước tính cả bài nói: <b style="font-size:16px">' + fmtBand(ov) + '</b> <span style="opacity:.75">(từ ' + n + ' câu đã làm trong bộ này · ' + SP_CRIT.map(k => SP_SHORT[k] + ' ' + (avg[k] == null ? '-' : (Math.round(avg[k] * 2) / 2).toFixed(1))).join(' · ') + ')</span>';
+    el.innerHTML = '📊 Ước tính cả bài nói: <b style="font-size:16px">' + fmtBand(ov) + '</b> <span style="opacity:.75">(từ ' + n + ' câu đã làm trong bộ này · ' + SP_CRIT.map(k => SP_SHORT[k] + ' ' + (avg[k] == null ? '-' : avg[k])).join(' · ') + ')</span>';
   }
   /* V21: bỏ đoạn chữ máy ghi bịa (máy nghe từng âm không thấy tiếng nào khớp) */
   const NPD_FILL = new Set(['um', 'umm', 'uh', 'uhm', 'er', 'erm', 'err', 'ah', 'ahh', 'hmm', 'hm', 'mm', 'mmm', 'eh']);
@@ -6137,12 +6155,12 @@ Is it better to read a physical book or an e-book?"></textarea>
     const pills = SP_CRIT.map(k => {
       const c = crit[k] || {};
       if (c.band == null) return '<span class="cpill na" title="' + escapeHtml(k === 'pronunciation' ? pronStatusText(record) : '') + '">' + SP_SHORT[k] + ': chưa chấm</span>';
-      const band = (Number(c.band) % 1 ? fmtBand(c.band) : c.band);
+      const band = fmtCrit(c.band) + (c.gan ? ' <small>gần ' + c.gan + '</small>' : '');
       if (k === 'pronunciation' && npdCan(record)) return '<button type="button" class="cpill pronunciation cp-btn cp-pron" data-npd>' + SP_SHORT[k] + ': ' + band + '<span class="cp-new">MỚI</span><span class="cp-cta">Bấm để check phát âm của bạn</span></button>';
       return '<button type="button" class="cpill ' + k + ' cp-btn' + (cur === k ? ' cp-on' : '') + '" data-crit="' + k + '">' + SP_SHORT[k] + ': ' + band + (k === 'pronunciation' && !isNewRubric(record) ? ' <small>(từ văn bản)</small>' : '') + '</button>';
     }).join('');
     el.innerHTML = '<button type="button" class="cpill cp-all cp-btn' + (cur === 'all' ? ' cp-on' : '') + '" data-crit="all">Tất cả lỗi</button>' + pills +
-      '<div class="cp-hint">Bấm vào từng tiêu chí để xem bạn đang yếu ở đâu</div>';
+      '<div class="cp-hint">Bấm vào từng tiêu chí để xem bạn đang yếu ở đâu' + (crit.fluency && crit.fluency.tron ? '. Từng tiêu chí là điểm tròn như thi thật, chỉ điểm cả bài mới có .5' : '') + '</div>';
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('#resMiniBands [data-crit]'); if (!b || !__res) return;
@@ -6163,7 +6181,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     if (!npdCan(rec)) return '';
     window.NightPron.btnCss();
     const sc = rec.phoneme ? rec.phoneme.score : (window.NightPron.result(rec.id) || {}).score;
-    return '<button type="button" class="npd-open" data-npd>Xem phát âm từng âm' + (sc != null ? ' <small>band ' + window.NightPron.toBand(sc).toFixed(1) + ' · ' + sc + '% âm đúng</small>' : '') + '</button>';
+    return '<button type="button" class="npd-open" data-npd>Xem phát âm từng âm' + (sc != null ? ' <small>band ' + Math.floor(window.NightPron.toBand(sc)) + ' · ' + sc + '% âm đúng</small>' : '') + '</button>';
   }
   function npdOpts(rec) {
     return {
@@ -6171,7 +6189,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       getBlob: () => (__resAudioUrl ? fetch(__resAudioUrl).then(r => r.blob()) : __recBlob ? Promise.resolve(__recBlob) : ensureAudioChunks(rec).then(ch => { const u = audioUrlFor(rec, ch.length ? ch : __audioChunks[rec.id]); return u ? fetch(u).then(r => r.blob()) : null; })),
       save: c => {
         rec.phoneme = c;
-        document.querySelectorAll('.npd-open[data-npd]').forEach(b => { b.innerHTML = 'Xem phát âm từng âm <small>band ' + window.NightPron.toBand(c.score).toFixed(1) + ' · ' + c.score + '% âm đúng</small>'; });
+        document.querySelectorAll('.npd-open[data-npd]').forEach(b => { b.innerHTML = 'Xem phát âm từng âm <small>band ' + Math.floor(window.NightPron.toBand(c.score)) + ' · ' + c.score + '% âm đúng</small>'; });
         if (rec.id && rec.studentId === window.__currentUid) updateDoc(doc(db, 'speakingAttempts', rec.id), { phoneme: c }).catch(e => console.warn('Không lưu được phát âm từng âm:', e));
       }
     };
@@ -6347,8 +6365,8 @@ Is it better to read a physical book or an e-book?"></textarea>
       if (t.target == null) return '<p class="crit-meta"><i class="dot ' + t.crit + '"></i> ' + SP_SHORT[t.crit] + ': ' + (t.cur == null ? 'chưa có điểm để nâng.' : 'đã band 9, không cần nâng.') + '</p>';
       const after = (up && up.after && up.after[t.crit]) || {};
       const got = up && up.checkedBands ? up.checkedBands[t.crit] : null;
-      return '<div class="up-boxes"><p class="up-boxes-h"><i class="dot ' + t.crit + '"></i>' + SP_SHORT[t.crit] + ': band ' + fmtBand(t.cur) + ' → mục tiêu <b>' + fmtBand(t.target) + '</b>' +
-        (got != null ? ' · bộ chấm chấm thử: <b style="color:' + (got === t.target ? 'var(--good)' : '#b45309') + '">' + fmtBand(got) + '</b>' + (got === t.target ? ' ✓' : got > t.target ? ' (vượt mục tiêu)' : ' (chưa tới)') : '') + '</p><ul>' +
+      return '<div class="up-boxes"><p class="up-boxes-h"><i class="dot ' + t.crit + '"></i>' + SP_SHORT[t.crit] + ': band ' + fmtCrit(t.cur) + ' → mục tiêu <b>' + fmtCrit(t.target) + '</b>' +
+        (got != null ? ' · bộ chấm chấm thử: <b style="color:' + (got === t.target ? 'var(--good)' : '#b45309') + '">' + fmtCrit(got) + '</b>' + (got === t.target ? ' ✓' : got > t.target ? ' (vượt mục tiêu)' : ' (chưa tới)') : '') + '</p><ul>' +
         t.boxes.map(b => {
           const st = after[b.id] || null;
           return '<li class="ck-' + (st || 'na') + '"><span class="ck-i">' + (st ? CK_ICON[st] : '·') + '</span><span>' + escapeHtml(BOX_VI[b.id] || b.id) + (b.before && b.before !== 'yes' ? '<small>bài gốc: ' + CK_TIP[b.before].toLowerCase() + '</small>' : '') + '</span></li>';
@@ -6382,8 +6400,8 @@ Is it better to read a physical book or an e-book?"></textarea>
     document.getElementById('upTitle').textContent = side.title;
     const up = kind && rec.upgrades && rec.upgrades[__upTab];
     let sub;
-    if (up && up.targets) sub = up.targets.filter(t => t.target != null).map(t => SP_SHORT[t.crit] + ' ' + fmtBand(t.cur) + ' → ' + fmtBand(t.target)).join(' · ') + ' (lên đúng 1 band)';
-    else if (up && up.checkedBand != null) sub = 'Bộ chấm chấm thử bản này: ' + SP_SHORT[up.checkedCrit] + ' ' + fmtBand(up.checkedBand);
+    if (up && up.targets) sub = up.targets.filter(t => t.target != null).map(t => SP_SHORT[t.crit] + ' ' + fmtCrit(t.cur) + ' → ' + fmtCrit(t.target)).join(' · ') + ' (lên đúng 1 band)';
+    else if (up && up.checkedBand != null) sub = 'Bộ chấm chấm thử bản này: ' + SP_SHORT[up.checkedCrit] + ' ' + fmtCrit(up.checkedBand);
     else sub = side.polished ? 'sửa lỗi + thêm đúng điểm còn thiếu để lên band, giữ ý của bạn' : side.notes.length ? 'giữ nguyên cách nói của bạn, chỉ sửa ' + side.notes.length + ' lỗi' : 'không có lỗi sai rõ ràng';
     document.getElementById('resRefinedSub').textContent = sub;
     document.getElementById('upCaveat').classList.toggle('hidden', !up);
@@ -6521,7 +6539,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       const bands = {}, after = {};
       targets.forEach(t => {
         const c = crit[t.crit] || {};
-        bands[t.crit] = c.band != null ? c.band : null;
+        bands[t.crit] = c.band != null ? Math.floor(c.band) : null;
         after[t.crit] = {}; (c.checks || []).forEach(x => { after[t.crit][x.id] = x.status; });
       });
       const off = targets.filter(t => bands[t.crit] != null && bands[t.crit] !== t.target);
@@ -7045,7 +7063,7 @@ Is it better to read a physical book or an e-book?"></textarea>
     try {
       const B = [];
       const crit = record.criteria || {};
-      B.push({ k: 'p', r: [{ t: 'Band ' + fmtRecBand(record) + '  ·  ' + SP_CRIT.map(k => SP_SHORT[k] + ' ' + (crit[k] && crit[k].band != null ? fmtBand(crit[k].band) : '-')).join('  ·  '), b: true }] });
+      B.push({ k: 'p', r: [{ t: 'Band ' + fmtRecBand(record) + '  ·  ' + SP_CRIT.map(k => SP_SHORT[k] + ' ' + (crit[k] && crit[k].band != null ? fmtCrit(crit[k].band) : '-')).join('  ·  '), b: true }] });
       B.push({ k: 'h', t: 'Câu hỏi' });
       B.push({ k: 'p', r: [{ t: (record.packageTitle ? record.packageTitle + ' — ' : '') + (record.questionText || '') }] });
       // Bài nói: chữ sai gạch đỏ, chữ đúng in đậm ngay sau
@@ -7067,7 +7085,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       B.push({ k: 'h', t: 'Nhận xét theo 4 tiêu chí' });
       SP_CRIT.forEach(k => {
         const c = crit[k] || {};
-        B.push({ k: 'p', r: [{ t: SP_NAME[k] + ' — ' + (c.band != null ? fmtBand(c.band) : '-') + ': ', b: true, c: SP_INK[k] }, { t: c.feedback || '' }] });
+        B.push({ k: 'p', r: [{ t: SP_NAME[k] + ' — ' + (c.band != null ? fmtCrit(c.band) : '-') + ': ', b: true, c: SP_INK[k] }, { t: c.feedback || '' }] });
         if (c.toNextBand) B.push({ k: 'p', r: [{ t: 'Vì sao chưa lên band tiếp theo: ', i: true, b: true }, { t: c.toNextBand, i: true }] });
       });
       if (edits.length) {
