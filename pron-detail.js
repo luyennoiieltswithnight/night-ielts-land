@@ -231,7 +231,7 @@
       if (p.st === 'ok') return;
       if (p.st === 'weak' || p.st === 'elide' || p.st === 'link') {
         var NT = { weak: ['Giảm âm tự nhiên', 'Từ chức năng (a, and, of, to, can, have…) thường được đọc nhẹ, nguyên âm thành /ə/ hoặc bỏ bớt âm. Người bản xứ nói vậy, không trừ điểm.'],
-          elide: ['Nuốt âm tự nhiên', 'Âm /' + key(p.p) + '/ kẹp giữa các phụ âm thường được lướt qua khi nói nhanh (next day, must be, family). Không trừ điểm.'],
+          elide: ['Nuốt âm tự nhiên', 'Âm /' + key(p.p) + '/ thường được nói lướt khi nói nhanh: /t/ /d/ kẹp giữa các phụ âm (next day, must be), âm mũi trước âm tắc (around, want, think), /ə/ không nhấn (family). Không trừ điểm.'],
           link: ['Nối âm', 'Hai phụ âm giống nhau đứng cạnh nhau ở ranh giới 2 từ chỉ đọc 1 lần (went to, big girl). Rất tự nhiên, không trừ điểm.'] }[p.st];
         if (!seen['nat' + p.st]) { seen['nat' + p.st] = 1; out.push('<div class="npd-fix nat"><b class="h">' + NT[0] + ' · /' + esc(key(p.p)) + '/' + (p.got ? ' → /' + esc(key(p.got)) + '/' : '') + '</b><div class="how">' + NT[1] + '</div></div>'); }
         return;
