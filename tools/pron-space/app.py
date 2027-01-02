@@ -199,7 +199,7 @@ def norm(p):
 
 REDUCED = {"ə", "ʌ", "ɪ", "ɜ", "ʊ", "ɛ"}
 VOWELS = REDUCED | {"i", "u", "æ", "ɑ", "ɔ", "a", "aɪ", "aʊ", "eɪ", "oʊ", "ɔɪ", "ɪɹ", "ɛɹ", "ʊɹ", "ɑɹ", "ɔɹ", "ɒ", "əʊ", "iə", "eə", "ʊə"}
-NEAR = [{"əʊ", "oʊ"}, {"ɒ", "ɑ", "ɔ"}, {"a", "æ"}, {"i", "ɪ"}, {"u", "ʊ"}, {"ɑ", "ɔ", "a"}, {"æ", "ɛ"}, {"t", "d"}, {"iə", "i", "ɪɹ", "ɪ"}, {"eə", "ɛɹ", "ɛ"}, {"ʊə", "ʊɹ", "ʊ"}, {"eɪ", "ɛ"}, {"oʊ", "ɔ"}, {"ɔɹ", "ɔ"}, {"ɑɹ", "ɑ"}, {"ɛɹ", "ɛ"}, {"ɪɹ", "ɪ"}, {"ʊɹ", "ʊ"}]
+NEAR = [{"əʊ", "oʊ"}, {"ɒ", "ɑ", "ɔ"}, {"a", "æ"}, {"i", "ɪ"}, {"u", "ʊ"}, {"ɑ", "ɔ", "a"}, {"æ", "ɛ"}, {"t", "d"}, {"iə", "i", "ɪɹ", "ɪ"}, {"eə", "ɛɹ", "ɛ"}, {"ʊə", "ʊɹ", "ʊ"}, {"eɪ", "ɛ"}, {"oʊ", "ɔ"}, {"s", "z"}, {"ɔɹ", "ɔ"}, {"ɑɹ", "ɑ"}, {"ɛɹ", "ɛ"}, {"ɪɹ", "ɪ"}, {"ʊɹ", "ʊ"}]
 FUNCTION = set("a an the to of and in on at is are was were be it its for that this with as by or but from i you he she we they my your our his her their me him us them do does did have has had not no so if than then there will can would could should".split())
 
 
@@ -472,6 +472,15 @@ def score_sync(raw, text, via=""):
             if st == "miss" or r in VOWELS or (r == "ð" and gotl[i] in ("d", "n")):
                 stat[i] = "weak"; continue
         if st == "miss" and r in ("t", "d") and is_c(i - 1) and is_c(i + 1):
+            stat[i] = "elide"; continue
+        # 02/01/2027: âm mũi đứng trước âm tắc trong cùng 1 chữ (around, want, jump, think): người nói thật hay "ngậm" âm mũi vào nguyên âm,
+        # máy nghe âm hay bỏ sót -> coi là nói lướt tự nhiên, không trừ điểm (trước đây báo sai nhiều chữ đọc đúng)
+        if st == "miss" and r in ("n", "m", "ŋ") and i + 1 < len(ref) and owner[i + 1] == owner[i] and ref[i + 1] in ("t", "d", "p", "b", "k", "g", "tʃ", "dʒ") \
+                and i > 0 and ref[i - 1] in VOWELS and stat[i - 1] in ("ok", "near"):
+            stat[i] = "elide"; continue
+        # /t/ /d/ cuối chữ sau âm mũi hoặc /l/ (around, and, went, told) bị máy bỏ sót khi chữ sau bắt đầu bằng phụ âm -> nói lướt tự nhiên
+        if st == "miss" and r in ("t", "d") and i > 0 and ref[i - 1] in ("n", "l", "m") and (i + 1 >= len(ref) or owner[i + 1] != owner[i]) \
+                and (i + 1 >= len(ref) or is_c(i + 1)):
             stat[i] = "elide"; continue
         if st == "miss" and r in ("ə", "ɪ") and is_c(i - 1) and is_c(i + 1) and owner[i - 1] == owner[i] and owner[i + 1] == owner[i] \
                 and sum(1 for k in range(len(ref)) if owner[k] == owner[i] and k != i and ref[k] in VOWELS) >= 2:

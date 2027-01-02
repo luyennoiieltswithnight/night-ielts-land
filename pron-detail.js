@@ -393,5 +393,12 @@
   }
   function scoreRaw(blob, text) { return score(blob, text).then(compact); }
   function prefetch(o) { return run(o).catch(function () { return null; }); }
-  window.NightPron = { open: open, toBand: toBand, scoreRaw: scoreRaw, prefetch: prefetch, result: function (id) { return results[id || 'cur'] || null; }, btnCss: css };
+  // 02/01/2027: thẻ nhỏ cho 1 chữ phát âm sai (bấm vào chữ /.../ trên bài nói): IPA chuẩn + từng âm đúng/sai + cách sửa + nghe chuẩn
+  function wordCard(w) {
+    css();
+    if (typeof w.ph === 'string' || w.k != null) w = expand({ score: 0, words: [w] }).words[0];
+    return '<div class="npd-card" style="margin:0"><p class="npd-sec">' + w.score + '% âm đúng' + (w.acc === 'gb' ? ' · chấm theo giọng Anh' : '') + '</p><h4>' + esc(w.w) + ' <span>/' + esc(w.ph.map(function (p) { return key(p.p); }).join('')) + '/</span></h4>' +
+      '<div class="npd-big">' + phChips(w.ph, w.extra, true) + '</div>' + fixList(w) + '</div>';
+  }
+  window.NightPron = { open: open, toBand: toBand, scoreRaw: scoreRaw, prefetch: prefetch, result: function (id) { return results[id || 'cur'] || null; }, btnCss: css, wordCard: wordCard, say: say, expand: expand };
 })();

@@ -338,6 +338,13 @@ audio{width:100%;height:40px;}
 /* Mở trong game Nai Chạy: chỉ giữ phần luyện 1 câu */
 html.sp-embed .ni-header,html.sp-embed .pv-crumb,html.sp-embed #qNav,html.sp-embed #qPrevBtn,html.sp-embed #qNextBtn,html.sp-embed #pvGoal,html.sp-embed #liveStartBtn,html.sp-embed #ni-update-notice,html.sp-embed #ni-support-btn,html.sp-embed .sp-run-card{display:none!important}
 html.sp-embed body{padding-top:0!important}
+
+/* 02/01/2027: chữ phát âm sai trên bài nói */
+.pw{color:#C2410C;font-weight:800;cursor:pointer;border-radius:6px;padding:0 1px;background:rgba(251,146,60,.14);white-space:nowrap}
+.pw:hover,.pw:focus{background:rgba(251,146,60,.3);outline:none}
+.pw-pop{position:fixed;z-index:100100;background:#fff;border-radius:18px;box-shadow:0 24px 60px -20px rgba(15,23,42,.45),0 0 0 1px rgba(15,23,42,.06);padding:12px;max-height:70vh;overflow:auto;font-size:14px;color:#1E1B4B}
+.pw-pop .pw-x{position:absolute;top:6px;right:8px;border:0;background:none;font-size:22px;line-height:1;color:#94A3B8;cursor:pointer}
+.pw-pop .pw-act{display:flex;gap:8px;margin-top:10px}.pw-pop .pw-act button{flex:1;border:0;border-radius:12px;padding:9px 10px;font:inherit;font-weight:700;background:#EEF2FF;color:#4338CA;cursor:pointer}
 </style>
 <style id="pv-theme">
 /* ============================================================
@@ -676,7 +683,7 @@ html,body{background-color:#B9BCF4!important;background-image:repeating-linear-g
 <script src="/tts-pref.js?v=14"></script>
 <script src="/karaoke.js?v=3"></script>
 <script>function nvKara(id,b){var el=document.getElementById(id);if(!el)return;if(!window.NightKara)return speakText(el.textContent);var R=NightKara.attach(el,b);if(R&&b)b.click();}</script>
-<script src="pron-detail.js?v=11"></script>
+<script src="pron-detail.js?v=12"></script>
 <script src="night-fame.js?v=20261224a"></script>
 </head>
 <body class="antialiased" style="font-family:'Plus Jakarta Sans',sans-serif;">
@@ -5932,13 +5939,64 @@ Is it better to read a physical book or an e-book?"></textarea>
   function wrapWords(text, a, b, toks) {
     if (!toks || !toks.length) return escapeHtml(text.slice(a, b));
     let h = '', pos = a;
+    const pw = __pwMap;
     toks.forEach(t => {
       if (t.start < a || t.end > b) return;
-      h += escapeHtml(text.slice(pos, t.start)) + (t.s != null ? '<span class="kw" data-s="' + t.s + '" data-e="' + t.e + '">' + escapeHtml(text.slice(t.start, t.end)) + '</span>' : escapeHtml(text.slice(t.start, t.end)));
+      let w = escapeHtml(text.slice(t.start, t.end));
+      const bad = pw && pw.map.get(t.start);
+      if (bad != null) w = '<span class="pw" data-pw="' + pw.key + ':' + bad + '" role="button" tabindex="0" title="Phát âm chưa đúng — bấm để xem">/' + w + '/</span>';
+      h += escapeHtml(text.slice(pos, t.start)) + (t.s != null ? '<span class="kw" data-s="' + t.s + '" data-e="' + t.e + '">' + w + '</span>' : w);
       pos = t.end;
     });
     return h + escapeHtml(text.slice(pos, b));
   }
+  /* 02/01/2027: chữ phát âm sai (theo bản chấm từng âm) hiện ngay trên bài nói: /chữ/ màu cam, bấm vào xem IPA + âm nào sai + nghe chuẩn.
+     Chỉ đánh dấu chữ SAI RÕ (dưới 70% âm đúng, bỏ từ phụ a/the/to… và chữ máy không nghe thấy) để khỏi báo nhầm chữ đọc gần đúng. */
+  let __pwMap = null; const __pwStore = {};
+  const PW_FILL = new Set(['um', 'umm', 'uh', 'uhm', 'er', 'erm', 'err', 'ah', 'ahh', 'hmm', 'hm', 'mm', 'mmm', 'eh']);
+  function pwBuild(key, text, toks, phon) {
+    if (!phon || !Array.isArray(phon.words) || !phon.words.length || !toks || !toks.length) return null;
+    const W = phon.words, map = new Map(); let k = 0;
+    const clean = x => String(x || '').toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9']/g, '');
+    toks.forEach(t => {
+      const raw = text.slice(t.start, t.end), c = clean(raw);
+      if (!c || PW_FILL.has(c)) return;
+      let j = k;
+      while (j < W.length && j < k + 3 && clean(W[j].w) !== c) j++;   // lệch vài chữ thì dò tiếp 2 chữ sau
+      if (j >= W.length || clean(W[j].w) !== c) return;
+      k = j + 1;
+      const w = W[j], skip = w.k != null ? !!w.k : !!w.skip;
+      if (!w.fn && !skip && typeof w.score === 'number' && w.score < 70) map.set(t.start, j);
+    });
+    if (!map.size) return null;
+    __pwStore[key] = W;
+    return { key: key, map: map };
+  }
+  function pwPop(el) {
+    const [key, i] = String(el.dataset.pw || '').split(':'), W = __pwStore[key], w = W && W[+i];
+    if (!w || !window.NightPron || !NightPron.wordCard) return;
+    document.querySelectorAll('.pw-pop').forEach(x => x.remove());
+    const pop = document.createElement('div'); pop.className = 'pw-pop';
+    pop.innerHTML = '<button type="button" class="pw-x" aria-label="Đóng">×</button>' + NightPron.wordCard(w) +
+      '<div class="pw-act"><button type="button" data-say="us">Nghe giọng Mỹ</button><button type="button" data-say="gb">Nghe giọng Anh</button></div>';
+    document.body.appendChild(pop);
+    const r = el.getBoundingClientRect(), pw = Math.min(340, innerWidth - 20);
+    pop.style.width = pw + 'px';
+    pop.style.left = Math.max(10, Math.min(innerWidth - pw - 10, r.left + r.width / 2 - pw / 2)) + 'px';
+    const below = r.bottom + 8, h = pop.offsetHeight;
+    pop.style.top = (below + h < innerHeight - 10 || r.top - h - 8 < 10 ? below : r.top - h - 8) + 'px';
+    pop.addEventListener('click', e => {
+      if (e.target.closest('.pw-x')) { pop.remove(); return; }
+      const b = e.target.closest('[data-say]'); if (b && NightPron.say) NightPron.say(w.w, 0.8, b.dataset.say === 'gb');
+    });
+  }
+  document.addEventListener('click', e => {
+    const el = e.target.closest && e.target.closest('.pw');
+    if (el) { e.stopPropagation(); e.preventDefault(); pwPop(el); return; }
+    if (!(e.target.closest && e.target.closest('.pw-pop'))) document.querySelectorAll('.pw-pop').forEach(x => x.remove());
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.pw-pop').forEach(x => x.remove()); });
+  window.addEventListener('scroll', () => document.querySelectorAll('.pw-pop').forEach(x => x.remove()), { passive: true, capture: true });
   function spMarkTranscript(text, edits, toks) {
     const placed = spPlace(text, edits, 'find');
     let h = '', pos = 0;
@@ -6913,10 +6971,12 @@ Is it better to read a physical book or an e-book?"></textarea>
       return;
     }
     const toks = SPCore.alignWords(tr, rec.words || []);
+    __pwMap = pwBuild('r', tr, toks, rec.phoneme);
     const grabKw = () => { __kwNodes = Array.from(el.querySelectorAll('.kw[data-s]')).map(n => ({ n: n, s: +n.dataset.s, e: +n.dataset.e })); };
-    if (!marked) { el.innerHTML = '“' + wrapWords(tr, 0, tr.length, toks) + '”<br><small style="color:var(--ink-3)">Không có lỗi cần sửa trong bài này.</small>' + correctedHtml(rec, tr) + viHtml(rec); grabKw(); return; }
+    if (!marked) { el.innerHTML = '“' + wrapWords(tr, 0, tr.length, toks) + '”<br><small style="color:var(--ink-3)">Không có lỗi cần sửa trong bài này.</small>' + correctedHtml(rec, tr) + viHtml(rec); __pwMap = null; grabKw(); return; }
     const m = spMarkTranscript(tr, edits, toks);
     el.innerHTML = m.html + edWhyList(edits, m.placed) + correctedHtml(rec, tr) + viHtml(rec);
+    __pwMap = null;
     grabKw();
     const cnt = k => m.placed.filter(p => k === 'all' || edits[p.i].criterion === k).length;
     document.getElementById('resTrFilters').innerHTML = ['all'].concat(SP_CRIT).filter(k => k === 'all' || cnt(k)).map(k =>
@@ -7364,10 +7424,18 @@ Is it better to read a physical book or an e-book?"></textarea>
   const livePl = new Audio(); livePl.preload = 'auto';
   livePl.ontimeupdate = () => { const a = LIVE.bai.find(x => x.id === LIVE.play), el = a && document.querySelector('.lp-card[data-id="' + a.id + '"] .pg i'); if (el) el.style.width = Math.min(100, livePl.currentTime / (isFinite(livePl.duration) && livePl.duration || a.sec || 1) * 100) + '%'; };
   /* chữ sáng theo giọng: mốc từng từ nằm trong kq.w; bài chấm trước 23/12 thì lấy từ bản chấm đầy đủ */
+  function liveTx(id, k, s) {
+    const toks = SPCore.alignWords(k.t, s.w || k.w || []);
+    __pwMap = pwBuild('L' + id, k.t, toks, s.ph);
+    const h = wrapWords(k.t, 0, k.t.length, toks); __pwMap = null; return h;
+  }
   async function liveWords(id) {
-    const s = LIVE.st[id] = LIVE.st[id] || {}, a = LIVE.bai.find(x => x.id === id), k = a && liveKq(a); if (!k || s.w || s.wBusy) return;
-    if (k.w && k.w.length) { s.w = k.w; return; }
-    s.wBusy = true; try { let r = LIVE.rec[id]; if (!r && k.id) { const sn = await getDoc(doc(db, 'speakingAttempts', k.id)); if (sn.exists()) r = LIVE.rec[id] = Object.assign({}, sn.data(), { id: k.id }); } s.w = (r && r.words) || []; livePaint(); } catch (e) { s.wBusy = false; }
+    const s = LIVE.st[id] = LIVE.st[id] || {}, a = LIVE.bai.find(x => x.id === id), k = a && liveKq(a); if (!k || s.wBusy || (s.w && s.phTried)) return;
+    if (k.w && k.w.length && !s.w) s.w = k.w;
+    if (s.w && (s.phTried || !k.id)) return;
+    s.phTried = true;   // 02/01/2027: lấy thêm bản chấm từng âm của bài để đánh dấu chữ phát âm sai trên bài nói
+    if (s.w) { try { let r = LIVE.rec[id]; if (!r && k.id) { const sn = await getDoc(doc(db, 'speakingAttempts', k.id)); if (sn.exists()) r = LIVE.rec[id] = Object.assign({}, sn.data(), { id: k.id }); } if (r && r.phoneme) { s.ph = r.phoneme; livePaint(); } } catch (e) {} return; }
+    s.wBusy = true; try { let r = LIVE.rec[id]; if (!r && k.id) { const sn = await getDoc(doc(db, 'speakingAttempts', k.id)); if (sn.exists()) r = LIVE.rec[id] = Object.assign({}, sn.data(), { id: k.id }); } s.w = (r && r.words) || []; if (r && r.phoneme) s.ph = r.phoneme; livePaint(); } catch (e) { s.wBusy = false; }
   }
   let __kaBox = null, __kaKw = [], __kaOn = null, __kaRaf = 0;
   function liveKara() {
@@ -7500,7 +7568,7 @@ Is it better to read a physical book or an e-book?"></textarea>
       return '<div class="lp-card' + (s.isNew && !s.heard ? ' new' : '') + '" data-id="' + escapeHtml(a.id) + '"><div class="top"><img src="' + livePet(a.pet) + '" alt=""><div style="min-width:0;flex:1"><div class="nm">' + escapeHtml(String(a.name || 'Học sinh').slice(0, 30)) + '</div><div class="sc">' + Math.floor((a.sec | 0) / 60) + ':' + String((a.sec | 0) % 60).padStart(2, '0') + ' · nộp ' + (new Date(a.at).toDateString() === new Date().toDateString() ? 'lúc ' : liveDay(a.at).slice(0, 5) + ', ') + new Date(a.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '</div>' + (LIVE.all || one ? '<div class="sc cq">Câu ' + ((a.q | 0) + 1) + ': ' + escapeHtml(String((__pkg.questions[a.q] || {}).text || '').slice(0, one ? 900 : 90)) + '</div>' : '') + '</div>' +
         (k ? '<button type="button" class="bd" aria-label="Mở hoặc đóng kết quả">' + liveBand(k.o) + '</button>' : '<button type="button" class="grd"' + (s.run ? ' disabled' : '') + '>' + (s.run === 'cham' ? 'Đang chấm…' : s.run ? 'Chờ lượt' : 'Chấm') + '</button>') +
         '<button type="button" class="ply" aria-label="' + (on && !livePl.paused ? 'Tạm dừng' : 'Nghe') + '">' + (on && !livePl.paused ? LV_PAUSE : LV_PLAY) + '</button><button type="button" class="zoom" aria-label="' + (one ? 'Thu nhỏ lại' : 'Phóng to toàn màn') + '">' + (one ? LV_IN : LV_OUT) + '</button></div>' + (on ? '<div class="pg"><i></i></div>' : '') + (s.err ? '<p class="er">' + escapeHtml(s.err) + '</p>' : '') +
-        (k && LIVE.open[a.id] ? '<div class="more"><p class="cr">Trôi chảy <b>' + liveBand(ks.f) + '</b> · Từ vựng <b>' + liveBand(ks.l) + '</b> · Ngữ pháp <b>' + liveBand(ks.g) + '</b> · Phát âm <b>' + liveBand(ks.p) + '</b></p><p class="tx">“' + wrapWords(k.t, 0, k.t.length, SPCore.alignWords(k.t, s.w || k.w || [])) + '”</p>' + (k.e || []).filter(e => !e.b || SPCore.noFill(e.a) !== SPCore.noFill(e.b)).map(e => '<p><del>' + escapeHtml(e.a) + '</del> → <b class="g">' + escapeHtml(e.b || '(bỏ)') + '</b> ' + escapeHtml(e.w) + '</p>').join('') + (k.id ? '<button type="button" class="det">Xem chi tiết trên màn lớn</button>' : '') + '</div>' : '') + (one && at >= 0 && L.length > 1 ? '<div class="stp"><button type="button" data-st="-1"' + (at ? '' : ' disabled') + '>Bài trước</button><span>' + (at + 1) + ' / ' + L.length + '</span><button type="button" data-st="1"' + (at < L.length - 1 ? '' : ' disabled') + '>Bài sau</button></div>' : '') + '</div>';
+        (k && LIVE.open[a.id] ? '<div class="more"><p class="cr">Trôi chảy <b>' + liveBand(ks.f) + '</b> · Từ vựng <b>' + liveBand(ks.l) + '</b> · Ngữ pháp <b>' + liveBand(ks.g) + '</b> · Phát âm <b>' + liveBand(ks.p) + '</b></p><p class="tx">“' + liveTx(a.id, k, s) + '”</p>' + (k.e || []).filter(e => !e.b || SPCore.noFill(e.a) !== SPCore.noFill(e.b)).map(e => '<p><del>' + escapeHtml(e.a) + '</del> → <b class="g">' + escapeHtml(e.b || '(bỏ)') + '</b> ' + escapeHtml(e.w) + '</p>').join('') + (k.id ? '<button type="button" class="det">Xem chi tiết trên màn lớn</button>' : '') + '</div>' : '') + (one && at >= 0 && L.length > 1 ? '<div class="stp"><button type="button" data-st="-1"' + (at ? '' : ' disabled') + '>Bài trước</button><span>' + (at + 1) + ' / ' + L.length + '</span><button type="button" data-st="1"' + (at < L.length - 1 ? '' : ' disabled') + '>Bài sau</button></div>' : '') + '</div>';
     }).join('') : '<p class="lp-empty">' + (LIVE.all ? 'Chưa có bài nộp nào.' : 'Chưa có bài nộp cho câu này.') + '</p>') + (other && !one ? '<p class="lp-empty">' + other + ' bài nộp ở các câu khác.</p>' : '');
     livePl.ontimeupdate(); liveKara();
   }
