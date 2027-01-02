@@ -540,7 +540,7 @@ function loadWriting() {
   return WRP;
 }
 let SPP = null;
-const loadSpeaking = () => SPP || (SPP = window.SP_FORECAST ? Promise.resolve() : loadScript('speaking-forecast.js'));
+const loadSpeaking = () => SPP || (SPP = window.SP_FORECAST ? Promise.resolve() : loadScript('speaking-forecast.js?v=2'));
 const pad2 = n => String(n).padStart(2, '0');
 function bankItems(kind) {
   if (kind === 'sp') {
@@ -844,7 +844,7 @@ function startDemoStudent() {
   const A = (o) => Object.assign({ id: 'x' + Math.random().toString(36).slice(2, 7), teacherId: 'demo', classId: 'K7M2QX' }, o);
   S.sasg = [
     A({ title: 'Orange inspired 15 - Test 2 - Cả đề', kind: 'reading', link: 'reading/cam15/test2.html?assignmentId=x&scope=all', createdAt: now - DAY, deadlineAt: now + 1 * DAY }),
-    A({ title: 'Part 2+3 · Describe a person you know who successfully achieved something difficult', kind: 'speaking', packageId: 'fc2026q3_p23_01', createdAt: now - 2 * DAY, deadlineAt: now + 3 * DAY, doneCount: 2, totalCount: 6, status: 'assigned' }),
+    A({ title: 'Part 2+3 · Describe a person you know who did something difficult and was successful', kind: 'speaking', packageId: 'fc2027q1_p23_02', createdAt: now - 2 * DAY, deadlineAt: now + 3 * DAY, doneCount: 2, totalCount: 6, status: 'assigned' }),
     A({ title: 'IELTS Speaking 6.0 · Buổi 05: Describe a place', kind: 'manual', link: 'khoahoc/speaking6/buoi-05.html', course: { k: 'speaking6', n: 5 }, lp: { stats: { pct: 40, done: 8, total: 20, correct: 6 } }, createdAt: now - 3 * DAY, deadlineAt: now + 5 * DAY }),
     A({ title: 'Task 2 · 10/10 · Thảo luận 2 quan điểm', kind: 'writing', status: 'assigned', createdAt: now - 4 * DAY, deadlineAt: now - DAY }),
     A({ title: 'Night Listening 3 · Test 1 - Section 2', kind: 'listening', link: 'x', completed: true, percent: 85, createdAt: now - 6 * DAY, completedAt: now - 5 * DAY, deadlineAt: now - 4 * DAY }),

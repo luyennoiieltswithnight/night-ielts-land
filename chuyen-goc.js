@@ -21,7 +21,7 @@
   var n = 0, t = setInterval(function () { if (dung() || ++n > 60) clearInterval(t); }, 250);
 })();
 (function () {
-  var q = new URLSearchParams(location.search), pk = q.get('packageId') || '', m = pk.match(/^fc2026q3_p23_(\d+)$/), g = null;
+  var q = new URLSearchParams(location.search), pk = q.get('packageId') || '', m = pk.match(new RegExp('^' + ((window.SP_FORECAST || {}).id || 'fc') + '_p23_(\\d+)$')), g = null;
   try { g = JSON.parse(sessionStorage.getItem('nvGoc') || 'null'); } catch (e) {}
   if (q.get('embed') || q.get('assignmentId') || q.get('live') || (pk && !m) || (g && g.p === pk && pk)) return;
   function ve() {

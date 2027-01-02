@@ -243,7 +243,7 @@
   const cnKe = () => { let t = Date.parse(NK.ngay(gio()) + 'T20:00:00+07:00'); while (vn(t).getUTCDay() !== 0 || t < gio()) t += DAY; return t; };
   const napJs = (u, co) => window[co] ? Promise.resolve() : new Promise((r, x) => { const s = document.createElement('script'); s.src = u; s.onload = r; s.onerror = x; document.head.appendChild(s); });
   async function haiPhan(da) {   // Writing Task 2 + bộ câu hỏi Speaking chung cho cả đêm
-    await Promise.all([napJs('writing-real-data.js?v=1', 'WR_REAL_DATA'), napJs('speaking-forecast.js?v=1', 'SP_FORECAST')]); const tron = a => a.slice().sort(() => Math.random() - .5), F = window.SP_FORECAST, so = n => String(n).padStart(2, '0');
+    await Promise.all([napJs('writing-real-data.js?v=1', 'WR_REAL_DATA'), napJs('speaking-forecast.js?v=2', 'SP_FORECAST')]); const tron = a => a.slice().sort(() => Math.random() - .5), F = window.SP_FORECAST, so = n => String(n).padStart(2, '0');
     const W = tron(window.WR_REAL_DATA.filter(r => r[2] && Array.isArray(r[3]) && !da['w' + r[0]]))[0], cau = [], hoi = (pid, t, j, part, text) => cau.push({ id: pid + '__q' + j, part, text, srcPkg: pid, topic: t });
     tron(F.p1.map((x, i) => [x, i])).filter(x => x[0].q.length >= 3).slice(0, 3).forEach(([x, i]) => tron(x.q.map((t, j) => [t, j])).slice(0, 3).forEach(([t, j]) => hoi(F.id + '_p1_' + so(i + 1), x.t, j, '1', t)));
     const [c, i] = tron(F.p2.map((x, i) => [x, i])).filter(x => x[0].q.length >= 4)[0], pid = F.id + '_p23_' + so(i + 1); hoi(pid, c.t, 0, '2', c.card); c.q.slice(0, 5).forEach((t, j) => hoi(pid, c.t, j + 1, '3', t));

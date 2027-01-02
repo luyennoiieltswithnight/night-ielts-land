@@ -128,7 +128,7 @@
     const [A, hs, thi, viet, st] = await Promise.all([NightPlan.lightAttempts(S.uid, ['createdAt', 'scores', 'diemLe', 'edits', 'transcript', 'questionText', 'packageId', 'questionId', 'audioMetrics', 'fluency.words', 'fluency.wordsPerMinute', 'audioHf', 'audioChunkCount', 'audioMime'], 'attempt'),
       NK.fs.getDoc(NK.ref('users', S.uid)).then(d => d.exists() ? d.data() : {}).catch(() => ({})), lay('testAttempts', [W('uid', '==', S.uid)]), lay('assignments', [W('studentId', '==', S.uid), W('kind', '==', 'writing')]), S.ho ? [] : lay('stories', [W('uid', '==', S.uid)])]);
     S.A = A.filter(a => a.createdAt && diem(a)).sort((a, b) => a.createdAt - b.createdAt); S.hs = hs; S.thi = thi; S.viet = viet.filter(v => v.ai && v.ai.overall).map(v => ({ at: Number(v.submittedAt) || Number(v.ai.gradedAt) || 0, b: Number(v.ai.overall) }));
-    const st2 = st.filter(s => s.kieu !== 'y'); if (st2.length) { const o = new Set(); st2.forEach(s => (s.maps && s.maps.fc2026q3 || []).forEach(m => o.add(m.i))); S.kho = { phu: o.size, n: st2.length }; }
+    const st2 = st.filter(s => s.kieu !== 'y'); if (st2.length) { const o = {}; st2.forEach(s => Object.keys(s.maps || {}).forEach(b => (s.maps[b] || []).forEach(m => (o[b] = o[b] || new Set()).add(m.i)))); S.kho = { phu: Math.max(0, ...Object.values(o).map(x => x.size)), n: st2.length }; }
     ve(); window.__NL = { anh, S };
   } catch (e) { console.error(e); than.innerHTML = '<div class="nk-cho"><span data-night="lolang" data-px="5"></span>Chưa mở được trang này. Kiểm tra mạng rồi tải lại nhé.<button class="nk-nut dam" onclick="location.reload()">Tải lại</button></div>'; NightPet.mount(than); }
 })();

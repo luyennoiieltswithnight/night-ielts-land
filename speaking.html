@@ -2611,8 +2611,8 @@ Is it better to read a physical book or an e-book?"></textarea>
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
-<script src="speaking-forecast.js?v=1"></script>
-<script src="chuyen-goc.js?v=2" defer></script>
+<script src="speaking-forecast.js?v=2"></script>
+<script src="chuyen-goc.js?v=3" defer></script>
 <script src="thu-truoc.js?v=2" defer></script>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
@@ -4481,13 +4481,21 @@ Is it better to read a physical book or an e-book?"></textarea>
   let __fcList = null;
   function fcPackages() {
     const F = window.SP_FORECAST; if (!F) return [];
-    if (__fcList) return __fcList;
+    return __fcList || (__fcList = fcDung(F));
+  }
+  function fcDung(F) {
     const pad = n => String(n).padStart(2, '0');
-    __fcList = F.p1.map((x, i) => ({ id: F.id + '_p1_' + pad(i + 1), title: x.t, part: '1', fc: true, ownerId: 'forecast', createdAt: 0, questions: x.q.map((t, j) => ({ id: 'q' + j, part: '1', text: t, tipHtml: '' })) }))
+    return F.p1.map((x, i) => ({ id: F.id + '_p1_' + pad(i + 1), title: x.t, part: '1', fc: true, ownerId: 'forecast', createdAt: 0, questions: x.q.map((t, j) => ({ id: 'q' + j, part: '1', text: t, tipHtml: '' })) }))
       .concat(F.p2.map((x, i) => ({ id: F.id + '_p23_' + pad(i + 1), title: x.t, part: '2-3', fc: true, ownerId: 'forecast', createdAt: 0, cue: x.cue, ex: x.ex, questions: [{ id: 'q0', part: '2', text: x.card, tipHtml: '' }].concat(x.q.map((t, j) => ({ id: 'q' + (j + 1), part: '3', text: t, tipHtml: '' }))) })));
-    return __fcList;
   }
   function fcPkg(id) { return id && window.SP_FORECAST && id.indexOf(window.SP_FORECAST.id + '_') === 0 ? (fcPackages().find(p => p.id === id) || null) : null; }
+  // 2/1/2027: đề của quý trước không còn trong danh sách luyện, nhưng bài đã làm, bài đã giao và link lớp vẫn phải mở được.
+  async function fcPkgCu(id) {
+    if (!/^fc\d+q\d_p(1|23)_\d+$/.test(id || '')) return null;
+    if (!window.SP_FORECAST_CU) await new Promise(r => { const s = document.createElement('script'); s.src = 'speaking-forecast-cu.js?v=1'; s.onload = s.onerror = r; document.head.appendChild(s); });
+    const F = (window.SP_FORECAST_CU || []).find(f => id.indexOf(f.id + '_') === 0);
+    return F ? fcDung(F).find(p => p.id === id) || null : null;
+  }
   const fcLS = (k, v) => { try { if (v === undefined) return localStorage.getItem('nightFc_' + k); localStorage.setItem('nightFc_' + k, v); } catch (e) { return null; } };
   function fcStats() {
     const L = fcPackages(), best = {}, last = {};
@@ -4747,7 +4755,7 @@ Is it better to read a physical book or an e-book?"></textarea>
   async function enterPracticeView(uid, role) {
     let snap = null, connErr = false;
     const isMy = /^my_/.test(packageId || '');
-    let fcP = fcPkg(packageId);
+    let fcP = fcPkg(packageId) || await fcPkgCu(packageId);
     if (isMy) {
       // 24/12: hỏi máy chủ bằng fetch (đường nối của thư viện hay kẹt trên Safari). 2,5 giây chưa có trả lời hoặc lỗi mà máy có bản lưu
       // của chính tài khoản này thì mở bản lưu luôn, không để học viên kẹt ngoài cửa vì mạng.

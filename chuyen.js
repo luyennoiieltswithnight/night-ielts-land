@@ -7,6 +7,16 @@
   const $ = NK.$, esc = NK.esc, F = window.SP_FORECAST, BO = F.id, NHAN = (window.NV_KHO || {})[BO] || [], GOI = (window.NV_KHO_GOI || {})[BO] || [], BIA = window.NV_KHO_BIA || {};
   const DE = F.p2.map((x, i) => { const k = NHAN[i] || []; return { i: i, en: x.t, vi: k[0] || x.t.replace(/^Describe (an?|the|your)?\s*/i, ''), n: k[1] || 't', img: k[2] || 'book_2458', card: x.card, cue: x.cue || [], ex: x.ex || '', q: x.q || [] }; });
   const N = DE.length, NHOM = { n: 'Người', c: 'Nơi chốn', t: 'Trải nghiệm', d: 'Đồ vật, ý tưởng' }, MAU = ['#E8E9FD', '#FFF0D9', '#E1F4EC', '#FDE9EF', '#E3F1FB', '#F3E9FB'];
+  // 2/1/2027: sang quý mới, đề nào trùng đề cũ thì mang theo chuyện đã dò, góc kể và điểm. q: 1 = mang từ quý trước, chưa dò với đề mới.
+  const QUA = (window.NV_KHO_QUA || {})[BO] || { tu: '', de: [] }, CU = {}; QUA.de.forEach((o, i) => { if (o >= 0) CU[o] = i; }); const SO_MOI = QUA.de.filter(o => o < 0).length;
+  const sangSo = X => { const r = {}; Object.keys(X || {}).forEach(o => { if (CU[o] !== undefined) r[CU[o]] = X[o]; }); return r; };
+  function sangQuy(c) {
+    const M = c.maps && !c.maps[BO] && QUA.tu && c.maps[QUA.tu]; if (!M) return c;
+    const L = M.filter(x => CU[x.i] !== undefined).map(x => ({ i: CU[x.i], f: x.f, h: x.h, q: 1 })); if (!L.length) return c;
+    c.maps[BO] = L; c.hoi = (c.hoi || []).map(h => ({ q: h.q, i: CU[h.i] === undefined ? -1 : CU[h.i] }));
+    c.goc = c.goc || {}; QUA.de.forEach((o, i) => { const g = o >= 0 && c.goc[QUA.tu + '_' + o]; if (g && !c.goc[BO + '_' + i]) c.goc[BO + '_' + i] = g; });
+    return c;
+  }
   const S = { chuyen: [], best: {}, homnay: {}, moc: 6, ngay: '', loc: 'tat', mau: false, moi: {} };
   const than = $('#than'); let khung = than;
   const goiId = i => BO + '_p23_' + ('0' + (i + 1)).slice(-2);
@@ -185,7 +195,7 @@
   function moChuyen(id) {
     const c = S.chuyen.find(x => x.id === id); if (!c) return; const M = (c.maps || {})[BO];
     const m = NK.bang('<div class="the"><img src="' + bia(c) + '" alt=""><div><h2 style="margin:0">' + esc(c.title) + '</h2><p class="nk-mo" style="margin:4px 0 0;font-size:14.5px;font-weight:600">' + esc(c.gist) + '</p></div></div>' + (c.dat && c.dat.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + c.dat.map(x => '<span class="nk-vien" style="background:#FFF0D9;color:#6E4A12">' + esc(x) + '</span>').join('') + '</div>' : '') +
-      (M ? '<h3>Trả lời được ' + M.length + ' đề</h3><div class="no" style="margin-top:0">' + M.map(x => oDe(x.i)).join('') + '</div>' : '<h3>Chuyện này chưa dò với ' + esc(F.name) + '</h3><button class="nk-nut vang" data-k="dolai">Dò với bộ đề mới</button>') +
+      (M ? '<h3>Trả lời được ' + M.length + ' đề</h3><div class="no" style="margin-top:0">' + M.map(x => oDe(x.i)).join('') + '</div>' + (M.some(x => x.q) && SO_MOI && !S.mau ? '<button class="nk-nut vang" data-k="dolai" style="margin-top:12px">Dò thêm ' + SO_MOI + ' đề mới của quý này</button>' : '') : '<h3>Chuyện này chưa dò với ' + esc(F.name) + '</h3><button class="nk-nut vang" data-k="dolai">Dò với bộ đề mới</button>') +
       (c.hoi && c.hoi.length ? '<h3>Nhớ thêm để kể chắc hơn</h3><div style="display:grid;gap:7px">' + c.hoi.map((h, k) => '<button class="viec" data-hoi="' + k + '" style="background:#FFF5E3"><div><b style="font-size:14.5px">' + esc(h.q) + '</b>' + (DE[h.i] ? '<small>Cho đề: ' + esc(DE[h.i].vi) + '</small>' : '') + '</div><span class="di">' + NK.IC.cong + '</span></button>').join('') + '</div>' : '') +
       '<details style="margin-top:18px"><summary style="font-weight:800;cursor:pointer">Lời kể gốc</summary><p style="white-space:pre-wrap;margin-top:8px;font-size:15px">' + esc(c.raw) + '</p></details><div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap"><button class="nk-nut nho" data-k="sua">Sửa lời kể</button><button class="nk-nut nho" data-k="xoa">' + NK.IC.xoa + 'Xoá chuyện</button></div>', { rong: 1 });
     m.addEventListener('click', async e => {
@@ -218,7 +228,7 @@
   let that = null;
   async function mau(bat) {
     if (bat && !window.NV_KHO_MAU) await new Promise((r, j) => { const s = document.createElement('script'); s.src = 'kho-mau.js?v=1'; s.onload = r; s.onerror = j; document.head.appendChild(s); });
-    if (bat) { that = { chuyen: S.chuyen, best: S.best, homnay: S.homnay, ngay: S.ngay }; Object.assign(S, JSON.parse(JSON.stringify(window.NV_KHO_MAU)), { mau: true }); S.ngay = NK.ngay(Date.now() + 24 * 864e5); } else Object.assign(S, that || {}, { mau: false });
+    if (bat) { that = { chuyen: S.chuyen, best: S.best, homnay: S.homnay, ngay: S.ngay }; const K = JSON.parse(JSON.stringify(window.NV_KHO_MAU)); K.chuyen.forEach(sangQuy); K.best = sangSo(K.best); K.homnay = sangSo(K.homnay); Object.assign(S, K, { mau: true }); S.ngay = NK.ngay(Date.now() + 24 * 864e5); } else Object.assign(S, that || {}, { mau: false });
     S.loc = 'tat'; ve(); scrollTo(0, 0); history.replaceState(null, '', bat ? '?mau=1' : location.pathname);
   }
   try {
@@ -226,8 +236,8 @@
     const [hs, st, at] = await Promise.all([NK.hoSo(),
       NK.fs.getDocs(NK.fs.query(NK.kho('stories'), NK.fs.where('uid', '==', NK.uid))).then(s => { const a = []; s.forEach(d => a.push(Object.assign({ id: d.id }, d.data()))); return a.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0)); }).catch(e => { console.warn(e); return []; }),
       NightPlan.lightAttempts(NK.uid, ['packageId', 'questionId', 'createdAt', 'scores'], 'attempt').catch(() => [])]);
-    S.chuyen = st.filter(c => c.kieu !== 'y'); const il = hs.ielts || {}; S.ngay = il.date || ''; const g = Number(il.goal); S.moc = g >= 4.5 && g <= 9 ? g : 6;
-    const nay = NK.ngay(); at.forEach(a => { const m = String(a.packageId || '').match(new RegExp('^' + BO + '_p23_(\\d+)$')), o = a.scores && Number(a.scores.overall); if (!m || a.questionId !== 'q0' || !o) return; const i = +m[1] - 1; if (!DE[i]) return; S.best[i] = Math.max(S.best[i] || 0, o); if (NK.ngay(a.createdAt) === nay) S.homnay[i] = Math.max(S.homnay[i] || 0, o); });
+    S.chuyen = st.filter(c => c.kieu !== 'y').map(sangQuy); const il = hs.ielts || {}; S.ngay = il.date || ''; const g = Number(il.goal); S.moc = g >= 4.5 && g <= 9 ? g : 6;
+    const nay = NK.ngay(); at.forEach(a => { const m = String(a.packageId || '').match(/^(fc\w+?)_p23_(\d+)$/), o = a.scores && Number(a.scores.overall); if (!m || a.questionId !== 'q0' || !o) return; const i = m[1] === BO ? +m[2] - 1 : m[1] === QUA.tu ? CU[+m[2] - 1] : -1; if (!DE[i]) return; S.best[i] = Math.max(S.best[i] || 0, o); if (NK.ngay(a.createdAt) === nay) S.homnay[i] = Math.max(S.homnay[i] || 0, o); });
     const p = new URLSearchParams(location.search), mY = (NightPlan.settings().moi || {}).khoy, mC = (NightPlan.settings().moi || {}).chuyen;
     if (window.NV_Y && (mY || NK.admin)) {   // tab thứ hai: Kho ý cho Writing Task 2
       NV_Y.nap(st.filter(c => c.kieu === 'y')); than.innerHTML = '<div class="tab3" role="tablist"><button role="tab" data-tb="c">Chuyện cho Speaking</button><button role="tab" data-tb="y">Ý cho Writing</button></div><div id="kC"></div><div id="kY" hidden></div>'; khung = $('#kC');
